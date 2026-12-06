@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="paper">#F8F3ED</color>
+    <color name="surface">#FFFCF8</color>
+    <color name="ink">#322322</color>
+    <color name="muted">#6C5654</color>
+    <color name="accent">#773E49</color>
+    <color name="accent_light">#F0E2E4</color>
+    <color name="border">#E0D1C9</color>
+    <color name="photo_placeholder">#EEE3D9</color>
+    <color name="added">#285239</color>
+    <color name="added_surface">#E0EDD9</color>
+    <color name="removed">#802F35</color>
+    <color name="removed_surface">#F5DFDB</color>
+</resources>

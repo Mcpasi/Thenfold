@@ -1,0 +1,232 @@
+package de.thenfold.android;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import de.thenfold.core.Revision;
+
+import java.nio.file.Path;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
+import java.util.Locale;
+
+import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+
+final class JournalUi {
+    final Context context;
+    final int paper;
+    final int surface;
+    final int ink;
+    final int muted;
+    final int accent;
+    final int accentLight;
+    final int border;
+    final int photoBackground;
+
+    private final float density;
+    private final DateTimeFormatter date;
+    private final DateTimeFormatter shortDate;
+    private final DateTimeFormatter time;
+
+    JournalUi(Context context) {
+        this.context = context;
+        Locale locale = context.getResources().getConfiguration().getLocales().get(0);
+        ZoneId zone = ZoneId.systemDefault();
+        date = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale).withZone(zone);
+        shortDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).withZone(zone);
+        time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).withZone(zone);
+        density = context.getResources().getDisplayMetrics().density;
+        paper = color(R.color.paper);
+        surface = color(R.color.surface);
+        ink = color(R.color.ink);
+        muted = color(R.color.muted);
+        accent = color(R.color.accent);
+        accentLight = color(R.color.accent_light);
+        border = color(R.color.border);
+        photoBackground = color(R.color.photo_placeholder);
+    }
+
+    int dp(int value) {
+        return Math.round(density * value);
+    }
+
+    int color(int resource) {
+        return context.getColor(resource);
+    }
+
+    String string(int resource, Object... args) {
+        return args.length == 0 ? context.getString(resource) : context.getString(resource, args);
+    }
+
+    String date(Revision revision) {
+        return date.format(revision.recordedAt());
+    }
+
+    String shortDate(Revision revision) {
+        return shortDate.format(revision.recordedAt());
+    }
+
+    String time(Revision revision) {
+        return time.format(revision.recordedAt());
+    }
+
+    String versions(int count) {
+        return context.getResources().getQuantityString(R.plurals.version_count, count, count);
+    }
+
+    LinearLayout column() {
+        LinearLayout layout = new LinearLayout(context);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        return layout;
+    }
+
+    LinearLayout row() {
+        LinearLayout layout = new LinearLayout(context);
+        layout.setOrientation(LinearLayout.HORIZONTAL);
+        layout.setGravity(Gravity.CENTER_VERTICAL);
+        layout.setBaselineAligned(false);
+        return layout;
+    }
+
+    LinearLayout contentColumn() {
+        LinearLayout layout = column();
+        layout.setPadding(dp(20), dp(12), dp(20), dp(24));
+        return layout;
+    }
+
+    ScrollView scroll(LinearLayout content) {
+        ScrollView scroll = new ScrollView(context);
+        scroll.setFillViewport(true);
+        scroll.addView(content, new ScrollView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
+        return scroll;
+    }
+
+    void add(LinearLayout column, View child, int top) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+        params.topMargin = dp(top);
+        column.addView(child, params);
+    }
+
+    void addCompact(LinearLayout layout, View child, int space) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
+        params.setMarginStart(dp(space));
+        layout.addView(child, params);
+    }
+
+    void addWeighted(LinearLayout row, View child, int space) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1);
+        params.setMarginStart(dp(space));
+        row.addView(child, params);
+    }
+
+    TextView text(CharSequence text, int size, int color) {
+        TextView view = new TextView(context);
+        view.setText(text);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setLineSpacing(dp(2), 1f);
+        return view;
+    }
+
+    TextView heading(CharSequence text, int size) {
+        TextView view = text(text, size, ink);
+        view.setTypeface(Typeface.create("serif", Typeface.NORMAL));
+        view.setAccessibilityHeading(true);
+        return view;
+    }
+
+    TextView label(CharSequence text) {
+        TextView view = text(text, 14, muted);
+        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        return view;
+    }
+
+    Button button(int text, boolean primary, Runnable click) {
+        return button(string(text), primary, click);
+    }
+
+    Button button(CharSequence text, boolean primary, Runnable click) {
+        Button button = new Button(context);
+        button.setText(text);
+        button.setTextSize(14);
+        button.setTextColor(primary ? Color.WHITE : accent);
+        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        button.setAllCaps(false);
+        button.setLetterSpacing(0);
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setMinHeight(dp(48));
+        button.setMinimumHeight(dp(48));
+        button.setPadding(dp(14), dp(6), dp(14), dp(6));
+        button.setStateListAnimator(null);
+        button.setBackgroundTintList(null);
+        button.setBackground(ripple(primary ? accent : accentLight, 14, primary ? 0x30FFFFFF : 0x25773E49));
+        button.setOnClickListener(view -> click.run());
+        return button;
+    }
+
+    GradientDrawable shape(int color, int radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(dp(radius));
+        return shape;
+    }
+
+    GradientDrawable card(int color, int radius) {
+        GradientDrawable shape = shape(color, radius);
+        shape.setStroke(dp(1), border);
+        return shape;
+    }
+
+    RippleDrawable ripple(int color, int radius, int highlight) {
+        return new RippleDrawable(ColorStateList.valueOf(highlight), shape(color, radius), shape(Color.WHITE, radius));
+    }
+
+    ImageView photo(Path path, int maxSide, ImageView.ScaleType scale, boolean interactive) {
+        ImageView view = new ImageView(context);
+        view.setBackground(shape(photoBackground, 16));
+        view.setClipToOutline(true);
+        PhotoPreview.show(view, path, maxSide, scale);
+        view.setContentDescription(string(interactive ? R.string.view_photo : R.string.photo));
+        if (interactive) {
+            view.setForeground(ripple(Color.TRANSPARENT, 16, 0x30773E49));
+            view.setFocusable(true);
+            view.setOnClickListener(v -> showPhoto(path));
+        }
+        return view;
+    }
+
+    void addPhoto(LinearLayout parent, Path path, int height, int margin) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH_PARENT, dp(height));
+        params.topMargin = dp(margin);
+        parent.addView(photo(path, 1200, ImageView.ScaleType.FIT_CENTER, true), params);
+    }
+
+    private void showPhoto(Path path) {
+        FrameLayout frame = new FrameLayout(context);
+        frame.setPadding(dp(12), dp(12), dp(12), 0);
+        int height = Math.min(580, Math.max(140, context.getResources().getConfiguration().screenHeightDp - 175));
+        frame.addView(photo(path, 1600, ImageView.ScaleType.FIT_CENTER, false),
+                new ViewGroup.LayoutParams(MATCH_PARENT, dp(height)));
+        new AlertDialog.Builder(context)
+                .setView(frame)
+                .setPositiveButton(R.string.close, null)
+                .show();
+    }
+}

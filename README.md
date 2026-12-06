@@ -1,0 +1,17 @@
+# Thenfold
+
+Thenfold is a journal for your thoughts, photos, and the memories that go with them. When you save an edit, Thenfold creates a new dated version. You can compare any two versions in an entry's history. Thenfold highlights text changes and shows changed photos side by side.
+
+Thenfold keeps entries and imported photos in its private app storage. You can open them offline, even after restarting the app. Clearing the app's data or uninstalling it deletes your local archive.
+
+## Building and testing
+
+To build on Linux, you need JDK 17 or later, Android SDK Platform 36, and Android SDK Build Tools that include `aapt2`, `d8`, `zipalign`, and `apksigner`. The build script looks for a local SDK installation. Set `ANDROID_HOME` to use a specific SDK path. Thenfold runs on Android 9 and later.
+
+```bash
+./build.sh        # Build the APK, then run the Java tests
+./build.sh build  # Build the APK and Java core
+./build.sh test   # Run the Java tests without the Android SDK
+```
+
+The signed debug APK is available at `build/thenfold-debug.apk`. The `build/thenfold-core.jar` file contains the models, storage, and text comparison logic for the JVM. The Android UI and photo picker live in `app`. The platform-independent Java code and its tests live in `core`.

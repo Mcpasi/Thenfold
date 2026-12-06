@@ -1,0 +1,357 @@
+package de.thenfold.android;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.Insets;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.LocaleList;
+import android.provider.MediaStore;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+import android.window.OnBackInvokedDispatcher;
+
+import de.thenfold.core.Journal;
+import de.thenfold.core.Revision;
+
+import java.util.Locale;
+
+import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+
+@SuppressWarnings("deprecation")
+public final class MainActivity extends Activity {
+    private static final int PICK_PHOTO = 1;
+    private static final Object LOADING = new Object();
+    private static final Object LOAD_FAILED = new Object();
+
+    private final Runnable observer = this::render;
+    private AppLanguage language;
+    private JournalUi ui;
+    private JournalSession session;
+    private LinearLayout shell;
+    private FrameLayout body;
+    private LinearLayout toolbar;
+    private ProgressBar progress;
+    private EntryEditor editor;
+    private Button primaryAction;
+    private ImageButton settingsAction;
+    private Object renderedContent;
+    private JournalSession.Page renderedPage;
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        language = AppLanguage.load(base);
+        LocaleList deviceLocales = base.getResources().getConfiguration().getLocales();
+        Locale locale = language.resolve(deviceLocales);
+        if (!locale.equals(deviceLocales.get(0))) {
+            Configuration override = new Configuration();
+            override.setLocale(locale);
+            applyOverrideConfiguration(override);
+        }
+    }
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        ui = new JournalUi(this);
+        createShell();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
+        }
+
+        session = (JournalSession) getLastNonConfigurationInstance();
+        if (session == null) {
+            session = new JournalSession(this);
+            session.load(state);
+        }
+        session.observe(observer);
+    }
+
+    @Override
+    public Object onRetainNonConfigurationInstance() {
+        return session;
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        session.saveState(state);
+    }
+
+    @Override
+    protected void onDestroy() {
+        session.detach(observer);
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        goBack();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_PHOTO && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            session.selectPhoto(data.getData());
+        }
+    }
+
+    private void createShell() {
+        Window window = getWindow();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.setNavigationBarContrastEnforced(false);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false);
+        } else {
+            window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        }
+
+        shell = ui.column();
+        shell.setBackgroundColor(ui.paper);
+        shell.setOnApplyWindowInsetsListener((view, insets) -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Insets edges = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                int bottom = Math.max(edges.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom);
+                view.setPadding(edges.left, edges.top, edges.right, bottom);
+                return WindowInsets.CONSUMED;
+            }
+            view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets.consumeSystemWindowInsets();
+        });
+        toolbar = ui.row();
+        toolbar.setMinimumHeight(ui.dp(60));
+        toolbar.setPadding(ui.dp(14), ui.dp(6), ui.dp(16), ui.dp(6));
+        ui.add(shell, toolbar, 0);
+
+        body = new FrameLayout(this);
+        shell.addView(body, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setIndeterminate(true);
+        progress.setIndeterminateTintList(ColorStateList.valueOf(ui.accent));
+        progress.setVisibility(View.GONE);
+        setContentView(shell);
+        shell.requestApplyInsets();
+    }
+
+    private void render() {
+        Object content = switchContent();
+        if (session.page != renderedPage || content != renderedContent) {
+            renderedPage = session.page;
+            renderedContent = content;
+            editor = null;
+            body.removeAllViews();
+            body.addView(buildPage(), new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+            body.addView(progress, new FrameLayout.LayoutParams(MATCH_PARENT, ui.dp(3), Gravity.TOP));
+        }
+        progress.setVisibility(session.busy ? View.VISIBLE : View.GONE);
+        setActionEnabled(primaryAction, session.ready && !session.busy);
+        setActionEnabled(settingsAction, !session.busy);
+        if (editor != null) {
+            editor.refresh();
+        }
+        if (session.message != 0) {
+            Toast.makeText(this, session.message, Toast.LENGTH_LONG).show();
+            session.message = 0;
+        }
+    }
+
+    private static void setActionEnabled(View action, boolean enabled) {
+        if (action != null) {
+            action.setEnabled(enabled);
+            action.setAlpha(enabled ? 1f : .52f);
+        }
+    }
+
+    private Object switchContent() {
+        switch (session.page) {
+            case ENTRY:
+                return session.history;
+            case EDITOR:
+                return session.draft;
+            case HISTORY:
+                return session.comparison;
+            case SETTINGS:
+                return language;
+            case CHRONICLE:
+            default:
+                return session.ready ? session.chronicle : session.busy ? LOADING : LOAD_FAILED;
+        }
+    }
+
+    private View buildPage() {
+        switch (session.page) {
+            case ENTRY:
+                header(R.string.entry, R.string.edit, session::openEditor);
+                return entryPage();
+            case EDITOR:
+                header(session.draft.base == null ? R.string.new_entry : R.string.edit_entry,
+                        R.string.save, () -> {
+                            hideKeyboard();
+                            session.save();
+                        });
+                editor = new EntryEditor(ui, session, this::choosePhoto);
+                return editor;
+            case HISTORY:
+                header(R.string.history, 0, null);
+                return new HistoryPage(ui, session);
+            case SETTINGS:
+                header(R.string.settings, 0, null);
+                return new SettingsPage(ui, language, selection -> {
+                    selection.save(this);
+                    recreate();
+                });
+            case CHRONICLE:
+            default:
+                header(R.string.app_name, R.string.new_action, session::openEditor);
+                primaryAction.setContentDescription(getString(R.string.new_entry));
+                settingsAction = addToolbarIcon(R.drawable.ic_settings, R.string.settings, session::openSettings);
+                return new TimelinePage(ui, session);
+        }
+    }
+
+    private void header(int title, int action, Runnable onAction) {
+        toolbar.removeAllViews();
+        primaryAction = null;
+        settingsAction = null;
+        boolean home = session.page == JournalSession.Page.CHRONICLE;
+        if (home) {
+            ImageView mark = new ImageView(this);
+            mark.setImageResource(R.drawable.ic_thenfold);
+            mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            toolbar.addView(mark, new LinearLayout.LayoutParams(ui.dp(34), ui.dp(34)));
+        } else {
+            addToolbarIcon(R.drawable.ic_back, R.string.back, this::goBack);
+        }
+        TextView heading = home ? ui.heading(getString(title), 23) : ui.text(getString(title), 20, ui.ink);
+        heading.setMaxLines(2);
+        heading.setEllipsize(TextUtils.TruncateAt.END);
+        heading.setAccessibilityHeading(true);
+        ui.addWeighted(toolbar, heading, home ? 9 : 5);
+        if (action != 0) {
+            primaryAction = ui.button(action, session.page != JournalSession.Page.ENTRY, onAction);
+            ui.addCompact(toolbar, primaryAction, 8);
+        }
+    }
+
+    private ImageButton addToolbarIcon(int icon, int label, Runnable onClick) {
+        ImageButton button = new ImageButton(this);
+        button.setImageResource(icon);
+        button.setBackground(ui.ripple(Color.TRANSPARENT, 12, 0x25773E49));
+        button.setContentDescription(getString(label));
+        button.setOnClickListener(view -> onClick.run());
+        toolbar.addView(button, new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
+        return button;
+    }
+
+    private View entryPage() {
+        Revision first = session.history.get(0);
+        Revision latest = session.latest();
+        LinearLayout content = ui.contentColumn();
+        ui.add(content, ui.heading(ui.date(first), 31), 0);
+        ui.add(content, ui.text(ui.string(R.string.entry_date, ui.time(first)), 14, ui.muted), 3);
+        if (latest.number() > 1) {
+            ui.add(content, ui.text(ui.string(R.string.entry_edited, ui.shortDate(latest), ui.time(latest)), 14, ui.muted), 2);
+        }
+
+        LinearLayout versions = ui.row();
+        ui.addWeighted(versions, ui.label(ui.versions(latest.number())), 0);
+        if (session.history.size() > 1) {
+            ui.addCompact(versions, ui.button(R.string.history, false,
+                    () -> session.compare(session.history.get(session.history.size() - 2), latest)), 8);
+        }
+        ui.add(content, versions, 10);
+        if (latest.hasPhoto()) {
+            ui.addPhoto(content, session.photoOf(latest), 245, 16);
+        }
+        if (Journal.hasText(latest.text())) {
+            TextView text = ui.text(latest.text(), 18, ui.ink);
+            text.setTextIsSelectable(true);
+            text.setBackground(ui.card(ui.surface, 18));
+            text.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
+            ui.add(content, text, 16);
+        }
+        return ui.scroll(content);
+    }
+
+    private void choosePhoto() {
+        hideKeyboard();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Intent picker = new Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*");
+            if (launchPicker(picker)) {
+                return;
+            }
+        }
+        Intent documents = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                .setType("image/*");
+        if (!launchPicker(documents)) {
+            Toast.makeText(this, R.string.error_picker, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private boolean launchPicker(Intent picker) {
+        try {
+            startActivityForResult(picker, PICK_PHOTO);
+            return true;
+        } catch (ActivityNotFoundException unavailable) {
+            return false;
+        }
+    }
+
+    private void goBack() {
+        if (session.busy) {
+            return;
+        }
+        if (session.page == JournalSession.Page.CHRONICLE) {
+            finishAfterTransition();
+            return;
+        }
+        if (session.page == JournalSession.Page.EDITOR) {
+            hideKeyboard();
+            if (session.draft.isDirty()) {
+                new AlertDialog.Builder(this)
+                        .setTitle(R.string.discard_title)
+                        .setMessage(R.string.discard_description)
+                        .setNegativeButton(R.string.continue_editing, null)
+                        .setPositiveButton(R.string.discard, (dialog, which) -> session.back())
+                        .show();
+                return;
+            }
+        }
+        session.back();
+    }
+
+    private void hideKeyboard() {
+        View focus = getCurrentFocus();
+        if (focus != null) {
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(focus.getWindowToken(), 0);
+        }
+    }
+}

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Thenfold</string>
+    <string name="chronicle">Chronicle</string>
+    <string name="new_entry">New entry</string>
+    <string name="new_action">+ New</string>
+    <string name="empty_title">Room for memories</string>
+    <string name="empty_description">Capture a thought or save a photo with a memory.</string>
+    <string name="entry">Entry</string>
+    <string name="edit">Edit</string>
+    <string name="edit_entry">Edit entry</string>
+    <string name="save">Save</string>
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+    <string name="retry">Try again</string>
+    <string name="settings">Settings</string>
+    <string name="language">App language</string>
+    <string name="language_device">Device language</string>
+    <string name="language_device_summary">Device language (%1$s)</string>
+    <string name="language_german" translatable="false">Deutsch</string>
+    <string name="language_english" translatable="false">English</string>
+    <string name="entry_date">Created at %1$s</string>
+    <string name="entry_edited">Edited on %1$s at %2$s</string>
+    <string name="version_number">Version %1$d</string>
+    <plurals name="version_count">
+        <item quantity="one">%d version</item>
+        <item quantity="other">%d versions</item>
+    </plurals>
+    <string name="entry_summary">%1$s · %2$s</string>
+    <string name="photo_entry">Photo memory</string>
+    <string name="thought_or_caption">Thought or caption</string>
+    <string name="thought_hint">What would you like to remember?</string>
+    <string name="photo">Photo</string>
+    <string name="choose_photo">Choose photo</string>
+    <string name="replace_photo">Replace</string>
+    <string name="remove_photo">Remove</string>
+    <string name="view_photo">Enlarge photo</string>
+    <string name="no_photo">No photo</string>
+    <string name="history">History</string>
+    <string name="older_version">Older version</string>
+    <string name="newer_version">Newer version</string>
+    <string name="version_label">Version %1$d · %2$s</string>
+    <string name="revision_date">%1$s · %2$s</string>
+    <string name="choose_version">Choose a version</string>
+    <string name="text_changes">Text changes</string>
+    <string name="text_unchanged">The text is unchanged.</string>
+    <string name="added">+ Added</string>
+    <string name="removed">− Removed</string>
+    <string name="diff_added_readout">Added text. %1$s</string>
+    <string name="diff_removed_readout">Removed text. %1$s</string>
+    <string name="photo_changes">Photo change</string>
+    <string name="photo_unchanged">The photo is unchanged.</string>
+    <string name="photo_added">Photo added</string>
+    <string name="photo_removed">Photo removed</string>
+    <string name="photo_replaced">Photo replaced</string>
+    <string name="before">Before</string>
+    <string name="after">After</string>
+    <string name="discard_title">Discard changes?</string>
+    <string name="discard_description">Your changes have not been saved yet.</string>
+    <string name="discard">Discard</string>
+    <string name="continue_editing">Keep editing</string>
+    <string name="error_loading">Could not load the chronicle.</string>
+    <string name="error_entry">Could not open this entry.</string>
+    <string name="error_save">Could not save the entry. Try again.</string>
+    <string name="error_conflict">This entry has changed. Open it again to keep editing.</string>
+    <string name="error_empty">Write a thought or choose a photo.</string>
+    <string name="error_photo">Could not open the photo. Choose a different image.</string>
+    <string name="error_photo_preview">Could not display this photo.</string>
+    <string name="error_picker">The photo picker is unavailable on this device.</string>
+    <string name="error_compare">Could not compare the versions.</string>
+</resources>

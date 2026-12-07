@@ -49,7 +49,10 @@ public final class CoreTests {
         run("Variationsselektoren allein ergeben keinen Rückblick",
                 CoreTests::rejectRevisitWithOnlyVariationSelectors);
         run("Eine Sicherung stellt den ganzen Verlauf auf einem neuen Gerät wieder her", CoreTests::restoreHistory);
-        run("Neu gepackte Sicherungen mit ZIP-Ordnern lassen sich wiederherstellen", CoreTests::restoreRepackedHistory);
+        run("Neu gepackte Sicherungen mit ZIP-Ordnern lassen sich wiederherstellen",
+                () -> restoreRepackedHistory(""));
+        run("Neu gepackte Sicherungen mit ./ am Anfang der ZIP-Pfade lassen sich wiederherstellen",
+                () -> restoreRepackedHistory("./"));
         run("Ein wiederholter Import ergänzt den vorhandenen Verlauf ohne Duplikate", CoreTests::mergeHistory);
         run("Ein Versionskonflikt bricht den gesamten Import ab", CoreTests::rejectConflictingHistory);
         run("Ungültige und abgeschnittene Sicherungen werden abgelehnt", CoreTests::rejectInvalidBackups);
@@ -63,7 +66,7 @@ public final class CoreTests {
         run("Der Diff markiert geänderte Länderflaggen vollständig", CoreTests::flagDiff);
         run("Der Diff markiert Emojis mit geändertem Hautton vollständig", CoreTests::skinToneDiff);
         run("Der Diff markiert geänderte Tasten-Emojis vollständig", CoreTests::keycapDiff);
-        System.out.println("31 Tests bestanden.");
+        System.out.println("32 Tests bestanden.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -458,7 +461,7 @@ public final class CoreTests {
         });
     }
 
-    private static void restoreRepackedHistory() throws IOException {
+    private static void restoreRepackedHistory(String prefix) throws IOException {
         withJournal(directory -> {
             Journal source = journal(directory.resolve("source"), FIRST_DATE);
             UUID entry = UUID.randomUUID();
@@ -468,15 +471,19 @@ public final class CoreTests {
             ByteArrayOutputStream repacked = new ByteArrayOutputStream();
             try (ZipInputStream input = new ZipInputStream(new ByteArrayInputStream(backup(source)));
                  ZipOutputStream output = new ZipOutputStream(repacked)) {
+                if (!prefix.isEmpty()) {
+                    output.putNextEntry(new ZipEntry(prefix));
+                    output.closeEntry();
+                }
                 for (String folder : Arrays.asList("entries/", "entries/" + entry + "/",
                         "entries/" + entry + "/revisits/", "photos/")) {
-                    output.putNextEntry(new ZipEntry(folder));
+                    output.putNextEntry(new ZipEntry(prefix + folder));
                     output.closeEntry();
                 }
                 byte[] buffer = new byte[1024];
                 ZipEntry file;
                 while ((file = input.getNextEntry()) != null) {
-                    output.putNextEntry(new ZipEntry(file.getName()));
+                    output.putNextEntry(new ZipEntry(prefix + file.getName()));
                     copyZipEntryContents(input, output, buffer);
                     output.closeEntry();
                 }

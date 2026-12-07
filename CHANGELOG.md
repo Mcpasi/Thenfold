@@ -9,6 +9,7 @@
 ### Fixed
 
 - Thenfold now imports repacked history backups that contain ZIP entries for their folders.
+- Thenfold now restores repacked history backups whose ZIP paths start with `./`.
 
 ## 0.0.3-alpha.1
 

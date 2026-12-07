@@ -8,8 +8,11 @@ import java.util.regex.Pattern;
 
 public final class TextDiff {
     private static final String REGIONAL_INDICATOR = "[\\x{1F1E6}-\\x{1F1FF}]";
+    private static final String EMOJI_COMPONENT = "\\p{So}[\\uFE0E\\uFE0F]?[\\x{1F3FB}-\\x{1F3FF}]?";
+    private static final String EMOJI_SEQUENCE = EMOJI_COMPONENT + "(?:\\u200D" + EMOJI_COMPONENT + ")*+";
     private static final Pattern TOKEN = Pattern.compile(
-            "\\r\\n|" + REGIONAL_INDICATOR + "{2}|[\\p{L}\\p{M}\\p{N}_]+|[ \\t]+|(?s:.)");
+            "\\r\\n|" + REGIONAL_INDICATOR + "{2}|" + EMOJI_SEQUENCE
+                    + "|[\\p{L}\\p{M}\\p{N}_]+|[ \\t]+|(?s:.)");
     private static final int MAX_MATRIX_CELLS = 1_000_000;
 
     public enum Kind { UNCHANGED, REMOVED, ADDED }

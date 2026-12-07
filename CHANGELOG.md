@@ -7,6 +7,10 @@
 - Revisit lets you respond to a past version of an entry from History. Each reflection has its own date and links to the exact version you chose, preserving the original text and photo.
 - History now opens for entries with a single saved version.
 
+### Fixed
+
+- The version comparison now highlights the full emoji when its skin tone changes, including joined emoji such as 👩🏽‍💻.
+
 ## 0.0.2-alpha.1
 
 ### Added

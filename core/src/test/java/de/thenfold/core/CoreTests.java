@@ -37,7 +37,8 @@ public final class CoreTests {
         run("Diff erhält Zeilenumbrüche, Leerraum und Unicode", CoreTests::exactDiff);
         run("Der Diff verarbeitet auch große Änderungen", CoreTests::largeDiff);
         run("Der Diff markiert geänderte Länderflaggen vollständig", CoreTests::flagDiff);
-        System.out.println("14 Tests bestanden.");
+        run("Der Diff markiert Emojis mit geändertem Hautton vollständig", CoreTests::skinToneDiff);
+        System.out.println("15 Tests bestanden.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -290,12 +291,22 @@ public final class CoreTests {
     }
 
     private static void flagDiff() {
-        List<TextDiff.Part> diff = TextDiff.between("Reise 🇩🇪🇫🇷", "Reise 🇩🇰🇫🇷");
+        assertEmojiReplacement("🇩🇪", "🇩🇰");
+    }
+
+    private static void skinToneDiff() {
+        assertEmojiReplacement("👍🏻", "👍🏽");
+        assertEmojiReplacement("☝️", "☝🏽");
+        assertEmojiReplacement("👩🏻‍💻", "👩🏽‍💻");
+    }
+
+    private static void assertEmojiReplacement(String before, String after) {
+        List<TextDiff.Part> diff = TextDiff.between("Reise " + before + "🇫🇷", "Reise " + after + "🇫🇷");
         assert diff.size() == 4;
         assert diff.get(0).kind() == TextDiff.Kind.UNCHANGED && diff.get(0).text().equals("Reise ")
                 : "Unveränderter Anfang ist „" + diff.get(0).text() + "“";
-        assert diff.get(1).kind() == TextDiff.Kind.REMOVED && diff.get(1).text().equals("🇩🇪");
-        assert diff.get(2).kind() == TextDiff.Kind.ADDED && diff.get(2).text().equals("🇩🇰");
+        assert diff.get(1).kind() == TextDiff.Kind.REMOVED && diff.get(1).text().equals(before);
+        assert diff.get(2).kind() == TextDiff.Kind.ADDED && diff.get(2).text().equals(after);
         assert diff.get(3).kind() == TextDiff.Kind.UNCHANGED && diff.get(3).text().equals("🇫🇷");
     }
 

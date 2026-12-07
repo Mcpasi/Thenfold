@@ -37,6 +37,7 @@ final class JournalSession {
 
     private static final String SETTINGS_OPEN = "settings_open";
     private static final String AS_OF_DATE = "as_of_date";
+    private static final String AS_OF_ZONE = "as_of_zone";
     private static final ExecutorService STORAGE = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Context context;
@@ -81,8 +82,9 @@ final class JournalSession {
         String savedDate = state == null ? null : state.getString(AS_OF_DATE);
         if (savedDate != null) {
             asOfDate = LocalDate.parse(savedDate);
+            String savedZone = state.getString(AS_OF_ZONE);
+            asOfZone = savedZone == null ? ZoneId.systemDefault() : ZoneId.of(savedZone);
         }
-        asOfZone = asOfDate == null ? null : ZoneId.systemDefault();
         String savedEntry = state == null ? null : state.getString("entry_id");
         UUID openedId = savedEntry == null ? null : UUID.fromString(savedEntry);
         Instant asOf = cutoff(asOfDate, asOfZone);
@@ -116,6 +118,7 @@ final class JournalSession {
     void saveState(Bundle state) {
         if (asOfDate != null) {
             state.putString(AS_OF_DATE, asOfDate.toString());
+            state.putString(AS_OF_ZONE, asOfZone.getId());
         }
         if (page == Page.EDITOR) {
             state.putString("entry_id", draft.id.toString());

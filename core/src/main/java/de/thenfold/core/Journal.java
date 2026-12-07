@@ -109,10 +109,11 @@ public final class Journal {
         return text.codePoints().anyMatch(Journal::isNonWhitespace);
     }
 
-    /** Checks whether a reflection contains more than whitespace, zero-width spaces, joiners, and bidi controls. */
+    /** Checks for content beyond whitespace, soft hyphens, zero-width spaces, joiners, and bidi controls. */
     public static boolean hasRevisitText(String text) {
         // Java's whitespace checks omit the Unicode NEXT LINE character.
-        return text.codePoints().anyMatch(codePoint -> isNonWhitespace(codePoint) && codePoint != '\u0085'
+        return text.codePoints().anyMatch(codePoint -> isNonWhitespace(codePoint)
+                && codePoint != '\u0085' && codePoint != '\u00AD'
                 && !(codePoint >= '\u200B' && codePoint <= '\u200D')
                 && codePoint != '\u2060' && codePoint != '\uFEFF' && !isBidiControl(codePoint));
     }

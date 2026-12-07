@@ -52,6 +52,7 @@ public final class MainActivity extends Activity {
     private LinearLayout toolbar;
     private ProgressBar progress;
     private EntryEditor editor;
+    private RevisitPage revisitPage;
     private Button primaryAction;
     private ImageButton settingsAction;
     private Object renderedContent;
@@ -165,6 +166,7 @@ public final class MainActivity extends Activity {
             renderedPage = session.page;
             renderedContent = content;
             editor = null;
+            revisitPage = null;
             body.removeAllViews();
             body.addView(buildPage(), new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
             body.addView(progress, new FrameLayout.LayoutParams(MATCH_PARENT, ui.dp(3), Gravity.TOP));
@@ -174,6 +176,9 @@ public final class MainActivity extends Activity {
         setActionEnabled(settingsAction, !session.busy);
         if (editor != null) {
             editor.refresh();
+        }
+        if (revisitPage != null) {
+            revisitPage.setSaving(session.busy);
         }
         if (session.message != 0) {
             Toast.makeText(this, session.message, Toast.LENGTH_LONG).show();
@@ -196,6 +201,8 @@ public final class MainActivity extends Activity {
                 return session.draft;
             case HISTORY:
                 return session.comparison;
+            case REVISIT:
+                return session.revisitDraft == null ? session.revisitSource : session.revisitDraft;
             case SETTINGS:
                 return language;
             case CHRONICLE:
@@ -220,6 +227,13 @@ public final class MainActivity extends Activity {
             case HISTORY:
                 header(R.string.history, 0, null);
                 return new HistoryPage(ui, session);
+            case REVISIT:
+                header(R.string.revisit_title, session.revisitDraft == null ? 0 : R.string.save, () -> {
+                    hideKeyboard();
+                    session.saveRevisit();
+                });
+                revisitPage = new RevisitPage(ui, session);
+                return revisitPage;
             case SETTINGS:
                 header(R.string.settings, 0, null);
                 return new SettingsPage(ui, language, selection -> {
@@ -281,10 +295,7 @@ public final class MainActivity extends Activity {
 
         LinearLayout versions = ui.row();
         ui.addWeighted(versions, ui.label(ui.versions(latest.number())), 0);
-        if (session.history.size() > 1) {
-            ui.addCompact(versions, ui.button(R.string.history, false,
-                    () -> session.compare(session.history.get(session.history.size() - 2), latest)), 8);
-        }
+        ui.addCompact(versions, ui.button(R.string.history, false, session::openHistory), 8);
         ui.add(content, versions, 10);
         if (latest.hasPhoto()) {
             ui.addPhoto(content, session.photoOf(latest), 245, 16);
@@ -333,9 +344,12 @@ public final class MainActivity extends Activity {
             finishAfterTransition();
             return;
         }
-        if (session.page == JournalSession.Page.EDITOR) {
+        boolean editingEntry = session.page == JournalSession.Page.EDITOR;
+        boolean editingRevisit = session.page == JournalSession.Page.REVISIT && session.revisitDraft != null;
+        if (editingEntry || editingRevisit) {
             hideKeyboard();
-            if (session.draft.isDirty()) {
+            boolean dirty = editingEntry ? session.draft.isDirty() : !session.revisitDraft.text.isEmpty();
+            if (dirty) {
                 new AlertDialog.Builder(this)
                         .setTitle(R.string.discard_title)
                         .setMessage(R.string.discard_description)

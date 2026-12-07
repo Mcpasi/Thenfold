@@ -42,6 +42,16 @@
     <string name="version_label">Version %1$d · %2$s</string>
     <string name="revision_date">%1$s · %2$s</string>
     <string name="choose_version">Choose a version</string>
+    <string name="revisit_title">Revisit</string>
+    <string name="revisit_prompt">How do I see this today?</string>
+    <string name="revisit_field">Your reflection</string>
+    <string name="revisit_hint">What would you say to your past self?</string>
+    <string name="revisit_then">Back then</string>
+    <string name="revisit_responses">Reflections</string>
+    <plurals name="revisit_count">
+        <item quantity="one">%d reflection</item>
+        <item quantity="other">%d reflections</item>
+    </plurals>
     <string name="text_changes">Text changes</string>
     <string name="text_unchanged">The text is unchanged.</string>
     <string name="added">+ Added</string>
@@ -67,5 +77,8 @@
     <string name="error_photo">Could not open the photo. Choose a different image.</string>
     <string name="error_photo_preview">Could not display this photo.</string>
     <string name="error_picker">The photo picker is unavailable on this device.</string>
+    <string name="error_history">Could not open the history.</string>
     <string name="error_compare">Could not compare the versions.</string>
+    <string name="error_empty_revisit">Write a reflection.</string>
+    <string name="error_save_revisit">Could not save your reflection. Try again.</string>
 </resources>

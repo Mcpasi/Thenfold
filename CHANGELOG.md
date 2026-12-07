@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.3-alpha.1
+
+### Added
+
+- Revisit lets you respond to a past version of an entry from History. Each reflection has its own date and links to the exact version you chose, preserving the original text and photo.
+- History now opens for entries with a single saved version.
+
 ## 0.0.2-alpha.1
 
 ### Added

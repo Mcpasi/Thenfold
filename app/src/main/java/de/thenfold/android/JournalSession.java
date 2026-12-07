@@ -9,6 +9,7 @@ import android.util.Log;
 
 import de.thenfold.core.Journal;
 import de.thenfold.core.PhotoEdit;
+import de.thenfold.core.Revisit;
 import de.thenfold.core.Revision;
 import de.thenfold.core.TextDiff;
 
@@ -24,9 +25,10 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 final class JournalSession {
-    enum Page { CHRONICLE, ENTRY, EDITOR, HISTORY, SETTINGS }
+    enum Page { CHRONICLE, ENTRY, EDITOR, HISTORY, REVISIT, SETTINGS }
 
     private static final String SETTINGS_OPEN = "settings_open";
     private static final ExecutorService STORAGE = Executors.newSingleThreadExecutor();
@@ -35,12 +37,15 @@ final class JournalSession {
     private Journal journal;
     private Runnable observer;
     private Uri pendingPhoto;
+    private List<Revisit> revisits = Collections.emptyList();
 
     Page page = Page.CHRONICLE;
     List<Revision> chronicle = Collections.emptyList();
     List<Revision> history = Collections.emptyList();
     Draft draft;
     Comparison comparison;
+    Revision revisitSource;
+    RevisitDraft revisitDraft;
     boolean ready;
     boolean busy;
     int message;
@@ -64,16 +69,25 @@ final class JournalSession {
         if (state != null && state.getBoolean(SETTINGS_OPEN)) {
             page = Page.SETTINGS;
         }
-        String openedId = state == null ? null : state.getString("entry_id");
+        String savedEntry = state == null ? null : state.getString("entry_id");
+        UUID openedId = savedEntry == null ? null : UUID.fromString(savedEntry);
         work(() -> {
             List<Revision> entries = journal().latestEntries();
             List<Revision> opened = openedId == null ? Collections.emptyList()
-                    : journal().history(UUID.fromString(openedId));
+                    : journal().history(openedId);
+            Comparison restored = openedId == null ? null : restoreComparison(state, opened);
+            List<Revisit> responses = restored == null ? Collections.emptyList() : journal().revisits(openedId);
             return () -> {
                 chronicle = entries;
                 ready = true;
+                history = opened;
+                revisits = responses;
                 if (openedId != null) {
-                    restoreEditor(state, UUID.fromString(openedId), opened);
+                    if (restored == null) {
+                        restoreEditor(state, openedId);
+                    } else {
+                        restoreHistory(state, restored);
+                    }
                 }
                 Uri result = pendingPhoto;
                 pendingPhoto = null;
@@ -98,13 +112,25 @@ final class JournalSession {
         } else if (page != Page.CHRONICLE) {
             state.putString("entry_id", latest().entryId().toString());
         }
+        if (page == Page.HISTORY || page == Page.REVISIT) {
+            state.putInt("history_before", comparison.before.number());
+            if (comparison.after != null) {
+                state.putInt("history_after", comparison.after.number());
+            }
+        }
+        if (page == Page.REVISIT) {
+            state.putInt("revisit_source", revisitSource.number());
+            if (revisitDraft != null) {
+                state.putString("revisit_id", revisitDraft.id.toString());
+                state.putString("revisit_text", revisitDraft.text);
+            }
+        }
     }
 
-    private void restoreEditor(Bundle state, UUID id, List<Revision> opened) {
-        history = opened;
-        page = opened.isEmpty() ? Page.CHRONICLE : Page.ENTRY;
+    private void restoreEditor(Bundle state, UUID id) {
+        page = history.isEmpty() ? Page.CHRONICLE : Page.ENTRY;
         int baseNumber = state.getInt("draft_base", -1);
-        Revision base = opened.isEmpty() ? null : latest();
+        Revision base = history.isEmpty() ? null : latest();
         if (baseNumber < 0 || baseNumber != (base == null ? 0 : base.number())) {
             return;
         }
@@ -117,6 +143,40 @@ final class JournalSession {
             draft.imported = context.getCacheDir().toPath().resolve(file);
         }
         page = Page.EDITOR;
+    }
+
+    private static Comparison restoreComparison(Bundle state, List<Revision> opened) {
+        Revision before = revisionWithNumber(opened, state.getInt("history_before"));
+        int afterNumber = state.getInt("history_after");
+        Revision after = revisionWithNumber(opened, afterNumber);
+        if (before == null || (afterNumber != 0 && after == null)) {
+            return null;
+        }
+        return Comparison.between(before, after);
+    }
+
+    private void restoreHistory(Bundle state, Comparison restored) {
+        comparison = restored;
+        page = Page.HISTORY;
+
+        Revision source = revisionWithNumber(history, state.getInt("revisit_source"));
+        if (source == null) {
+            return;
+        }
+        revisitSource = source;
+        page = Page.REVISIT;
+        String draftId = state.getString("revisit_id");
+        if (draftId != null) {
+            UUID id = UUID.fromString(draftId);
+            // A save may have finished after the activity captured the draft.
+            if (revisits.stream().noneMatch(revisit -> revisit.id().equals(id))) {
+                revisitDraft = new RevisitDraft(id, state.getString("revisit_text", ""));
+            }
+        }
+    }
+
+    private static Revision revisionWithNumber(List<Revision> revisions, int number) {
+        return revisions.stream().filter(revision -> revision.number() == number).findFirst().orElse(null);
     }
 
     Revision latest() {
@@ -226,13 +286,72 @@ final class JournalSession {
         }, R.string.error_save);
     }
 
+    void openHistory() {
+        Revision latest = latest();
+        Revision previous = history.size() > 1 ? history.get(history.size() - 2) : null;
+        work(() -> {
+            List<Revisit> responses = journal().revisits(latest.entryId());
+            Comparison selected = Comparison.between(latest, previous);
+            return () -> {
+                revisits = responses;
+                comparison = selected;
+                page = Page.HISTORY;
+            };
+        }, Runnable::run, R.string.error_history);
+    }
+
     void compare(Revision first, Revision second) {
-        Revision before = first.number() < second.number() ? first : second;
-        Revision after = first.number() < second.number() ? second : first;
-        work(() -> new Comparison(before, after, TextDiff.between(before.text(), after.text())), result -> {
+        work(() -> Comparison.between(first, second), result -> {
             comparison = result;
             page = Page.HISTORY;
         }, R.string.error_compare);
+    }
+
+    List<Revisit> revisitsOf(Revision source) {
+        return revisits.stream()
+                .filter(revisit -> revisit.revisionNumber() == source.number()
+                        && revisit.entryId().equals(source.entryId()))
+                .collect(Collectors.toList());
+    }
+
+    void writeRevisit(Revision source) {
+        openRevisit(source, new RevisitDraft(UUID.randomUUID(), ""));
+    }
+
+    void viewRevisits(Revision source) {
+        openRevisit(source, null);
+    }
+
+    private void openRevisit(Revision source, RevisitDraft draft) {
+        if (busy || page != Page.HISTORY) {
+            return;
+        }
+        revisitSource = source;
+        revisitDraft = draft;
+        page = Page.REVISIT;
+        changed();
+    }
+
+    void saveRevisit() {
+        if (busy || revisitDraft == null) {
+            return;
+        }
+        Revision source = revisitSource;
+        UUID id = revisitDraft.id;
+        String text = revisitDraft.text;
+        if (!Journal.hasText(text)) {
+            message = R.string.error_empty_revisit;
+            changed();
+            return;
+        }
+        work(() -> journal().saveRevisit(source.entryId(), source.number(), id, text), result -> {
+            List<Revisit> updated = new ArrayList<>(revisits);
+            updated.removeIf(revisit -> revisit.id().equals(result.id()));
+            updated.add(result);
+            updated.sort(Revisit.NEWEST_FIRST);
+            revisits = updated;
+            revisitDraft = null;
+        }, R.string.error_save_revisit);
     }
 
     void back() {
@@ -251,6 +370,11 @@ final class JournalSession {
                 break;
             case HISTORY:
                 page = Page.ENTRY;
+                break;
+            case REVISIT:
+                revisitSource = null;
+                revisitDraft = null;
+                page = Page.HISTORY;
                 break;
             case CHRONICLE:
                 return;
@@ -330,15 +454,35 @@ final class JournalSession {
         }
     }
 
+    static final class RevisitDraft {
+        final UUID id;
+        String text;
+
+        RevisitDraft(UUID id, String text) {
+            this.id = id;
+            this.text = text;
+        }
+    }
+
     static final class Comparison {
         final Revision before;
         final Revision after;
         final List<TextDiff.Part> textDiff;
 
-        Comparison(Revision before, Revision after, List<TextDiff.Part> textDiff) {
+        private Comparison(Revision before, Revision after, List<TextDiff.Part> textDiff) {
             this.before = before;
             this.after = after;
             this.textDiff = textDiff;
+        }
+
+        static Comparison between(Revision first, Revision second) {
+            if (second == null) {
+                return new Comparison(first, null, Collections.emptyList());
+            }
+            boolean firstIsOlder = first.number() < second.number();
+            Revision before = firstIsOlder ? first : second;
+            Revision after = firstIsOlder ? second : first;
+            return new Comparison(before, after, TextDiff.between(before.text(), after.text()));
         }
     }
 

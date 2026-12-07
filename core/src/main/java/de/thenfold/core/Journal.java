@@ -28,7 +28,9 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 public final class Journal {
-    private static final int MAGIC = 0x54464c44;
+    private static final int REVISION_MAGIC = 0x54464c44;
+    private static final int REVISIT_MAGIC = 0x54465256;
+    private static final String REVISIT_EXTENSION = ".revisit";
     private static final Pattern PHOTO_KEY = Pattern.compile("[0-9a-f]{64}");
     private static final Object WRITE_LOCK = new Object();
 
@@ -73,6 +75,32 @@ public final class Journal {
         return Collections.unmodifiableList(history);
     }
 
+    public List<Revisit> revisits(UUID entryId) throws IOException {
+        Path folder = entries.resolve(entryId.toString()).resolve("revisits");
+        if (Files.notExists(folder)) {
+            return Collections.emptyList();
+        }
+
+        List<Revisit> revisits = new ArrayList<>();
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, "*" + REVISIT_EXTENSION)) {
+            for (Path file : files) {
+                String name = file.getFileName().toString();
+                UUID revisitId;
+                try {
+                    revisitId = UUID.fromString(name.substring(0, name.length() - REVISIT_EXTENSION.length()));
+                    if (!name.equals(revisitId + REVISIT_EXTENSION)) {
+                        throw new IllegalArgumentException(name);
+                    }
+                } catch (IllegalArgumentException invalid) {
+                    throw new IOException("Invalid revisit name: " + name, invalid);
+                }
+                revisits.add(readRevisit(entryId, revisitId, file));
+            }
+        }
+        revisits.sort(Revisit.NEWEST_FIRST);
+        return Collections.unmodifiableList(revisits);
+    }
+
     public Path photoPath(Revision revision) {
         return revision.hasPhoto() ? photos.resolve(revision.photoKey()) : null;
     }
@@ -87,31 +115,68 @@ public final class Journal {
         Objects.requireNonNull(text);
         Objects.requireNonNull(edit);
         Path folder = entries.resolve(entryId.toString());
+        return withWriteLock(() -> {
+            Revision base = latest(entryId, folder);
+            int currentNumber = base == null ? 0 : base.number();
+            if (baseNumber != currentNumber) {
+                throw new ConflictException();
+            }
+
+            String photoKey = edit.keep && base != null ? base.photoKey() : null;
+            if (edit.replacement != null) {
+                photoKey = storePhoto(edit.replacement);
+            }
+            if (photoKey == null && !hasText(text)) {
+                throw new IllegalArgumentException("An entry needs text or a photo.");
+            }
+            if (base != null && text.equals(base.text()) && Objects.equals(photoKey, base.photoKey())) {
+                return base;
+            }
+
+            Revision revision = new Revision(entryId, Math.addExact(currentNumber, 1),
+                    Instant.ofEpochMilli(clock.millis()), text, photoKey);
+            writeRevision(Files.createDirectories(folder), revision);
+            return revision;
+        });
+    }
+
+    /** Saves a reflection on an existing revision. Reuse the ID to retry the same save. */
+    public Revisit saveRevisit(UUID entryId, int revisionNumber, UUID revisitId, String text) throws IOException {
+        Objects.requireNonNull(revisitId);
+        if (revisionNumber <= 0 || !hasText(text)) {
+            throw new IllegalArgumentException("A revisit needs a saved version and some text.");
+        }
+        Path entry = entries.resolve(entryId.toString());
+        return withWriteLock(() -> {
+            read(entryId, revisionNumber, entry);
+            Path folder = Files.createDirectories(entry.resolve("revisits"));
+            Path file = folder.resolve(revisitId + REVISIT_EXTENSION);
+            if (!Files.notExists(file)) {
+                Revisit saved = readRevisit(entryId, revisitId, file);
+                if (saved.revisionNumber() != revisionNumber || !saved.text().equals(text)) {
+                    throw new IOException("The revisit ID is already in use.");
+                }
+                return saved;
+            }
+
+            Revisit revisit = new Revisit(revisitId, entryId, revisionNumber,
+                    Instant.ofEpochMilli(clock.millis()), text);
+            writeRecord(file, output -> {
+                output.writeInt(REVISIT_MAGIC);
+                output.writeInt(revisit.revisionNumber());
+                output.writeLong(revisit.recordedAt().toEpochMilli());
+                output.write(revisit.text().getBytes(StandardCharsets.UTF_8));
+            });
+            return revisit;
+        });
+    }
+
+    private <T> T withWriteLock(WriteOperation<T> operation) throws IOException {
         synchronized (WRITE_LOCK) {
             try (FileChannel lockChannel = FileChannel.open(lockFile,
                     StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                  FileLock ignored = lockChannel.lock()) {
-                Revision base = latest(entryId, folder);
-                int currentNumber = base == null ? 0 : base.number();
-                if (baseNumber != currentNumber) {
-                    throw new ConflictException();
-                }
-
-                String photoKey = edit.keep && base != null ? base.photoKey() : null;
-                if (edit.replacement != null) {
-                    photoKey = storePhoto(edit.replacement);
-                }
-                if (photoKey == null && !hasText(text)) {
-                    throw new IllegalArgumentException("An entry needs text or a photo.");
-                }
-                if (base != null && text.equals(base.text()) && Objects.equals(photoKey, base.photoKey())) {
-                    return base;
-                }
-
-                Revision revision = new Revision(entryId, Math.addExact(currentNumber, 1),
-                        Instant.ofEpochMilli(clock.millis()), text, photoKey);
-                write(Files.createDirectories(folder), revision);
-                return revision;
+                return operation.run();
             }
         }
     }
@@ -147,7 +212,7 @@ public final class Journal {
     private static Revision read(UUID id, int number, Path folder) throws IOException {
         byte[] record = Files.readAllBytes(folder.resolve(number + ".rev"));
         try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(record))) {
-            if (input.readInt() != MAGIC) {
+            if (input.readInt() != REVISION_MAGIC) {
                 throw new IOException("Invalid revision format.");
             }
             Instant date = Instant.ofEpochMilli(input.readLong());
@@ -155,26 +220,48 @@ public final class Journal {
             if (!photo.isEmpty() && !PHOTO_KEY.matcher(photo).matches()) {
                 throw new IOException("Invalid photo key.");
             }
-            byte[] text = new byte[input.available()];
-            input.readFully(text);
-            return new Revision(id, number, date, new String(text, StandardCharsets.UTF_8),
-                    photo.isEmpty() ? null : photo);
+            return new Revision(id, number, date, readText(input), photo.isEmpty() ? null : photo);
         }
     }
 
-    private static void write(Path folder, Revision revision) throws IOException {
-        Path pending = Files.createTempFile(folder, "revision-", ".pending");
+    private static Revisit readRevisit(UUID entryId, UUID revisitId, Path file) throws IOException {
+        byte[] record = Files.readAllBytes(file);
+        try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(record))) {
+            int magic = input.readInt();
+            int number = input.readInt();
+            if (magic != REVISIT_MAGIC || number <= 0) {
+                throw new IOException("Invalid revisit format.");
+            }
+            Instant date = Instant.ofEpochMilli(input.readLong());
+            return new Revisit(revisitId, entryId, number, date, readText(input));
+        }
+    }
+
+    private static String readText(DataInputStream input) throws IOException {
+        byte[] text = new byte[input.available()];
+        input.readFully(text);
+        return new String(text, StandardCharsets.UTF_8);
+    }
+
+    private static void writeRevision(Path folder, Revision revision) throws IOException {
+        writeRecord(folder.resolve(revision.number() + ".rev"), output -> {
+            output.writeInt(REVISION_MAGIC);
+            output.writeLong(revision.recordedAt().toEpochMilli());
+            output.writeUTF(revision.hasPhoto() ? revision.photoKey() : "");
+            output.write(revision.text().getBytes(StandardCharsets.UTF_8));
+        });
+    }
+
+    private static void writeRecord(Path file, RecordWriter writer) throws IOException {
+        Path pending = Files.createTempFile(file.getParent(), "record-", ".pending");
         try {
             try (FileOutputStream stream = new FileOutputStream(pending.toFile());
                  DataOutputStream output = new DataOutputStream(new BufferedOutputStream(stream))) {
-                output.writeInt(MAGIC);
-                output.writeLong(revision.recordedAt().toEpochMilli());
-                output.writeUTF(revision.hasPhoto() ? revision.photoKey() : "");
-                output.write(revision.text().getBytes(StandardCharsets.UTF_8));
+                writer.write(output);
                 output.flush();
                 stream.getFD().sync();
             }
-            Files.move(pending, folder.resolve(revision.number() + ".rev"), StandardCopyOption.ATOMIC_MOVE);
+            Files.move(pending, file, StandardCopyOption.ATOMIC_MOVE);
         } finally {
             Files.deleteIfExists(pending);
         }
@@ -218,6 +305,14 @@ public final class Journal {
         } catch (NoSuchAlgorithmException unavailable) {
             throw new IllegalStateException(unavailable);
         }
+    }
+
+    private interface WriteOperation<T> {
+        T run() throws IOException;
+    }
+
+    private interface RecordWriter {
+        void write(DataOutputStream output) throws IOException;
     }
 
     public static final class ConflictException extends IOException {

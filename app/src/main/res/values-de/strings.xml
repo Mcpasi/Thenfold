@@ -39,6 +39,16 @@
     <string name="version_label">Version %1$d · %2$s</string>
     <string name="revision_date">%1$s · %2$s Uhr</string>
     <string name="choose_version">Version auswählen</string>
+    <string name="revisit_title">Rückblick</string>
+    <string name="revisit_prompt">Wie sehe ich das heute??</string>
+    <string name="revisit_field">Dein Rückblick</string>
+    <string name="revisit_hint">Was möchtest du deinem früheren Ich sagen?</string>
+    <string name="revisit_then">Damals</string>
+    <string name="revisit_responses">Rückblicke</string>
+    <plurals name="revisit_count">
+        <item quantity="one">%d Rückblick</item>
+        <item quantity="other">%d Rückblicke</item>
+    </plurals>
     <string name="text_changes">Textänderungen</string>
     <string name="text_unchanged">Der Text ist unverändert.</string>
     <string name="added">+ Ergänzt</string>
@@ -64,5 +74,8 @@
     <string name="error_photo">Das Foto konnte nicht geöffnet werden. Wähle ein anderes Bild.</string>
     <string name="error_photo_preview">Dieses Foto kann nicht angezeigt werden.</string>
     <string name="error_picker">Die Fotoauswahl ist auf diesem Gerät nicht verfügbar.</string>
+    <string name="error_history">Der Verlauf konnte nicht geöffnet werden.</string>
     <string name="error_compare">Die Versionen konnten nicht verglichen werden.</string>
+    <string name="error_empty_revisit">Schreibe einen Rückblick.</string>
+    <string name="error_save_revisit">Dein Rückblick konnte nicht gespeichert werden. Versuche es erneut.</string>
 </resources>

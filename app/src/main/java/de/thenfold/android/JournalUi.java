@@ -7,10 +7,14 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -20,10 +24,12 @@ import android.widget.TextView;
 import de.thenfold.core.Revision;
 
 import java.nio.file.Path;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -86,8 +92,20 @@ final class JournalUi {
         return time.format(revision.recordedAt());
     }
 
+    String timestamp(Instant recordedAt) {
+        return string(R.string.revision_date, shortDate.format(recordedAt), time.format(recordedAt));
+    }
+
+    String versionLabel(Revision revision) {
+        return string(R.string.version_label, revision.number(), timestamp(revision.recordedAt()));
+    }
+
     String versions(int count) {
         return context.getResources().getQuantityString(R.plurals.version_count, count, count);
+    }
+
+    String revisitCount(int count) {
+        return context.getResources().getQuantityString(R.plurals.revisit_count, count, count);
     }
 
     LinearLayout column() {
@@ -155,6 +173,36 @@ final class JournalUi {
         TextView view = text(text, 14, muted);
         view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         return view;
+    }
+
+    EditText textEditor(String value, int hint, Consumer<String> onChange) {
+        EditText text = new EditText(context);
+        text.setId(View.generateViewId());
+        text.setText(value);
+        text.setTextColor(ink);
+        text.setTextSize(17);
+        text.setHint(hint);
+        text.setHintTextColor(muted);
+        text.setHighlightColor(accentLight);
+        text.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        text.setGravity(Gravity.TOP | Gravity.START);
+        text.setBackgroundTintList(null);
+        text.setBackground(card(surface, 16));
+        text.setPadding(dp(14), dp(12), dp(14), dp(12));
+        text.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
+
+            @Override
+            public void onTextChanged(CharSequence value, int start, int before, int count) {
+                onChange.accept(value.toString());
+            }
+
+            @Override
+            public void afterTextChanged(Editable value) { }
+        });
+        return text;
     }
 
     Button button(int text, boolean primary, Runnable click) {

@@ -37,6 +37,12 @@ final class HistoryPage extends ScrollView {
         JournalSession.Comparison comparison = session.comparison;
         Revision before = comparison.before;
         Revision after = comparison.after;
+        if (after == null) {
+            ui.add(content, ui.heading(ui.string(R.string.version_number, before.number()), 24), 0);
+            addVersionDetails(content, before);
+            return;
+        }
+
         LinearLayout versions = ui.row();
         versions.setGravity(Gravity.TOP);
         ui.addWeighted(versions, versionSelector(R.string.older_version, before, after), 0);
@@ -58,8 +64,25 @@ final class HistoryPage extends ScrollView {
                 false, () -> chooseVersion(revision, other));
         choose.setContentDescription(ui.string(label) + ", " + ui.string(R.string.version_number, revision.number()));
         ui.add(column, choose, 6);
-        ui.add(column, ui.text(ui.string(R.string.revision_date, ui.shortDate(revision), ui.time(revision)), 13, ui.muted), 4);
+        addVersionDetails(column, revision);
         return column;
+    }
+
+    private void addVersionDetails(LinearLayout column, Revision revision) {
+        ui.add(column, ui.text(ui.timestamp(revision.recordedAt()), 13, ui.muted), 4);
+        String prompt = ui.string(R.string.revisit_prompt);
+        Button write = ui.button(prompt, false, () -> session.writeRevisit(revision));
+        write.setSingleLine(false);
+        write.setContentDescription(ui.string(R.string.version_label, revision.number(), prompt));
+        ui.add(column, write, 8);
+
+        int count = session.revisitsOf(revision).size();
+        if (count > 0) {
+            String label = ui.revisitCount(count);
+            Button view = ui.button(label, false, () -> session.viewRevisits(revision));
+            view.setContentDescription(ui.string(R.string.version_label, revision.number(), label));
+            ui.add(column, view, 4);
+        }
     }
 
     private void chooseVersion(Revision current, Revision other) {
@@ -77,8 +100,7 @@ final class HistoryPage extends ScrollView {
                 checked = options.size();
             }
             options.add(revision);
-            labels.add(ui.string(R.string.version_label, revision.number(),
-                    ui.string(R.string.revision_date, ui.shortDate(revision), ui.time(revision))));
+            labels.add(ui.versionLabel(revision));
         }
         new AlertDialog.Builder(ui.context)
                 .setTitle(R.string.choose_version)

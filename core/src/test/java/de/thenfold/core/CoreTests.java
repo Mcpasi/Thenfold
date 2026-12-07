@@ -29,11 +29,15 @@ public final class CoreTests {
         run("Veraltete Bearbeitungen überschreiben keine Revision", CoreTests::rejectStaleSave);
         run("Fehlgeschlagener Import legt keine Revision an", CoreTests::interruptedImport);
         run("Einträge brauchen einen Gedanken oder ein Bild", CoreTests::requireContent);
+        run("Ein Rückblick bleibt nach Neustart und Bearbeitungen mit seiner Fassung verknüpft",
+                CoreTests::revisitPastRevision);
+        run("Mehrere Rückblicke bleiben getrennt und nach Datum sortiert", CoreTests::orderRevisits);
+        run("Rückblicke brauchen Text und eine gespeicherte Fassung", CoreTests::validateRevisit);
         run("Der Diff markiert hinzugefügte und entfernte Wörter", CoreTests::wordDiff);
         run("Diff erhält Zeilenumbrüche, Leerraum und Unicode", CoreTests::exactDiff);
         run("Der Diff verarbeitet auch große Änderungen", CoreTests::largeDiff);
         run("Der Diff markiert geänderte Länderflaggen vollständig", CoreTests::flagDiff);
-        System.out.println("11 Tests bestanden.");
+        System.out.println("14 Tests bestanden.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -166,6 +170,95 @@ public final class CoreTests {
             assert journal.save(id, 0, "", photo(FIRST_PHOTO)).hasPhoto();
             expect(IllegalArgumentException.class, () -> journal.save(id, 1, "", PhotoEdit.REMOVE));
             assert journal.history(id).size() == 1;
+        });
+    }
+
+    private static void revisitPastRevision() throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            UUID otherEntry = UUID.randomUUID();
+            UUID revisitId = UUID.randomUUID();
+            String original = "Ich passe hier nicht rein.";
+            String reflection = "Heute fühle ich mich hier zu Hause. 🌱\nDas hat Zeit gebraucht.";
+            Instant reflectionDate = Instant.parse("2027-01-03T08:17:12Z");
+            journal(directory, FIRST_DATE).save(entry, 0, original, photo(FIRST_PHOTO));
+            Journal edited = journal(directory, SECOND_DATE);
+            edited.save(entry, 1, "Mein erster Arbeitstag", photo(SECOND_PHOTO));
+            journal(directory, SECOND_DATE.plusSeconds(1)).save(otherEntry, 0, "Feierabend", PhotoEdit.KEEP);
+            assert edited.revisits(entry).isEmpty();
+
+            journal(directory, reflectionDate).saveRevisit(entry, 1, revisitId, reflection);
+            Journal reopened = journal(directory, reflectionDate.plusSeconds(1));
+            List<Revisit> revisits = reopened.revisits(entry);
+            assert revisits.size() == 1;
+            Revisit revisit = revisits.get(0);
+            assert revisit.id().equals(revisitId);
+            assert revisit.entryId().equals(entry);
+            assert revisit.revisionNumber() == 1;
+            assert revisit.recordedAt().equals(reflectionDate);
+            assert revisit.text().equals(reflection);
+            assert reopened.revisits(otherEntry).isEmpty();
+
+            List<Revision> revisions = reopened.history(entry);
+            assert revisions.size() == 2;
+            assert revisions.get(0).text().equals(original);
+            assert revisions.get(0).recordedAt().equals(FIRST_DATE);
+            assert Arrays.equals(Files.readAllBytes(reopened.photoPath(revisions.get(0))), FIRST_PHOTO);
+            assert revisions.get(1).text().equals("Mein erster Arbeitstag");
+            assert Arrays.equals(Files.readAllBytes(reopened.photoPath(revisions.get(1))), SECOND_PHOTO);
+            assert reopened.latestEntries().get(0).entryId().equals(otherEntry);
+
+            assert reopened.save(entry, 2, "Erinnerung an den ersten Arbeitstag", PhotoEdit.KEEP).number() == 3;
+            assert reopened.revisits(entry).get(0).revisionNumber() == 1;
+        });
+    }
+
+    private static void orderRevisits() throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            UUID firstId = UUID.randomUUID();
+            UUID secondId = UUID.randomUUID();
+            UUID thirdId = UUID.randomUUID();
+            Journal first = journal(directory, FIRST_DATE);
+            first.save(entry, 0, "", photo(FIRST_PHOTO));
+            first.saveRevisit(entry, 1, firstId, "Heute erinnert mich das an den Sommer.");
+
+            Journal later = journal(directory, SECOND_DATE);
+            later.save(entry, 1, "Sommer im Garten", PhotoEdit.KEEP);
+            later.saveRevisit(entry, 1, secondId, "Heute erinnert mich das an den Sommer.");
+            Journal latest = journal(directory, SECOND_DATE.plusSeconds(1));
+            latest.saveRevisit(entry, 2, thirdId, "Ich erkenne den Garten wieder.");
+
+            List<Revisit> revisits = latest.revisits(entry);
+            assert revisits.size() == 3;
+            assert revisits.get(0).id().equals(thirdId) && revisits.get(0).revisionNumber() == 2;
+            assert revisits.get(1).id().equals(secondId) && revisits.get(1).revisionNumber() == 1;
+            assert revisits.get(2).id().equals(firstId) && revisits.get(2).revisionNumber() == 1;
+        });
+    }
+
+    private static void validateRevisit() throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            UUID revisitId = UUID.randomUUID();
+            String reflection = "Ich sehe das heute anders.";
+            Journal first = journal(directory, FIRST_DATE);
+            expect(IOException.class, () -> first.saveRevisit(entry, 1, revisitId, reflection));
+            assert first.latestEntries().isEmpty();
+            first.save(entry, 0, "Gedanke", PhotoEdit.KEEP);
+            expect(IllegalArgumentException.class, () -> first.saveRevisit(entry, 0, revisitId, reflection));
+            expect(IllegalArgumentException.class, () -> first.saveRevisit(entry, 1, revisitId, " \n\t\u00a0"));
+            expect(IOException.class, () -> first.saveRevisit(entry, 2, revisitId, reflection));
+            assert first.revisits(entry).isEmpty();
+            first.saveRevisit(entry, 1, revisitId, reflection);
+
+            Journal later = journal(directory, SECOND_DATE);
+            later.save(entry, 1, "Zweiter Gedanke", PhotoEdit.KEEP);
+            assert later.saveRevisit(entry, 1, revisitId, reflection).recordedAt().equals(FIRST_DATE);
+            expect(IOException.class, () -> later.saveRevisit(entry, 2, revisitId, reflection));
+            expect(IOException.class, () -> later.saveRevisit(entry, 1, revisitId, "Ein anderer Rückblick."));
+            assert later.revisits(entry).size() == 1;
+            assert later.revisits(entry).get(0).text().equals(reflection);
         });
     }
 

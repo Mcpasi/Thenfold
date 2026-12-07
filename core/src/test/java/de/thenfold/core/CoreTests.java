@@ -53,6 +53,10 @@ public final class CoreTests {
                 () -> restoreRepackedHistory(""));
         run("Neu gepackte Sicherungen mit ./ am Anfang der ZIP-Pfade lassen sich wiederherstellen",
                 () -> restoreRepackedHistory("./"));
+        run("Neu gepackte Sicherungen in einem übergeordneten Ordner lassen sich wiederherstellen", () -> {
+            restoreRepackedHistory("Thenfold History/");
+            restoreRepackedHistory("./Thenfold History/");
+        });
         run("Ein wiederholter Import ergänzt den vorhandenen Verlauf ohne Duplikate", CoreTests::mergeHistory);
         run("Ein Versionskonflikt bricht den gesamten Import ab", CoreTests::rejectConflictingHistory);
         run("Ungültige und abgeschnittene Sicherungen werden abgelehnt", CoreTests::rejectInvalidBackups);
@@ -66,7 +70,7 @@ public final class CoreTests {
         run("Der Diff markiert geänderte Länderflaggen vollständig", CoreTests::flagDiff);
         run("Der Diff markiert Emojis mit geändertem Hautton vollständig", CoreTests::skinToneDiff);
         run("Der Diff markiert geänderte Tasten-Emojis vollständig", CoreTests::keycapDiff);
-        System.out.println("32 Tests bestanden.");
+        System.out.println("33 Tests bestanden.");
     }
 
     private static void reopenJournal() throws IOException {

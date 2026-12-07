@@ -30,6 +30,7 @@ final class HistoryBackup implements AutoCloseable {
     private static final String MANIFEST = "thenfold-history";
     private static final String RELATIVE_ROOT = "./";
     private static final int FORMAT_VERSION = 1;
+    private static final Pattern MANIFEST_PATH = Pattern.compile("(?:(?!\\.{1,2}/)[^/\\\\:]+/)?" + MANIFEST);
     private static final String UUID_NAME = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
     private static final Pattern RECORD_NAME = Pattern.compile(
             "entries/" + UUID_NAME + "/(?:[1-9][0-9]{0,9}\\.rev|revisits/" + UUID_NAME + "\\.revisit)"
@@ -72,13 +73,24 @@ final class HistoryBackup implements AutoCloseable {
         int records = 0;
         // Opening the ZIP from disk also checks for its central directory at the end of the file.
         try (ZipFile zip = new ZipFile(archive.toFile())) {
-            int expected = readManifest(zip);
+            ZipEntry manifest = zip.stream()
+                    .filter(entry -> MANIFEST_PATH.matcher(relativeName(entry)).matches())
+                    .findFirst().orElse(null);
+            if (manifest == null || manifest.getSize() != 2 * Integer.BYTES) {
+                throw new IOException("The Thenfold history backup manifest is missing or invalid.");
+            }
+            int expected = readManifest(zip, manifest);
+            String manifestPath = relativeName(manifest);
+            String root = manifestPath.substring(0, manifestPath.length() - MANIFEST.length());
+
             Enumeration<? extends ZipEntry> entries = zip.entries();
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
-                String name = entry.getName();
-                if (name.startsWith(RELATIVE_ROOT)) {
-                    name = name.substring(RELATIVE_ROOT.length());
+                String name = relativeName(entry);
+                if (name.startsWith(root)) {
+                    name = name.substring(root.length());
+                } else if (!name.isEmpty()) {
+                    throw new IOException("A file is outside the history backup folder.");
                 }
                 if (MANIFEST.equals(name)) {
                     continue;
@@ -108,14 +120,12 @@ final class HistoryBackup implements AutoCloseable {
         return records;
     }
 
-    private static int readManifest(ZipFile zip) throws IOException {
-        ZipEntry entry = zip.getEntry(MANIFEST);
-        if (entry == null) {
-            entry = zip.getEntry(RELATIVE_ROOT + MANIFEST);
-        }
-        if (entry == null || entry.getSize() != 2 * Integer.BYTES) {
-            throw new IOException("The Thenfold history backup manifest is missing or invalid.");
-        }
+    private static String relativeName(ZipEntry entry) {
+        String name = entry.getName();
+        return name.startsWith(RELATIVE_ROOT) ? name.substring(RELATIVE_ROOT.length()) : name;
+    }
+
+    private static int readManifest(ZipFile zip, ZipEntry entry) throws IOException {
         try (CheckedInputStream checked = checkedInput(zip, entry)) {
             DataInputStream input = new DataInputStream(checked);
             if (input.readInt() != FORMAT_VERSION) {

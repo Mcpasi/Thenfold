@@ -26,6 +26,11 @@
     <string name="error_import_history">Die Verlaufssicherung konnte nicht importiert werden.</string>
     <string name="error_history_conflict">Daten in der Sicherung weichen vom gespeicherten Verlauf ab. Der Import wurde abgebrochen.</string>
     <string name="error_document_picker">Die Dateiauswahl ist auf diesem Gerät nicht verfügbar.</string>
+    <string name="about_thenfold">Über Thenfold</string>
+    <string name="about_developer">Entwickelt von Pascal Kuster (Mcpasi)</string>
+    <string name="about_github_description">Du kannst die Entwicklung von Thenfold auf GitHub verfolgen.</string>
+    <string name="about_github_action">Projekt auf GitHub öffnen</string>
+    <string name="error_github_link">Keine App kann den GitHub-Link öffnen.</string>
     <string name="entry_date">Angelegt um %1$s Uhr</string>
     <string name="entry_edited">Bearbeitet am %1$s um %2$s Uhr</string>
     <string name="version_number">Version %1$d</string>

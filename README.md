@@ -23,3 +23,9 @@ To build on Linux, you need JDK 17 or later, Android SDK Platform 36, and Androi
 ```
 
 The signed debug APK is available at `build/thenfold-debug.apk`. The `build/thenfold-core.jar` file contains the models, storage, and text comparison logic for the JVM. The Android UI and photo picker live in `app`. The platform-independent Java code and its tests live in `core`.
+
+## License
+
+Copyright (C) 2026 Pascal Kuster (Mcpasi).
+
+Thenfold is licensed under the GNU General Public License, version 3 (GPL-3.0-only). See [LICENSE](LICENSE).

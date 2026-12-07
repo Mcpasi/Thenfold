@@ -29,6 +29,12 @@
     <string name="error_import_history">Could not import the history backup.</string>
     <string name="error_history_conflict">The backup contains a different copy of saved data. Import stopped.</string>
     <string name="error_document_picker">The file picker is unavailable on this device.</string>
+    <string name="about_thenfold">About Thenfold</string>
+    <string name="about_developer">Developed by Pascal Kuster (Mcpasi)</string>
+    <string name="about_github_description">You can follow the development of Thenfold on GitHub.</string>
+    <string name="about_github_action">Open project on GitHub</string>
+    <string name="github_project_url" translatable="false">https://github.com/Mcpasi/Thenfold</string>
+    <string name="error_github_link">No app is available to open the GitHub link.</string>
     <string name="entry_date">Created at %1$s</string>
     <string name="entry_edited">Edited on %1$s at %2$s</string>
     <string name="version_number">Version %1$d</string>

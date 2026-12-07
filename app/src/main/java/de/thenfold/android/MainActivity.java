@@ -9,6 +9,7 @@ import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.LocaleList;
@@ -257,7 +258,7 @@ public final class MainActivity extends Activity {
                 settingsPage = new SettingsPage(ui, language, selection -> {
                     selection.save(this);
                     recreate();
-                }, this::chooseHistoryExport, this::chooseHistoryImport);
+                }, this::chooseHistoryExport, this::chooseHistoryImport, this::openGitHubProject);
                 return settingsPage;
             case CHRONICLE:
             default:
@@ -373,6 +374,16 @@ public final class MainActivity extends Activity {
             return true;
         } catch (ActivityNotFoundException unavailable) {
             return false;
+        }
+    }
+
+    private void openGitHubProject() {
+        Intent project = new Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.github_project_url)))
+                .addCategory(Intent.CATEGORY_BROWSABLE);
+        try {
+            startActivity(project);
+        } catch (ActivityNotFoundException unavailable) {
+            Toast.makeText(this, R.string.error_github_link, Toast.LENGTH_LONG).show();
         }
     }
 

@@ -21,7 +21,7 @@ final class SettingsPage extends ScrollView {
     private final Button[] actions;
 
     SettingsPage(JournalUi ui, AppLanguage selected, Consumer<AppLanguage> onChange,
-                 Runnable exportHistory, Runnable importHistory) {
+                 Runnable exportHistory, Runnable importHistory, Runnable openGitHubProject) {
         super(ui.context);
         setFillViewport(true);
         LinearLayout content = ui.contentColumn();
@@ -60,7 +60,16 @@ final class SettingsPage extends ScrollView {
         ui.addWeighted(backupActions, export, 0);
         ui.addWeighted(backupActions, importFile, 8);
         ui.add(content, backupActions, 12);
-        actions = new Button[] {row, export, importFile};
+
+        ui.add(content, ui.heading(ui.string(R.string.about_thenfold), 23), 24);
+        ui.add(content, ui.text(ui.string(R.string.about_developer), 16, ui.ink), 4);
+        ui.add(content, ui.text(ui.string(R.string.about_github_description), 14, ui.muted), 4);
+        LinearLayout aboutActions = ui.row();
+        Button github = ui.button(R.string.about_github_action, false, openGitHubProject);
+        github.setSingleLine(false);
+        ui.addCompact(aboutActions, github, 0);
+        ui.add(content, aboutActions, 12);
+        actions = new Button[] {row, export, importFile, github};
     }
 
     void setBusy(boolean busy) {

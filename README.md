@@ -1,6 +1,6 @@
 # Thenfold
 
-![Version](https://img.shields.io/badge/Version-0.0.5--alpha.1-orange?style=for-the-badge)
+![Version](https://img.shields.io/badge/Version-0.0.6--alpha.1-orange?style=for-the-badge)
 ![Java](https://img.shields.io/badge/Language-Java-E76F00?style=for-the-badge&logo=openjdk&logoColor=white)
 ![Android](https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 

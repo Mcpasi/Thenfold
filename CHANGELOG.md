@@ -9,6 +9,7 @@
 ### Fixed
 
 - Turning off **Include two versions** on a share card now keeps the version you selected before adding the second one.
+- If the device time zone changes while a share card from the current chronicle is open, Thenfold refreshes the preview and uses the updated dates and times in the shared image.
 
 ## 0.0.5-alpha.1
 

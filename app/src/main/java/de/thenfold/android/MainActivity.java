@@ -118,7 +118,9 @@ public final class MainActivity extends Activity {
     protected void onPostResume() {
         super.onPostResume();
         resumed = true;
-        launchShare();
+        if (session.page == JournalSession.Page.SHARE) {
+            render();
+        }
     }
 
     @Override
@@ -202,6 +204,9 @@ public final class MainActivity extends Activity {
     }
 
     private void render() {
+        if (resumed && session.refreshShareForZoneChange()) {
+            return;
+        }
         boolean zoneChanged = ui.updateZone(session.displayZone());
         Object content = switchContent();
         if (session.page != renderedPage || content != renderedContent || zoneChanged) {

@@ -53,6 +53,7 @@ final class JournalSession {
     private LocalDate asOfDate;
     private ZoneId asOfZone;
     private Page shareReturnPage;
+    private ZoneId shareZone;
 
     Page page = Page.CHRONICLE;
     List<Revision> chronicle = Collections.emptyList();
@@ -471,16 +472,27 @@ final class JournalSession {
         }
         shareCard = card;
         sharePreview = null;
+        sharedImage = null;
         ZoneId zone = displayZone();
+        shareZone = zone;
         work(() -> ShareCardRenderer.render(context, zone, card, this::photoOf), result -> sharePreview = result,
                 R.string.error_share_card);
     }
 
-    void prepareShare() {
-        if (page == Page.SHARE && sharePreview != null) {
-            Bitmap image = sharePreview.image;
-            work(() -> ShareCardProvider.write(context, image), uri -> sharedImage = uri, R.string.error_share_card);
+    boolean refreshShareForZoneChange() {
+        if (page != Page.SHARE || busy || displayZone().equals(shareZone)) {
+            return false;
         }
+        selectShare(shareCard);
+        return true;
+    }
+
+    void prepareShare() {
+        if (page != Page.SHARE || busy || refreshShareForZoneChange() || sharePreview == null) {
+            return;
+        }
+        Bitmap image = sharePreview.image;
+        work(() -> ShareCardProvider.write(context, image), uri -> sharedImage = uri, R.string.error_share_card);
     }
 
     private void clearShare() {
@@ -488,6 +500,7 @@ final class JournalSession {
         sharePreview = null;
         sharedImage = null;
         shareReturnPage = null;
+        shareZone = null;
     }
 
     List<Revisit> revisitsOf(Revision source) {

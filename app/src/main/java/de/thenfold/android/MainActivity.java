@@ -204,7 +204,7 @@ public final class MainActivity extends Activity {
     }
 
     private void render() {
-        if (resumed && session.refreshShareForZoneChange()) {
+        if (resumed && session.refreshShareForDisplayChange()) {
             return;
         }
         boolean zoneChanged = ui.updateZone(session.displayZone());

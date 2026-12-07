@@ -26,6 +26,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -54,6 +55,7 @@ final class JournalSession {
     private ZoneId asOfZone;
     private Page shareReturnPage;
     private ZoneId shareZone;
+    private Locale shareLocale;
 
     Page page = Page.CHRONICLE;
     List<Revision> chronicle = Collections.emptyList();
@@ -250,6 +252,10 @@ final class JournalSession {
 
     ZoneId displayZone() {
         return asOfZone == null ? ZoneId.systemDefault() : asOfZone;
+    }
+
+    private Locale displayLocale() {
+        return AppLanguage.load(context).resolve(context.getResources().getConfiguration().getLocales());
     }
 
     void showChronicle(LocalDate date) {
@@ -474,13 +480,16 @@ final class JournalSession {
         sharePreview = null;
         sharedImage = null;
         ZoneId zone = displayZone();
+        Locale locale = displayLocale();
         shareZone = zone;
-        work(() -> ShareCardRenderer.render(context, zone, card, this::photoOf), result -> sharePreview = result,
-                R.string.error_share_card);
+        shareLocale = locale;
+        work(() -> ShareCardRenderer.render(context, zone, locale, card, this::photoOf),
+                result -> sharePreview = result, R.string.error_share_card);
     }
 
-    boolean refreshShareForZoneChange() {
-        if (page != Page.SHARE || busy || displayZone().equals(shareZone)) {
+    boolean refreshShareForDisplayChange() {
+        if (page != Page.SHARE || busy
+                || (displayZone().equals(shareZone) && displayLocale().equals(shareLocale))) {
             return false;
         }
         selectShare(shareCard);
@@ -488,7 +497,7 @@ final class JournalSession {
     }
 
     void prepareShare() {
-        if (page != Page.SHARE || busy || refreshShareForZoneChange() || sharePreview == null) {
+        if (page != Page.SHARE || busy || refreshShareForDisplayChange() || sharePreview == null) {
             return;
         }
         Bitmap image = sharePreview.image;
@@ -501,6 +510,7 @@ final class JournalSession {
         sharedImage = null;
         shareReturnPage = null;
         shareZone = null;
+        shareLocale = null;
     }
 
     List<Revisit> revisitsOf(Revision source) {

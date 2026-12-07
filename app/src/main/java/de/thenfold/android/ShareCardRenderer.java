@@ -48,8 +48,7 @@ final class ShareCardRenderer {
     private final TextPaint bodyPaint;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
 
-    private ShareCardRenderer(Context context, ZoneId zone) {
-        Locale locale = AppLanguage.load(context).resolve(context.getResources().getConfiguration().getLocales());
+    private ShareCardRenderer(Context context, ZoneId zone, Locale locale) {
         Configuration configuration = new Configuration();
         configuration.setLocale(locale);
         this.context = context.createConfigurationContext(configuration);
@@ -63,9 +62,9 @@ final class ShareCardRenderer {
         bodyPaint = textPaint(BODY_SIZE, R.color.ink, Typeface.DEFAULT);
     }
 
-    static Preview render(Context context, ZoneId zone, ShareCard card, Function<Revision, Path> photoOf)
-            throws IOException {
-        return new ShareCardRenderer(context, zone).render(card, photoOf);
+    static Preview render(Context context, ZoneId zone, Locale locale, ShareCard card,
+                          Function<Revision, Path> photoOf) throws IOException {
+        return new ShareCardRenderer(context, zone, locale).render(card, photoOf);
     }
 
     private Preview render(ShareCard card, Function<Revision, Path> photoOf) throws IOException {

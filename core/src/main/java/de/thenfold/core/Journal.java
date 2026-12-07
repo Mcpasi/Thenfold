@@ -109,10 +109,11 @@ public final class Journal {
         return text.codePoints().anyMatch(Journal::isNonWhitespace);
     }
 
-    /** Checks whether a reflection contains more than whitespace, zero-width spaces, and bidi controls. */
+    /** Checks whether a reflection contains more than whitespace, zero-width spaces, joiners, and bidi controls. */
     public static boolean hasRevisitText(String text) {
         return text.codePoints().anyMatch(codePoint -> isNonWhitespace(codePoint)
-                && codePoint != '\u200B' && codePoint != '\uFEFF' && !isBidiControl(codePoint));
+                && !(codePoint >= '\u200B' && codePoint <= '\u200D')
+                && codePoint != '\u2060' && codePoint != '\uFEFF' && !isBidiControl(codePoint));
     }
 
     private static boolean isNonWhitespace(int codePoint) {

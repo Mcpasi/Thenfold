@@ -36,13 +36,15 @@ public final class CoreTests {
         run("Unsichtbare Leerzeichen allein ergeben keinen Rückblick", CoreTests::rejectBlankRevisit);
         run("Unsichtbare Schreibrichtungszeichen allein ergeben keinen Rückblick",
                 CoreTests::rejectRevisitWithOnlyDirectionMarks);
+        run("Unsichtbare Verbindungszeichen allein ergeben keinen Rückblick",
+                CoreTests::rejectRevisitWithOnlyJoiners);
         run("Der Diff markiert hinzugefügte und entfernte Wörter", CoreTests::wordDiff);
         run("Diff erhält Zeilenumbrüche, Leerraum und Unicode", CoreTests::exactDiff);
         run("Der Diff verarbeitet auch große Änderungen", CoreTests::largeDiff);
         run("Der Diff markiert geänderte Länderflaggen vollständig", CoreTests::flagDiff);
         run("Der Diff markiert Emojis mit geändertem Hautton vollständig", CoreTests::skinToneDiff);
         run("Der Diff markiert geänderte Tasten-Emojis vollständig", CoreTests::keycapDiff);
-        System.out.println("18 Tests bestanden.");
+        System.out.println("19 Tests bestanden.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -303,6 +305,28 @@ public final class CoreTests {
             assert journal.revisits(entry).isEmpty();
 
             String reflection = "\u2067أرى ذلك بطريقة مختلفة اليوم.\u2069";
+            journal.saveRevisit(entry, 1, revisitId, reflection);
+            assert journal(directory, SECOND_DATE).revisits(entry).get(0).text().equals(reflection);
+        });
+    }
+
+    private static void rejectRevisitWithOnlyJoiners() throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            UUID revisitId = UUID.randomUUID();
+            Journal journal = journal(directory, FIRST_DATE);
+            journal.save(entry, 0, "Gedanke", PhotoEdit.KEEP);
+
+            String joiners = "\u2060\u200C\u200D";
+            for (char joiner : joiners.toCharArray()) {
+                expect(IllegalArgumentException.class,
+                        () -> journal.saveRevisit(entry, 1, revisitId, String.valueOf(joiner)));
+            }
+            expect(IllegalArgumentException.class,
+                    () -> journal.saveRevisit(entry, 1, revisitId, " \t" + joiners + "\n"));
+            assert journal.revisits(entry).isEmpty();
+
+            String reflection = "می\u200Cبینم 👩\u200D💻\u2060!";
             journal.saveRevisit(entry, 1, revisitId, reflection);
             assert journal(directory, SECOND_DATE).revisits(entry).get(0).text().equals(reflection);
         });

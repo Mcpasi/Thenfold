@@ -7,6 +7,7 @@ import java.io.DataOutputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
@@ -22,8 +23,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -34,12 +37,14 @@ public final class Journal {
     private static final Pattern PHOTO_KEY = Pattern.compile("[0-9a-f]{64}");
     private static final Object WRITE_LOCK = new Object();
 
+    private final Path directory;
     private final Path entries;
     private final Path photos;
     private final Path lockFile;
     private final Clock clock;
 
     public Journal(Path directory, Clock clock) throws IOException {
+        this.directory = directory;
         this.clock = Objects.requireNonNull(clock);
         this.entries = Files.createDirectories(directory.resolve("entries"));
         this.photos = Files.createDirectories(directory.resolve("photos"));
@@ -103,6 +108,76 @@ public final class Journal {
 
     public Path photoPath(Revision revision) {
         return revision.hasPhoto() ? photos.resolve(revision.photoKey()) : null;
+    }
+
+    /** Writes all saved revisions, revisits, and their photos. The caller owns the stream. */
+    public void exportHistory(OutputStream destination) throws IOException {
+        withWriteLock(() -> {
+            HistoryBackup.write(directory, backupFiles(), destination);
+            return null;
+        });
+    }
+
+    /** Adds missing records from a backup. A conflicting record aborts the import. The caller owns the stream. */
+    public void importHistory(InputStream source) throws IOException {
+        try (HistoryBackup backup = new HistoryBackup(directory)) {
+            int archivedFiles = backup.unpack(source);
+            List<String> files = new Journal(backup.directory, clock).backupFiles();
+            if (files.size() != archivedFiles) {
+                throw new IOException("The backup contains unreferenced files.");
+            }
+            withWriteLock(() -> {
+                backup.mergeInto(directory, files);
+                return null;
+            });
+        }
+    }
+
+    private List<String> backupFiles() throws IOException {
+        Set<String> photoKeys = new LinkedHashSet<>();
+        List<String> records = new ArrayList<>();
+        try (DirectoryStream<Path> folders = Files.newDirectoryStream(entries, Files::isDirectory)) {
+            for (Path folder : folders) {
+                String name = folder.getFileName().toString();
+                UUID id;
+                try {
+                    id = UUID.fromString(name);
+                } catch (IllegalArgumentException unknownFolder) {
+                    continue;
+                }
+                if (!name.equals(id.toString())) {
+                    continue;
+                }
+
+                String prefix = "entries/" + name + "/";
+                int lastNumber = 0;
+                for (int number : numbers(folder)) {
+                    if (number != ++lastNumber) {
+                        throw new IOException("An entry is missing a revision.");
+                    }
+                    Revision revision = read(id, number, folder);
+                    if (revision.hasPhoto()) {
+                        photoKeys.add(revision.photoKey());
+                    }
+                    records.add(prefix + number + ".rev");
+                }
+                for (Revisit revisit : revisits(id)) {
+                    if (revisit.revisionNumber() > lastNumber) {
+                        throw new IOException("A revisit refers to a missing revision.");
+                    }
+                    records.add(prefix + "revisits/" + revisit.id() + REVISIT_EXTENSION);
+                }
+            }
+        }
+
+        // Install photos before any revision that uses them. Within each entry, install revisions before revisits.
+        List<String> files = new ArrayList<>();
+        for (String key : photoKeys) {
+            verifyPhoto(key);
+            files.add("photos/" + key);
+        }
+        files.addAll(records);
+        return files;
     }
 
     public static boolean hasText(String text) {
@@ -312,19 +387,41 @@ public final class Journal {
             if (Files.size(pending) == 0) {
                 throw new IOException("The photo is empty.");
             }
-            StringBuilder key = new StringBuilder(64);
-            for (byte value : digest.digest()) {
-                key.append(Character.forDigit((value & 0xf0) >>> 4, 16));
-                key.append(Character.forDigit(value & 0x0f, 16));
-            }
-            Path photo = photos.resolve(key.toString());
+            String key = photoKey(digest);
+            Path photo = photos.resolve(key);
             if (Files.notExists(photo)) {
                 Files.move(pending, photo, StandardCopyOption.ATOMIC_MOVE);
             }
-            return key.toString();
+            return key;
         } finally {
             Files.deleteIfExists(pending);
         }
+    }
+
+    private void verifyPhoto(String key) throws IOException {
+        Path photo = photos.resolve(key);
+        if (Files.size(photo) == 0) {
+            throw new IOException("A photo is empty.");
+        }
+        MessageDigest digest = sha256();
+        try (DigestInputStream input = new DigestInputStream(Files.newInputStream(photo), digest)) {
+            byte[] buffer = new byte[64 * 1024];
+            while (input.read(buffer) != -1) {
+                // Reading the bytes updates the digest.
+            }
+        }
+        if (!key.equals(photoKey(digest))) {
+            throw new IOException("A photo does not match its stored key.");
+        }
+    }
+
+    private static String photoKey(MessageDigest digest) {
+        StringBuilder key = new StringBuilder(64);
+        for (byte value : digest.digest()) {
+            key.append(Character.forDigit((value & 0xf0) >>> 4, 16));
+            key.append(Character.forDigit(value & 0x0f, 16));
+        }
+        return key.toString();
     }
 
     private static MessageDigest sha256() {
@@ -346,6 +443,12 @@ public final class Journal {
     public static final class ConflictException extends IOException {
         private ConflictException() {
             super("The entry was changed after this revision.");
+        }
+    }
+
+    public static final class HistoryConflictException extends IOException {
+        HistoryConflictException() {
+            super("The backup and the journal contain different data for the same record.");
         }
     }
 }

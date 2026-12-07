@@ -16,6 +16,16 @@
     <string name="language">App-Sprache</string>
     <string name="language_device">Gerätesprache</string>
     <string name="language_device_summary">Gerätesprache (%1$s)</string>
+    <string name="history_backup">Verlaufssicherung</string>
+    <string name="history_backup_description">Übertrage alle Einträge, Versionen, Fotos und Rückblicke mit einer ZIP-Datei auf ein anderes Gerät.</string>
+    <string name="export_history">Verlauf exportieren</string>
+    <string name="import_history">Verlauf importieren</string>
+    <string name="history_exported">Der Verlauf wurde exportiert.</string>
+    <string name="history_imported">Der Verlauf wurde importiert.</string>
+    <string name="error_export_history">Der Verlauf konnte nicht exportiert werden.</string>
+    <string name="error_import_history">Die Verlaufssicherung konnte nicht importiert werden.</string>
+    <string name="error_history_conflict">Daten in der Sicherung weichen vom gespeicherten Verlauf ab. Der Import wurde abgebrochen.</string>
+    <string name="error_document_picker">Die Dateiauswahl ist auf diesem Gerät nicht verfügbar.</string>
     <string name="entry_date">Angelegt um %1$s Uhr</string>
     <string name="entry_edited">Bearbeitet am %1$s um %2$s Uhr</string>
     <string name="version_number">Version %1$d</string>

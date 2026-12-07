@@ -15,6 +15,7 @@ import de.thenfold.core.TextDiff;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -37,6 +38,7 @@ final class JournalSession {
     private Journal journal;
     private Runnable observer;
     private Uri pendingPhoto;
+    private Runnable pendingHistoryTransfer;
     private List<Revisit> revisits = Collections.emptyList();
 
     Page page = Page.CHRONICLE;
@@ -192,6 +194,46 @@ final class JournalSession {
             page = Page.SETTINGS;
             changed();
         }
+    }
+
+    void exportHistory(Uri uri) {
+        historyWork(() -> {
+            try (OutputStream output = context.getContentResolver().openOutputStream(uri)) {
+                if (output == null) {
+                    throw new IOException("Could not open the backup destination.");
+                }
+                journal().exportHistory(output);
+            }
+            return null;
+        }, ignored -> message = R.string.history_exported, R.string.error_export_history);
+    }
+
+    void importHistory(Uri uri) {
+        historyWork(() -> {
+            try (InputStream input = context.getContentResolver().openInputStream(uri)) {
+                if (input == null) {
+                    throw new IOException("Could not open the backup file.");
+                }
+                journal().importHistory(input);
+            }
+            return journal().latestEntries();
+        }, entries -> {
+            chronicle = entries;
+            ready = true;
+            message = R.string.history_imported;
+        }, R.string.error_import_history);
+    }
+
+    private <T> void historyWork(JournalWork<T> task, Consumer<T> success, int errorMessage) {
+        if (page != Page.SETTINGS) {
+            return;
+        }
+        if (!ready && busy) {
+            // The picker can return while a recreated activity is loading the chronicle.
+            pendingHistoryTransfer = () -> work(task, success, errorMessage);
+            return;
+        }
+        work(task, success, errorMessage);
     }
 
     void openEntry(Revision revision) {
@@ -410,20 +452,32 @@ final class JournalSession {
         STORAGE.execute(() -> {
             try {
                 T result = task.run();
-                main.post(() -> {
-                    busy = false;
-                    success.accept(result);
-                    changed();
-                });
+                main.post(() -> finishWork(() -> success.accept(result)));
             } catch (IOException | RuntimeException error) {
                 Log.w("Thenfold", "Journal operation failed", error);
-                main.post(() -> {
-                    busy = false;
-                    message = error instanceof Journal.ConflictException ? R.string.error_conflict : errorMessage;
-                    changed();
-                });
+                main.post(() -> finishWork(() -> {
+                    if (error instanceof Journal.ConflictException) {
+                        message = R.string.error_conflict;
+                    } else if (error instanceof Journal.HistoryConflictException) {
+                        message = R.string.error_history_conflict;
+                    } else {
+                        message = errorMessage;
+                    }
+                }));
             }
         });
+    }
+
+    private void finishWork(Runnable update) {
+        busy = false;
+        update.run();
+        Runnable transfer = pendingHistoryTransfer;
+        pendingHistoryTransfer = null;
+        if (transfer == null) {
+            changed();
+        } else {
+            transfer.run();
+        }
     }
 
     private void changed() {

@@ -1,8 +1,10 @@
 package de.thenfold.core;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -11,9 +13,13 @@ import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 public final class CoreTests {
     private static final Instant FIRST_DATE = Instant.parse("2026-01-03T08:17:12Z");
@@ -42,13 +48,21 @@ public final class CoreTests {
                 CoreTests::rejectRevisitWithOnlyJoiners);
         run("Variationsselektoren allein ergeben keinen Rückblick",
                 CoreTests::rejectRevisitWithOnlyVariationSelectors);
+        run("Eine Sicherung stellt den ganzen Verlauf auf einem neuen Gerät wieder her", CoreTests::restoreHistory);
+        run("Ein wiederholter Import ergänzt den vorhandenen Verlauf ohne Duplikate", CoreTests::mergeHistory);
+        run("Ein Versionskonflikt bricht den gesamten Import ab", CoreTests::rejectConflictingHistory);
+        run("Ungültige und abgeschnittene Sicherungen werden abgelehnt", CoreTests::rejectInvalidBackups);
+        run("Beschädigte Fotos und fehlende Fassungen werden erkannt", CoreTests::rejectDamagedHistory);
+        run("Ältere Rückblicke bleiben beim Wiederherstellen erhalten", CoreTests::restoreLegacyRevisit);
+        run("Ein Export mit fehlenden Fotos schlägt fehl", CoreTests::rejectIncompleteExport);
+        run("Eine leere Sicherung lässt sich importieren", CoreTests::importEmptyHistory);
         run("Der Diff markiert hinzugefügte und entfernte Wörter", CoreTests::wordDiff);
         run("Diff erhält Zeilenumbrüche, Leerraum und Unicode", CoreTests::exactDiff);
         run("Der Diff verarbeitet auch große Änderungen", CoreTests::largeDiff);
         run("Der Diff markiert geänderte Länderflaggen vollständig", CoreTests::flagDiff);
         run("Der Diff markiert Emojis mit geändertem Hautton vollständig", CoreTests::skinToneDiff);
         run("Der Diff markiert geänderte Tasten-Emojis vollständig", CoreTests::keycapDiff);
-        System.out.println("22 Tests bestanden.");
+        System.out.println("30 Tests bestanden.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -393,6 +407,248 @@ public final class CoreTests {
             journal.saveRevisit(entry, 1, revisitId, reflection);
             assert journal(directory, SECOND_DATE).revisits(entry).get(0).text().equals(reflection);
         });
+    }
+
+    private static void restoreHistory() throws IOException {
+        withJournal(directory -> {
+            Path oldDevice = directory.resolve("old-device");
+            Path newDevice = directory.resolve("new-device");
+            UUID entry = UUID.randomUUID();
+            UUID photoEntry = UUID.randomUUID();
+            UUID firstRevisit = UUID.randomUUID();
+            UUID secondRevisit = UUID.randomUUID();
+
+            Journal source = journal(oldDevice, FIRST_DATE);
+            Revision first = source.save(entry, 0, "Erster Schnee 🪶\n", photo(FIRST_PHOTO));
+            Revision photoOnly = source.save(photoEntry, 0, "", photo(FIRST_PHOTO));
+            source.saveRevisit(entry, 1, firstRevisit, "Damals war ich überrascht.");
+            source = journal(oldDevice, SECOND_DATE);
+            Revision second = source.save(entry, 1, "Später wurde es still.\n", photo(SECOND_PHOTO));
+            Revision third = source.save(entry, 2, "Später wurde es still.\n", PhotoEdit.REMOVE);
+            source.saveRevisit(entry, 2, secondRevisit, "Heute würde ich länger bleiben. 🌨️");
+
+            journal(newDevice, SECOND_DATE).importHistory(new ByteArrayInputStream(backup(source)));
+            Journal restored = journal(newDevice, SECOND_DATE.plusSeconds(60));
+            assert restored.latestEntries().size() == 2;
+            assertRevision(third, restored.latestEntries().get(0));
+            List<Revision> history = restored.history(entry);
+            assert history.size() == 3;
+            assertRevision(first, history.get(0));
+            assertRevision(second, history.get(1));
+            assertRevision(third, history.get(2));
+            assert Arrays.equals(Files.readAllBytes(restored.photoPath(history.get(0))), FIRST_PHOTO);
+            assert Arrays.equals(Files.readAllBytes(restored.photoPath(history.get(1))), SECOND_PHOTO);
+            assert restored.photoPath(history.get(2)) == null;
+            Revision restoredPhotoEntry = restored.history(photoEntry).get(0);
+            assertRevision(photoOnly, restoredPhotoEntry);
+            assert restored.photoPath(restoredPhotoEntry).equals(restored.photoPath(history.get(0)));
+
+            List<Revisit> reflections = restored.revisits(entry);
+            assert reflections.size() == 2;
+            Revisit earlier = reflections.get(1);
+            assert earlier.id().equals(firstRevisit) && earlier.entryId().equals(entry);
+            assert earlier.revisionNumber() == 1 && earlier.recordedAt().equals(FIRST_DATE);
+            assert earlier.text().equals("Damals war ich überrascht.");
+            Revisit later = reflections.get(0);
+            assert later.id().equals(secondRevisit) && later.entryId().equals(entry);
+            assert later.revisionNumber() == 2 && later.recordedAt().equals(SECOND_DATE);
+            assert later.text().equals("Heute würde ich länger bleiben. 🌨️");
+            assert restored.save(entry, 3, "Auf dem neuen Gerät", PhotoEdit.KEEP).number() == 4;
+        });
+    }
+
+    private static void mergeHistory() throws IOException {
+        withJournal(directory -> {
+            Journal source = journal(directory.resolve("source"), FIRST_DATE);
+            UUID shared = UUID.randomUUID();
+            UUID local = UUID.randomUUID();
+            UUID localReflection = UUID.randomUUID();
+            UUID importedReflection = UUID.randomUUID();
+            source.save(shared, 0, "Gemeinsamer Anfang", photo(FIRST_PHOTO));
+            byte[] original = backup(source);
+
+            Journal target = journal(directory.resolve("target"), SECOND_DATE);
+            target.importHistory(new ByteArrayInputStream(original));
+            target.saveRevisit(shared, 1, localReflection, "Auf diesem Gerät geschrieben.");
+            target.save(local, 0, "Lokaler Eintrag", photo(FIRST_PHOTO));
+            source.save(shared, 1, "Neue Fassung", PhotoEdit.KEEP);
+            source.saveRevisit(shared, 2, importedReflection, "Auf dem alten Gerät geschrieben.");
+            byte[] updated = backup(source);
+
+            target.importHistory(new ByteArrayInputStream(updated));
+            target.importHistory(new ByteArrayInputStream(updated));
+            target.importHistory(new ByteArrayInputStream(original));
+            assert target.latestEntries().size() == 2;
+            assert target.history(local).get(0).text().equals("Lokaler Eintrag");
+            assert target.history(shared).size() == 2;
+            assert target.history(shared).get(1).text().equals("Neue Fassung");
+            List<Revisit> reflections = target.revisits(shared);
+            assert reflections.size() == 2;
+            assert reflections.get(0).id().equals(localReflection);
+            assert reflections.get(1).id().equals(importedReflection);
+        });
+    }
+
+    private static void rejectConflictingHistory() throws IOException {
+        withJournal(directory -> {
+            Journal source = journal(directory.resolve("source"), FIRST_DATE);
+            Journal target = journal(directory.resolve("target"), SECOND_DATE);
+            UUID shared = UUID.randomUUID();
+            UUID extra = UUID.randomUUID();
+            source.save(shared, 0, "Gemeinsamer Anfang", PhotoEdit.KEEP);
+            target.importHistory(new ByteArrayInputStream(backup(source)));
+            target.save(shared, 1, "Lokale Fassung", PhotoEdit.KEEP);
+            source.save(shared, 1, "Andere Fassung", PhotoEdit.KEEP);
+            Revision photoEntry = source.save(extra, 0, "Weiterer Eintrag", photo(FIRST_PHOTO));
+            byte[] incoming = backup(source);
+
+            expect(Journal.HistoryConflictException.class, () -> target.importHistory(new ByteArrayInputStream(incoming)));
+            assert target.latestEntries().size() == 1;
+            assert target.history(shared).get(1).text().equals("Lokale Fassung");
+            assert target.history(extra).isEmpty();
+            assert Files.notExists(target.photoPath(photoEntry));
+        });
+    }
+
+    private static void rejectInvalidBackups() throws IOException {
+        withJournal(directory -> {
+            Journal source = journal(directory.resolve("source"), FIRST_DATE);
+            Path targetPath = directory.resolve("target");
+            Journal target = journal(targetPath, SECOND_DATE);
+            UUID entry = UUID.randomUUID();
+            source.save(entry, 0, "Eintrag", PhotoEdit.KEEP);
+            byte[] complete = backup(source);
+            byte[] truncated = Arrays.copyOf(complete, complete.length - 22);
+            byte[] traversal = rewriteBackupEntry(complete, "entries/" + entry + "/1.rev", "../outside.rev", null);
+            byte[] unsupported = rewriteBackupEntry(complete, "thenfold-history", "thenfold-history",
+                    new byte[] {0, 0, 0, 2, 0, 0, 0, 1});
+
+            for (byte[] invalid : new byte[][] {{1, 2, 3}, truncated, traversal, unsupported}) {
+                expect(IOException.class, () -> target.importHistory(new ByteArrayInputStream(invalid)));
+                assert target.latestEntries().isEmpty();
+            }
+            assert Files.notExists(targetPath.resolve("outside.rev"));
+        });
+    }
+
+    private static void rejectDamagedHistory() throws IOException {
+        withJournal(directory -> {
+            Journal source = journal(directory.resolve("source"), FIRST_DATE);
+            Journal target = journal(directory.resolve("target"), SECOND_DATE);
+            UUID entry = UUID.randomUUID();
+            UUID singleVersion = UUID.randomUUID();
+            UUID revisit = UUID.randomUUID();
+            Revision first = source.save(entry, 0, "Mit Foto", photo(FIRST_PHOTO));
+            source.save(entry, 1, "Bearbeitet", PhotoEdit.KEEP);
+            source.save(singleVersion, 0, "Eine Fassung", PhotoEdit.KEEP);
+            source.saveRevisit(entry, 2, revisit, "Mein Rückblick");
+            byte[] complete = backup(source);
+            String photoPath = "photos/" + first.photoKey();
+            byte[] changedPhoto = rewriteBackupEntry(complete, photoPath, photoPath, SECOND_PHOTO);
+            byte[] revisionGap = rewriteBackupEntry(complete, "entries/" + entry + "/2.rev",
+                    "entries/" + entry + "/3.rev", null);
+            byte[] danglingRevisit = rewriteBackupEntry(complete, "entries/" + entry + "/revisits/" + revisit + ".revisit",
+                    "entries/" + singleVersion + "/revisits/" + revisit + ".revisit", null);
+
+            for (byte[] damaged : new byte[][] {changedPhoto, revisionGap, danglingRevisit}) {
+                expect(IOException.class, () -> target.importHistory(new ByteArrayInputStream(damaged)));
+                assert target.latestEntries().isEmpty();
+                assert Files.notExists(target.photoPath(first));
+            }
+        });
+    }
+
+    private static void restoreLegacyRevisit() throws IOException {
+        withJournal(directory -> {
+            Path oldDevice = directory.resolve("old-device");
+            Journal source = journal(oldDevice, FIRST_DATE);
+            UUID entry = UUID.randomUUID();
+            UUID revisit = UUID.randomUUID();
+            source.save(entry, 0, "Vor dem Update", PhotoEdit.KEEP);
+            source.saveRevisit(entry, 1, revisit, "Rückblick");
+
+            // Earlier versions accepted a soft hyphen on its own as reflection text.
+            Path file = oldDevice.resolve("entries/" + entry + "/revisits/" + revisit + ".revisit");
+            byte[] text = "\u00AD".getBytes(StandardCharsets.UTF_8);
+            int headerSize = 2 * Integer.BYTES + Long.BYTES;
+            byte[] record = Arrays.copyOf(Files.readAllBytes(file), headerSize + text.length);
+            System.arraycopy(text, 0, record, headerSize, text.length);
+            Files.write(file, record);
+
+            Journal target = journal(directory.resolve("new-device"), SECOND_DATE);
+            target.importHistory(new ByteArrayInputStream(backup(source)));
+            Revisit restored = target.revisits(entry).get(0);
+            assert restored.id().equals(revisit) && restored.revisionNumber() == 1;
+            assert restored.text().equals("\u00AD");
+        });
+    }
+
+    private static void rejectIncompleteExport() throws IOException {
+        withJournal(directory -> {
+            Journal source = journal(directory.resolve("source"), FIRST_DATE);
+            UUID entry = UUID.randomUUID();
+            Revision first = source.save(entry, 0, "Mit Foto", photo(FIRST_PHOTO));
+            source.save(entry, 1, "Ohne Foto", PhotoEdit.REMOVE);
+            Files.delete(source.photoPath(first));
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+
+            expect(IOException.class, () -> source.exportHistory(output));
+            Journal target = journal(directory.resolve("target"), SECOND_DATE);
+            expect(IOException.class, () -> target.importHistory(new ByteArrayInputStream(output.toByteArray())));
+            assert target.latestEntries().isEmpty();
+        });
+    }
+
+    private static void importEmptyHistory() throws IOException {
+        withJournal(directory -> {
+            Journal source = journal(directory.resolve("source"), FIRST_DATE);
+            Journal target = journal(directory.resolve("target"), SECOND_DATE);
+            UUID entry = UUID.randomUUID();
+            Revision local = target.save(entry, 0, "Auf dem neuen Gerät geschrieben.", PhotoEdit.KEEP);
+
+            target.importHistory(new ByteArrayInputStream(backup(source)));
+            assert target.latestEntries().size() == 1;
+            assertRevision(local, target.latestEntries().get(0));
+        });
+    }
+
+    private static void assertRevision(Revision expected, Revision actual) {
+        assert actual.entryId().equals(expected.entryId());
+        assert actual.number() == expected.number();
+        assert actual.recordedAt().equals(expected.recordedAt());
+        assert actual.text().equals(expected.text());
+        assert Objects.equals(actual.photoKey(), expected.photoKey());
+    }
+
+    private static byte[] backup(Journal journal) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        journal.exportHistory(output);
+        return output.toByteArray();
+    }
+
+    private static byte[] rewriteBackupEntry(byte[] original, String name, String newName, byte[] replacement)
+            throws IOException {
+        ByteArrayOutputStream result = new ByteArrayOutputStream();
+        try (ZipInputStream input = new ZipInputStream(new ByteArrayInputStream(original));
+             ZipOutputStream output = new ZipOutputStream(result)) {
+            byte[] buffer = new byte[1024];
+            ZipEntry entry;
+            while ((entry = input.getNextEntry()) != null) {
+                boolean selected = entry.getName().equals(name);
+                output.putNextEntry(new ZipEntry(selected ? newName : entry.getName()));
+                if (selected && replacement != null) {
+                    output.write(replacement);
+                } else {
+                    int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        output.write(buffer, 0, count);
+                    }
+                }
+                output.closeEntry();
+                input.closeEntry();
+            }
+        }
+        return result.toByteArray();
     }
 
     private static void wordDiff() {

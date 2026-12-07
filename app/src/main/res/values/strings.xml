@@ -19,6 +19,16 @@
     <string name="language_device_summary">Device language (%1$s)</string>
     <string name="language_german" translatable="false">Deutsch</string>
     <string name="language_english" translatable="false">English</string>
+    <string name="history_backup">History backup</string>
+    <string name="history_backup_description">Move all your entries, versions, photos, and reflections to another device with a ZIP file.</string>
+    <string name="export_history">Export history</string>
+    <string name="import_history">Import history</string>
+    <string name="history_exported">History exported.</string>
+    <string name="history_imported">History imported.</string>
+    <string name="error_export_history">Could not export the history.</string>
+    <string name="error_import_history">Could not import the history backup.</string>
+    <string name="error_history_conflict">The backup contains a different copy of saved data. Import stopped.</string>
+    <string name="error_document_picker">The file picker is unavailable on this device.</string>
     <string name="entry_date">Created at %1$s</string>
     <string name="entry_edited">Edited on %1$s at %2$s</string>
     <string name="version_number">Version %1$d</string>

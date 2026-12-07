@@ -18,7 +18,10 @@ import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
 final class SettingsPage extends ScrollView {
-    SettingsPage(JournalUi ui, AppLanguage selected, Consumer<AppLanguage> onChange) {
+    private final Button[] actions;
+
+    SettingsPage(JournalUi ui, AppLanguage selected, Consumer<AppLanguage> onChange,
+                 Runnable exportHistory, Runnable importHistory) {
         super(ui.context);
         setFillViewport(true);
         LinearLayout content = ui.contentColumn();
@@ -46,6 +49,25 @@ final class SettingsPage extends ScrollView {
         row.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_expand, 0);
         row.setCompoundDrawablePadding(ui.dp(12));
         ui.add(content, row, 0);
+
+        ui.add(content, ui.heading(ui.string(R.string.history_backup), 23), 24);
+        ui.add(content, ui.text(ui.string(R.string.history_backup_description), 14, ui.muted), 4);
+        LinearLayout backupActions = ui.row();
+        Button export = ui.button(R.string.export_history, false, exportHistory);
+        Button importFile = ui.button(R.string.import_history, false, importHistory);
+        export.setSingleLine(false);
+        importFile.setSingleLine(false);
+        ui.addWeighted(backupActions, export, 0);
+        ui.addWeighted(backupActions, importFile, 8);
+        ui.add(content, backupActions, 12);
+        actions = new Button[] {row, export, importFile};
+    }
+
+    void setBusy(boolean busy) {
+        for (Button action : actions) {
+            action.setEnabled(!busy);
+            action.setAlpha(busy ? .52f : 1f);
+        }
     }
 
     private static void chooseLanguage(JournalUi ui, AppLanguage selected, Consumer<AppLanguage> onChange) {

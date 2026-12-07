@@ -40,6 +40,8 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 @SuppressWarnings("deprecation")
 public final class MainActivity extends Activity {
     private static final int PICK_PHOTO = 1;
+    private static final int EXPORT_HISTORY = 2;
+    private static final int IMPORT_HISTORY = 3;
     private static final Object LOADING = new Object();
     private static final Object LOAD_FAILED = new Object();
 
@@ -53,6 +55,7 @@ public final class MainActivity extends Activity {
     private ProgressBar progress;
     private EntryEditor editor;
     private RevisitPage revisitPage;
+    private SettingsPage settingsPage;
     private Button primaryAction;
     private ImageButton settingsAction;
     private Object renderedContent;
@@ -114,8 +117,19 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == PICK_PHOTO && resultCode == RESULT_OK && data != null && data.getData() != null) {
-            session.selectPhoto(data.getData());
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+            return;
+        }
+        switch (requestCode) {
+            case PICK_PHOTO:
+                session.selectPhoto(data.getData());
+                break;
+            case EXPORT_HISTORY:
+                session.exportHistory(data.getData());
+                break;
+            case IMPORT_HISTORY:
+                session.importHistory(data.getData());
+                break;
         }
     }
 
@@ -167,6 +181,7 @@ public final class MainActivity extends Activity {
             renderedContent = content;
             editor = null;
             revisitPage = null;
+            settingsPage = null;
             body.removeAllViews();
             body.addView(buildPage(), new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
             body.addView(progress, new FrameLayout.LayoutParams(MATCH_PARENT, ui.dp(3), Gravity.TOP));
@@ -179,6 +194,9 @@ public final class MainActivity extends Activity {
         }
         if (revisitPage != null) {
             revisitPage.setSaving(session.busy);
+        }
+        if (settingsPage != null) {
+            settingsPage.setBusy(session.busy);
         }
         if (session.message != 0) {
             Toast.makeText(this, session.message, Toast.LENGTH_LONG).show();
@@ -236,10 +254,11 @@ public final class MainActivity extends Activity {
                 return revisitPage;
             case SETTINGS:
                 header(R.string.settings, 0, null);
-                return new SettingsPage(ui, language, selection -> {
+                settingsPage = new SettingsPage(ui, language, selection -> {
                     selection.save(this);
                     recreate();
-                });
+                }, this::chooseHistoryExport, this::chooseHistoryImport);
+                return settingsPage;
             case CHRONICLE:
             default:
                 header(R.string.app_name, R.string.new_action, session::openEditor);
@@ -314,7 +333,7 @@ public final class MainActivity extends Activity {
         hideKeyboard();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Intent picker = new Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*");
-            if (launchPicker(picker)) {
+            if (launchPicker(picker, PICK_PHOTO)) {
                 return;
             }
         }
@@ -322,14 +341,35 @@ public final class MainActivity extends Activity {
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 .setType("image/*");
-        if (!launchPicker(documents)) {
+        if (!launchPicker(documents, PICK_PHOTO)) {
             Toast.makeText(this, R.string.error_picker, Toast.LENGTH_LONG).show();
         }
     }
 
-    private boolean launchPicker(Intent picker) {
+    private void chooseHistoryExport() {
+        Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/zip")
+                .putExtra(Intent.EXTRA_TITLE, "Thenfold-History.zip");
+        chooseHistoryFile(create, EXPORT_HISTORY);
+    }
+
+    private void chooseHistoryImport() {
+        Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*");
+        chooseHistoryFile(open, IMPORT_HISTORY);
+    }
+
+    private void chooseHistoryFile(Intent picker, int requestCode) {
+        if (!session.busy && !launchPicker(picker, requestCode)) {
+            Toast.makeText(this, R.string.error_document_picker, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private boolean launchPicker(Intent picker, int requestCode) {
         try {
-            startActivityForResult(picker, PICK_PHOTO);
+            startActivityForResult(picker, requestCode);
             return true;
         } catch (ActivityNotFoundException unavailable) {
             return false;

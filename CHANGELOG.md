@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.4-alpha.1
+
+### Added
+
+- Export and import your complete journal history as a ZIP file from Settings. The backup includes all entries, versions, photos, and reflections so you can restore them on another device.
+
 ## 0.0.3-alpha.1
 
 ### Added

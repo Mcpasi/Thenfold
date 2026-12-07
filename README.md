@@ -6,6 +6,12 @@ To answer your past self, open **History** and tap **How do I see this today?** 
 
 Thenfold keeps entries, reflections, and imported photos in its private app storage. You can open them offline, even after restarting the app. Clearing the app's data or uninstalling it deletes your local archive.
 
+## Back up or move your history
+
+On your old device, open **Settings** → **Export history** and save the ZIP file somewhere you can access from your new device. The backup includes every saved entry, all versions and their photos, and all reflections. On your new device, open **Settings** → **Import history** and choose the ZIP file.
+
+Import adds missing records and skips identical copies. If the same record differs between the backup and the device, Thenfold stops the import and keeps the existing history.
+
 ## Building and testing
 
 To build on Linux, you need JDK 17 or later, Android SDK Platform 36, and Android SDK Build Tools that include `aapt2`, `d8`, `zipalign`, and `apksigner`. The build script looks for a local SDK installation. Set `ANDROID_HOME` to use a specific SDK path. Thenfold runs on Android 9 and later.

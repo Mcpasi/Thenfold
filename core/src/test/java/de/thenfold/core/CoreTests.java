@@ -46,6 +46,8 @@ public final class CoreTests {
         run("Der Stichtag umfasst den ganzen lokalen Tag bei einer Zeitumstellung", CoreTests::asOfLocalDay);
         run("Der Stichtag umfasst auch die Zeit nach einer Uhrenrückstellung über Mitternacht",
                 CoreTests::asOfAfterMidnightRollback);
+        run("Der Stichtag blendet die erste Minute des Folgetags bei einer Uhrenrückstellung aus",
+                CoreTests::asOfExcludesNextDayDuringMidnightRollback);
         run("Veraltete Bearbeitungen überschreiben keine Revision", CoreTests::rejectStaleSave);
         run("Fehlgeschlagener Import legt keine Revision an", CoreTests::interruptedImport);
         run("Einträge brauchen einen Gedanken oder ein Bild", CoreTests::requireContent);
@@ -86,7 +88,7 @@ public final class CoreTests {
         run("Der Diff markiert geänderte Länderflaggen vollständig", CoreTests::flagDiff);
         run("Der Diff markiert Emojis mit geändertem Hautton vollständig", CoreTests::skinToneDiff);
         run("Der Diff markiert geänderte Tasten-Emojis vollständig", CoreTests::keycapDiff);
-        System.out.println("40 Tests bestanden.");
+        System.out.println("41 Tests bestanden.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -311,6 +313,48 @@ public final class CoreTests {
                     : "Expected version " + lastOfDay.number() + " but found version " + visible.number();
             assert asOf.equals(finalMidnight.minusNanos(1));
             assert nextDay.history(entry, asOf).size() == 2;
+        });
+    }
+
+    private static void asOfExcludesNextDayDuringMidnightRollback() throws IOException {
+        withJournal(directory -> {
+            ZoneId zone = ZoneId.of("America/St_Johns");
+            LocalDate day = LocalDate.of(2009, 10, 31);
+            Instant firstMidnight = Instant.parse("2009-11-01T02:30:00Z");
+            Instant finalMidnight = Instant.parse("2009-11-01T03:30:00Z");
+            UUID entry = UUID.randomUUID();
+            UUID nextDayEntry = UUID.randomUUID();
+            UUID editedNextDay = UUID.randomUUID();
+
+            Journal beforeMidnight = journal(directory, firstMidnight.minusMillis(1));
+            beforeMidnight.save(entry, 0, "Vor Mitternacht", PhotoEdit.KEEP);
+            Revision beforeEdit = beforeMidnight.save(editedNextDay, 0, "Erste Fassung", PhotoEdit.KEEP);
+
+            Journal firstMinute = journal(directory, firstMidnight.plusSeconds(30));
+            firstMinute.save(nextDayEntry, 0, "Erster November", PhotoEdit.KEEP);
+            firstMinute.save(editedNextDay, 1, "Fassung vom November", PhotoEdit.KEEP);
+            firstMinute.saveRevisit(entry, 1, UUID.randomUUID(), "Rückblick vom November");
+
+            Journal afterRollback = journal(directory, finalMidnight.minusMillis(1));
+            Revision lastOfDay = afterRollback.save(entry, 1, "Wieder Oktober", PhotoEdit.KEEP);
+            afterRollback.save(editedNextDay, 2, "Baut auf der Fassung vom November auf", PhotoEdit.KEEP);
+            Revisit lastRevisit = afterRollback.saveRevisit(entry, 1, UUID.randomUUID(), "Noch vor Mitternacht");
+
+            List<Revision> past = afterRollback.latestEntries(day, zone);
+            assert past.size() == 2 : "October 31 should show two entries, but found " + past.size();
+            assertRevision(lastOfDay, past.get(0));
+            assertRevision(beforeEdit, past.get(1));
+            assert afterRollback.history(editedNextDay, day, zone).size() == 1;
+            assert afterRollback.history(entry, day, zone).size() == 2;
+
+            List<Revisit> reflections = afterRollback.revisits(entry, day, zone);
+            assert reflections.size() == 1;
+            assert reflections.get(0).id().equals(lastRevisit.id());
+
+            LocalDate nextDay = day.plusDays(1);
+            assert afterRollback.latestEntries(nextDay, zone).size() == 3;
+            assert afterRollback.history(editedNextDay, nextDay, zone).size() == 3;
+            assert afterRollback.revisits(entry, nextDay, zone).size() == 2;
         });
     }
 

@@ -19,7 +19,6 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -87,13 +86,15 @@ final class JournalSession {
         }
         String savedEntry = state == null ? null : state.getString("entry_id");
         UUID openedId = savedEntry == null ? null : UUID.fromString(savedEntry);
-        Instant asOf = cutoff(asOfDate, asOfZone);
+        LocalDate date = asOfDate;
+        ZoneId zone = asOfZone;
         work(() -> {
-            List<Revision> entries = journal().latestEntries(asOf);
+            List<Revision> entries = journal().latestEntries(date, zone);
             List<Revision> opened = openedId == null ? Collections.emptyList()
-                    : journal().history(openedId, asOf);
+                    : journal().history(openedId, date, zone);
             Comparison restored = openedId == null ? null : restoreComparison(state, opened);
-            List<Revisit> responses = restored == null ? Collections.emptyList() : journal().revisits(openedId, asOf);
+            List<Revisit> responses = restored == null ? Collections.emptyList()
+                    : journal().revisits(openedId, date, zone);
             return () -> {
                 chronicle = entries;
                 ready = true;
@@ -222,8 +223,7 @@ final class JournalSession {
                         && Objects.equals(date, asOfDate) && Objects.equals(zone, asOfZone))) {
             return;
         }
-        Instant asOf = cutoff(date, zone);
-        work(() -> journal().latestEntries(asOf), entries -> {
+        work(() -> journal().latestEntries(date, zone), entries -> {
             asOfDate = date;
             asOfZone = zone;
             chronicle = entries;
@@ -234,10 +234,6 @@ final class JournalSession {
             revisitSource = null;
             page = Page.CHRONICLE;
         }, R.string.error_loading);
-    }
-
-    private static Instant cutoff(LocalDate date, ZoneId zone) {
-        return date == null ? null : Journal.endOfDay(date, zone);
     }
 
     Revision latest() {
@@ -268,7 +264,8 @@ final class JournalSession {
     }
 
     void importHistory(Uri uri) {
-        Instant asOf = cutoff(asOfDate, asOfZone);
+        LocalDate date = asOfDate;
+        ZoneId zone = asOfZone;
         historyWork(() -> {
             try (InputStream input = context.getContentResolver().openInputStream(uri)) {
                 if (input == null) {
@@ -276,7 +273,7 @@ final class JournalSession {
                 }
                 journal().importHistory(input);
             }
-            return journal().latestEntries(asOf);
+            return journal().latestEntries(date, zone);
         }, entries -> {
             chronicle = entries;
             ready = true;
@@ -297,9 +294,10 @@ final class JournalSession {
     }
 
     void openEntry(Revision revision) {
-        Instant asOf = cutoff(asOfDate, asOfZone);
+        LocalDate date = asOfDate;
+        ZoneId zone = asOfZone;
         work(() -> {
-            List<Revision> entry = journal().history(revision.entryId(), asOf);
+            List<Revision> entry = journal().history(revision.entryId(), date, zone);
             if (entry.isEmpty()) {
                 throw new IOException("Entry not found");
             }
@@ -392,9 +390,10 @@ final class JournalSession {
     void openHistory() {
         Revision latest = latest();
         Revision previous = history.size() > 1 ? history.get(history.size() - 2) : null;
-        Instant asOf = cutoff(asOfDate, asOfZone);
+        LocalDate date = asOfDate;
+        ZoneId zone = asOfZone;
         work(() -> {
-            List<Revisit> responses = journal().revisits(latest.entryId(), asOf);
+            List<Revisit> responses = journal().revisits(latest.entryId(), date, zone);
             Comparison selected = Comparison.between(latest, previous);
             return () -> {
                 revisits = responses;

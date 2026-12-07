@@ -12,6 +12,7 @@
 - Choosing a date in **As of…** now uses the device's current time zone, even if it changed while Thenfold was open.
 - Confirming the same **As of…** date from an entry, its version history, or a reflection now returns to the chronicle for that date.
 - Restoring an **As of…** view after a device time zone change now keeps the time zone used to select the date, so the same versions and reflections remain visible.
+- When the clocks go back across midnight, **As of…** now hides entries, versions, and reflections dated the following day.
 
 ## 0.0.4-alpha.1
 

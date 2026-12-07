@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 public final class Journal {
@@ -61,6 +62,15 @@ public final class Journal {
 
     /** Returns the latest visible revision of each entry. The cutoff is inclusive. Use null for the present. */
     public List<Revision> latestEntries(Instant asOf) throws IOException {
+        return latestEntriesMatching(through(asOf));
+    }
+
+    /** Returns the latest visible revision of each entry through a local date. Use a null date for the present. */
+    public List<Revision> latestEntries(LocalDate date, ZoneId zone) throws IOException {
+        return latestEntriesMatching(through(date, zone));
+    }
+
+    private List<Revision> latestEntriesMatching(Predicate<Instant> visible) throws IOException {
         List<Revision> latest = new ArrayList<>();
         try (DirectoryStream<Path> folders = Files.newDirectoryStream(entries, Files::isDirectory)) {
             for (Path folder : folders) {
@@ -70,7 +80,7 @@ public final class Journal {
                 } catch (IllegalArgumentException unknownFolder) {
                     continue;
                 }
-                Revision revision = latest(id, folder, asOf);
+                Revision revision = latest(id, folder, visible);
                 if (revision != null) {
                     latest.add(revision);
                 }
@@ -86,9 +96,18 @@ public final class Journal {
 
     /** Returns the entry's revisions through the inclusive cutoff. Use null for the complete history. */
     public List<Revision> history(UUID entryId, Instant asOf) throws IOException {
+        return historyMatching(entryId, through(asOf));
+    }
+
+    /** Returns the entry's revisions through a local date. Use a null date for the complete history. */
+    public List<Revision> history(UUID entryId, LocalDate date, ZoneId zone) throws IOException {
+        return historyMatching(entryId, through(date, zone));
+    }
+
+    private List<Revision> historyMatching(UUID entryId, Predicate<Instant> visible) throws IOException {
         Path folder = entries.resolve(entryId.toString());
         List<Revision> history = new ArrayList<>();
-        for (int number : numbers(folder, asOf)) {
+        for (int number : numbers(folder, visible)) {
             history.add(read(entryId, number, folder));
         }
         return Collections.unmodifiableList(history);
@@ -100,13 +119,22 @@ public final class Journal {
 
     /** Returns reflections recorded by the cutoff on versions visible then. Use null for all reflections. */
     public List<Revisit> revisits(UUID entryId, Instant asOf) throws IOException {
+        return revisitsMatching(entryId, through(asOf));
+    }
+
+    /** Returns reflections recorded through a local date on visible versions. Use a null date for all reflections. */
+    public List<Revisit> revisits(UUID entryId, LocalDate date, ZoneId zone) throws IOException {
+        return revisitsMatching(entryId, through(date, zone));
+    }
+
+    private List<Revisit> revisitsMatching(UUID entryId, Predicate<Instant> visible) throws IOException {
         Path entry = entries.resolve(entryId.toString());
         Path folder = entry.resolve("revisits");
         if (Files.notExists(folder)) {
             return Collections.emptyList();
         }
 
-        List<Integer> visibleVersions = asOf == null ? null : numbers(entry, asOf);
+        List<Integer> visibleVersions = visible == null ? null : numbers(entry, visible);
         if (visibleVersions != null && visibleVersions.isEmpty()) {
             return Collections.emptyList();
         }
@@ -125,7 +153,7 @@ public final class Journal {
                     throw new IOException("Invalid revisit name: " + name, invalid);
                 }
                 Revisit revisit = readRevisit(entryId, revisitId, file);
-                if (asOf == null || (!revisit.recordedAt().isAfter(asOf)
+                if (visible == null || (visible.test(revisit.recordedAt())
                         && Collections.binarySearch(visibleVersions, revisit.revisionNumber()) >= 0)) {
                     revisits.add(revisit);
                 }
@@ -133,6 +161,15 @@ public final class Journal {
         }
         revisits.sort(Revisit.NEWEST_FIRST);
         return Collections.unmodifiableList(revisits);
+    }
+
+    private static Predicate<Instant> through(Instant asOf) {
+        return asOf == null ? null : recordedAt -> !recordedAt.isAfter(asOf);
+    }
+
+    private static Predicate<Instant> through(LocalDate date, ZoneId zone) {
+        // A rollback across midnight can put part of the next date before the selected day's final midnight.
+        return date == null ? null : recordedAt -> !recordedAt.atZone(zone).toLocalDate().isAfter(date);
     }
 
     /** Returns the inclusive cutoff for a whole calendar day in the given time zone. */
@@ -326,21 +363,21 @@ public final class Journal {
         }
     }
 
-    private static Revision latest(UUID id, Path folder, Instant asOf) throws IOException {
-        List<Integer> numbers = numbers(folder, asOf);
+    private static Revision latest(UUID id, Path folder, Predicate<Instant> visible) throws IOException {
+        List<Integer> numbers = numbers(folder, visible);
         return numbers.isEmpty() ? null : read(id, numbers.get(numbers.size() - 1), folder);
     }
 
-    private static List<Integer> numbers(Path folder, Instant asOf) throws IOException {
+    private static List<Integer> numbers(Path folder, Predicate<Instant> visible) throws IOException {
         List<Integer> numbers = numbers(folder);
-        if (asOf == null) {
+        if (visible == null) {
             return numbers;
         }
         // A revision depends on the earlier revisions, even if the device clock went backward.
         for (int index = 0; index < numbers.size(); index++) {
             Path file = folder.resolve(numbers.get(index) + ".rev");
             try (DataInputStream input = new DataInputStream(Files.newInputStream(file))) {
-                if (readRevisionDate(input).isAfter(asOf)) {
+                if (!visible.test(readRevisionDate(input))) {
                     return numbers.subList(0, index);
                 }
             }

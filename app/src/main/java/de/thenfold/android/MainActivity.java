@@ -63,12 +63,14 @@ public final class MainActivity extends Activity {
     private EntryEditor editor;
     private RevisitPage revisitPage;
     private SettingsPage settingsPage;
+    private SharePage sharePage;
     private Button primaryAction;
     private ImageButton settingsAction;
     private Button asOfAction;
     private Button nowAction;
     private Object renderedContent;
     private JournalSession.Page renderedPage;
+    private boolean resumed;
 
     @Override
     protected void attachBaseContext(Context base) {
@@ -110,6 +112,19 @@ public final class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         session.saveState(state);
+    }
+
+    @Override
+    protected void onPostResume() {
+        super.onPostResume();
+        resumed = true;
+        launchShare();
+    }
+
+    @Override
+    protected void onPause() {
+        resumed = false;
+        super.onPause();
     }
 
     @Override
@@ -195,13 +210,15 @@ public final class MainActivity extends Activity {
             editor = null;
             revisitPage = null;
             settingsPage = null;
+            sharePage = null;
             buildDateBar();
             body.removeAllViews();
             body.addView(buildPage(), new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
             body.addView(progress, new FrameLayout.LayoutParams(MATCH_PARENT, ui.dp(3), Gravity.TOP));
         }
         progress.setVisibility(session.busy ? View.VISIBLE : View.GONE);
-        setActionEnabled(primaryAction, session.ready && !session.busy);
+        setActionEnabled(primaryAction, session.ready && !session.busy
+                && (sharePage == null || session.sharePreview != null));
         setActionEnabled(settingsAction, !session.busy);
         setActionEnabled(asOfAction, !session.busy);
         setActionEnabled(nowAction, !session.busy);
@@ -213,6 +230,10 @@ public final class MainActivity extends Activity {
         }
         if (settingsPage != null) {
             settingsPage.setBusy(session.busy);
+        }
+        if (sharePage != null) {
+            sharePage.update(session.sharePreview, session.busy);
+            launchShare();
         }
         if (session.message != 0) {
             Toast.makeText(this, session.message, Toast.LENGTH_LONG).show();
@@ -237,6 +258,8 @@ public final class MainActivity extends Activity {
                 return session.comparison;
             case REVISIT:
                 return session.revisitDraft == null ? session.revisitSource : session.revisitDraft;
+            case SHARE:
+                return session.shareCard;
             case SETTINGS:
                 return language;
             case CHRONICLE:
@@ -259,7 +282,7 @@ public final class MainActivity extends Activity {
                 editor = new EntryEditor(ui, session, this::choosePhoto);
                 return editor;
             case HISTORY:
-                header(R.string.history, 0, null);
+                header(R.string.history, R.string.share_action, session::openShare);
                 return new HistoryPage(ui, session);
             case REVISIT:
                 header(R.string.revisit_title, session.revisitDraft == null ? 0 : R.string.save, () -> {
@@ -268,6 +291,10 @@ public final class MainActivity extends Activity {
                 });
                 revisitPage = new RevisitPage(ui, session);
                 return revisitPage;
+            case SHARE:
+                header(R.string.share_card, R.string.share_action, session::prepareShare);
+                sharePage = new SharePage(ui, session);
+                return sharePage;
             case SETTINGS:
                 header(R.string.settings, 0, null);
                 settingsPage = new SettingsPage(ui, language, selection -> {
@@ -381,6 +408,7 @@ public final class MainActivity extends Activity {
         LinearLayout versions = ui.row();
         ui.addWeighted(versions, ui.label(ui.versions(latest.number())), 0);
         ui.addCompact(versions, ui.button(R.string.history, false, session::openHistory), 8);
+        ui.addCompact(versions, ui.button(R.string.share_action, false, session::openShare), 8);
         ui.add(content, versions, 10);
         if (latest.hasPhoto()) {
             ui.addPhoto(content, session.photoOf(latest), 245, 16);
@@ -409,6 +437,19 @@ public final class MainActivity extends Activity {
                 .setType("image/*");
         if (!launchPicker(documents, PICK_PHOTO)) {
             Toast.makeText(this, R.string.error_picker, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void launchShare() {
+        if (!resumed || session.sharedImage == null) {
+            return;
+        }
+        Uri image = session.sharedImage;
+        session.sharedImage = null;
+        try {
+            startActivity(ShareCardProvider.chooser(this, image));
+        } catch (ActivityNotFoundException unavailable) {
+            Toast.makeText(this, R.string.error_share_target, Toast.LENGTH_LONG).show();
         }
     }
 

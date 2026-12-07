@@ -91,7 +91,7 @@ final class PhotoPreview {
         });
     }
 
-    private static Bitmap decode(Path path, int maxSide) throws IOException {
+    static Bitmap decode(Path path, int maxSide) throws IOException {
         return ImageDecoder.decodeBitmap(ImageDecoder.createSource(path.toFile()), (decoder, info, source) -> {
             int width = info.getSize().getWidth();
             int height = info.getSize().getHeight();

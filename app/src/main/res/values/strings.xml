@@ -63,6 +63,11 @@
     <string name="version_label">Version %1$d · %2$s</string>
     <string name="revision_date">%1$s · %2$s</string>
     <string name="choose_version">Choose a version</string>
+    <string name="share_action">Share</string>
+    <string name="share_card">Share card</string>
+    <string name="share_two_versions">Include two versions</string>
+    <string name="share_card_preview">Share card preview</string>
+    <string name="share_text_shortened">Some text was shortened to fit the image.</string>
     <string name="revisit_title">Revisit</string>
     <string name="revisit_prompt">How do I see this today?</string>
     <string name="revisit_field">Your reflection</string>
@@ -100,6 +105,8 @@
     <string name="error_picker">The photo picker is unavailable on this device.</string>
     <string name="error_history">Could not open the history.</string>
     <string name="error_compare">Could not compare the versions.</string>
+    <string name="error_share_card">Could not create the share card.</string>
+    <string name="error_share_target">The Android share menu is unavailable.</string>
     <string name="error_empty_revisit">Write a reflection.</string>
     <string name="error_save_revisit">Could not save your reflection. Try again.</string>
 </resources>

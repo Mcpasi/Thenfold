@@ -59,6 +59,11 @@
     <string name="version_label">Version %1$d · %2$s</string>
     <string name="revision_date">%1$s · %2$s Uhr</string>
     <string name="choose_version">Version auswählen</string>
+    <string name="share_action">Teilen</string>
+    <string name="share_card">Bildkarte</string>
+    <string name="share_two_versions">Zwei Versionen teilen</string>
+    <string name="share_card_preview">Vorschau der Bildkarte</string>
+    <string name="share_text_shortened">Der Text wurde gekürzt, damit er auf die Bildkarte passt.</string>
     <string name="revisit_title">Rückblick</string>
     <string name="revisit_prompt">Wie sehe ich das heute??</string>
     <string name="revisit_field">Dein Rückblick</string>
@@ -96,6 +101,8 @@
     <string name="error_picker">Die Fotoauswahl ist auf diesem Gerät nicht verfügbar.</string>
     <string name="error_history">Der Verlauf konnte nicht geöffnet werden.</string>
     <string name="error_compare">Die Versionen konnten nicht verglichen werden.</string>
+    <string name="error_share_card">Die Bildkarte konnte nicht erstellt werden.</string>
+    <string name="error_share_target">Das Android-Teilen-Menü ist auf diesem Gerät nicht verfügbar.</string>
     <string name="error_empty_revisit">Schreibe einen Rückblick.</string>
     <string name="error_save_revisit">Dein Rückblick konnte nicht gespeichert werden. Versuche es erneut.</string>
 </resources>

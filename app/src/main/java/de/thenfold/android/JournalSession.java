@@ -1,6 +1,7 @@
 package de.thenfold.android;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -11,6 +12,7 @@ import de.thenfold.core.Journal;
 import de.thenfold.core.PhotoEdit;
 import de.thenfold.core.Revisit;
 import de.thenfold.core.Revision;
+import de.thenfold.core.ShareCard;
 import de.thenfold.core.TextDiff;
 
 import java.io.IOException;
@@ -32,11 +34,13 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 final class JournalSession {
-    enum Page { CHRONICLE, ENTRY, EDITOR, HISTORY, REVISIT, SETTINGS }
+    enum Page { CHRONICLE, ENTRY, EDITOR, HISTORY, REVISIT, SETTINGS, SHARE }
 
     private static final String SETTINGS_OPEN = "settings_open";
     private static final String AS_OF_DATE = "as_of_date";
     private static final String AS_OF_ZONE = "as_of_zone";
+    private static final String SHARE_FIRST = "share_first";
+    private static final String SHARE_SECOND = "share_second";
     private static final ExecutorService STORAGE = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Context context;
@@ -47,6 +51,7 @@ final class JournalSession {
     private List<Revisit> revisits = Collections.emptyList();
     private LocalDate asOfDate;
     private ZoneId asOfZone;
+    private Page shareReturnPage;
 
     Page page = Page.CHRONICLE;
     List<Revision> chronicle = Collections.emptyList();
@@ -55,6 +60,9 @@ final class JournalSession {
     Comparison comparison;
     Revision revisitSource;
     RevisitDraft revisitDraft;
+    ShareCard shareCard;
+    ShareCardRenderer.Preview sharePreview;
+    Uri sharedImage;
     boolean ready;
     boolean busy;
     int message;
@@ -106,6 +114,7 @@ final class JournalSession {
                     } else {
                         restoreHistory(state, restored);
                     }
+                    restoreShare(state);
                 }
                 Uri result = pendingPhoto;
                 pendingPhoto = null;
@@ -134,7 +143,7 @@ final class JournalSession {
         } else if (page != Page.CHRONICLE) {
             state.putString("entry_id", latest().entryId().toString());
         }
-        if (page == Page.HISTORY || page == Page.REVISIT) {
+        if (page == Page.HISTORY || page == Page.REVISIT || (page == Page.SHARE && shareReturnPage == Page.HISTORY)) {
             state.putInt("history_before", comparison.before.number());
             if (comparison.after != null) {
                 state.putInt("history_after", comparison.after.number());
@@ -145,6 +154,13 @@ final class JournalSession {
             if (revisitDraft != null) {
                 state.putString("revisit_id", revisitDraft.id.toString());
                 state.putString("revisit_text", revisitDraft.text);
+            }
+        }
+        if (page == Page.SHARE) {
+            List<Revision> versions = shareCard.versions();
+            state.putInt(SHARE_FIRST, versions.get(0).number());
+            if (versions.size() == 2) {
+                state.putInt(SHARE_SECOND, versions.get(1).number());
             }
         }
     }
@@ -200,6 +216,22 @@ final class JournalSession {
         }
     }
 
+    private void restoreShare(Bundle state) {
+        int firstNumber = state.getInt(SHARE_FIRST);
+        if (firstNumber == 0 || (page != Page.ENTRY && page != Page.HISTORY)) {
+            return;
+        }
+        int secondNumber = state.getInt(SHARE_SECOND);
+        if (secondNumber == firstNumber) {
+            return;
+        }
+        Revision first = revisionWithNumber(history, firstNumber);
+        Revision second = revisionWithNumber(history, secondNumber);
+        if (first != null && (secondNumber == 0 || second != null)) {
+            openShare(ShareCard.of(first, second));
+        }
+    }
+
     private static Revision revisionWithNumber(List<Revision> revisions, int number) {
         return revisions.stream().filter(revision -> revision.number() == number).findFirst().orElse(null);
     }
@@ -232,6 +264,7 @@ final class JournalSession {
             revisits = Collections.emptyList();
             comparison = null;
             revisitSource = null;
+            clearShare();
             page = Page.CHRONICLE;
         }, R.string.error_loading);
     }
@@ -410,6 +443,48 @@ final class JournalSession {
         }, R.string.error_compare);
     }
 
+    void openShare() {
+        if (busy) {
+            return;
+        }
+        if (page == Page.HISTORY) {
+            openShare(ShareCard.of(comparison.before, comparison.after));
+        } else if (page == Page.ENTRY) {
+            openShare(ShareCard.of(latest(), null));
+        }
+    }
+
+    private void openShare(ShareCard card) {
+        shareReturnPage = page;
+        page = Page.SHARE;
+        selectShare(card);
+    }
+
+    void selectShare(ShareCard card) {
+        if (busy || page != Page.SHARE) {
+            return;
+        }
+        shareCard = card;
+        sharePreview = null;
+        ZoneId zone = displayZone();
+        work(() -> ShareCardRenderer.render(context, zone, card, this::photoOf), result -> sharePreview = result,
+                R.string.error_share_card);
+    }
+
+    void prepareShare() {
+        if (page == Page.SHARE && sharePreview != null) {
+            Bitmap image = sharePreview.image;
+            work(() -> ShareCardProvider.write(context, image), uri -> sharedImage = uri, R.string.error_share_card);
+        }
+    }
+
+    private void clearShare() {
+        shareCard = null;
+        sharePreview = null;
+        sharedImage = null;
+        shareReturnPage = null;
+    }
+
     List<Revisit> revisitsOf(Revision source) {
         return revisits.stream()
                 .filter(revisit -> revisit.revisionNumber() == source.number()
@@ -480,6 +555,10 @@ final class JournalSession {
                 revisitSource = null;
                 revisitDraft = null;
                 page = Page.HISTORY;
+                break;
+            case SHARE:
+                page = shareReturnPage;
+                clearShare();
                 break;
             case CHRONICLE:
                 return;

@@ -12,6 +12,10 @@ To answer your past self, open **History** and tap **How do I see this today?** 
 
 Thenfold keeps entries, reflections, and imported photos in its private app storage. You can open them offline, even after restarting the app. Clearing the app's data or uninstalling it deletes your local archive.
 
+## Share a card
+
+Open an entry or its **History** and tap **Share**. Choose one saved version or turn on **Include two versions** and choose an older and a newer version. The preview shows the selected versions' text, photos, and timestamps on a single PNG image with **Thenfold** at the top. Long text may be shortened to fit the image. Tap **Share** again and choose any app that accepts images from Android's share menu.
+
 ## Back up or move your history
 
 On your old device, open **Settings** → **Export history** and save the ZIP file somewhere you can access from your new device. The backup includes every saved entry, all versions and their photos, and all reflections. On your new device, open **Settings** → **Import history** and choose the ZIP file.

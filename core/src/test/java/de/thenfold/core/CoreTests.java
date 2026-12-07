@@ -88,7 +88,16 @@ public final class CoreTests {
         run("Der Diff markiert geänderte Länderflaggen vollständig", CoreTests::flagDiff);
         run("Der Diff markiert Emojis mit geändertem Hautton vollständig", CoreTests::skinToneDiff);
         run("Der Diff markiert geänderte Tasten-Emojis vollständig", CoreTests::keycapDiff);
-        System.out.println("41 Tests bestanden.");
+        run("Eine Bildkarte kann eine einzelne frühere Version enthalten", CoreTests::shareOneVersion);
+        run("Eine Bildkarte übernimmt Text, Fotos und Zeitpunkte zweier nicht aufeinanderfolgender Versionen",
+                CoreTests::shareTwoVersions);
+        run("Eine Bildkarte zeigt die Versionen auch nach einem Uhrzeitsprung in Speicherreihenfolge",
+                CoreTests::shareAfterClockChange);
+        run("Die Bildkarte bietet nur sichtbare Versionen in der passenden Reihenfolge an",
+                CoreTests::chooseShareVersions);
+        run("Eine Bildkarte lehnt doppelte Versionen und Versionen verschiedener Einträge ab",
+                CoreTests::rejectSharePair);
+        System.out.println("46 Tests bestanden.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -954,6 +963,99 @@ public final class CoreTests {
         assertEmojiReplacement("#️⃣", "*️⃣");
         assertEmojiReplacement("#\u20E3", "*\u20E3");
         assertEmojiReplacement("Plan", "1️⃣", "3️⃣", "2️⃣");
+    }
+
+    private static void shareOneVersion() throws IOException {
+        withJournal(directory -> {
+            UUID id = UUID.randomUUID();
+            journal(directory, FIRST_DATE).save(id, 0, "", photo(FIRST_PHOTO));
+            Journal journal = journal(directory, SECOND_DATE);
+            journal.save(id, 1, "A later caption", PhotoEdit.KEEP);
+
+            Revision first = journal.history(id).get(0);
+            ShareCard card = ShareCard.of(first, null);
+            assert card.versions().size() == 1;
+            Revision shared = card.versions().get(0);
+            assert shared.number() == 1;
+            assert shared.recordedAt().equals(FIRST_DATE);
+            assert shared.text().isEmpty();
+            assert Arrays.equals(Files.readAllBytes(journal.photoPath(shared)), FIRST_PHOTO);
+        });
+    }
+
+    private static void shareTwoVersions() throws IOException {
+        withJournal(directory -> {
+            UUID id = UUID.randomUUID();
+            String earlierText = "First line\nFirst photo 🌿";
+            String laterText = "Third version\nAnother photo 🌻";
+            Journal first = journal(directory, FIRST_DATE);
+            first.save(id, 0, earlierText, photo(FIRST_PHOTO));
+            first.save(id, 1, "An unselected version", PhotoEdit.REMOVE);
+            Journal journal = journal(directory, SECOND_DATE);
+            journal.save(id, 2, laterText, photo(SECOND_PHOTO));
+
+            List<Revision> history = journal.history(id);
+            ShareCard card = ShareCard.of(history.get(2), history.get(0));
+            assert card.versions().equals(Arrays.asList(history.get(0), history.get(2)));
+            Revision earlier = card.versions().get(0);
+            Revision later = card.versions().get(1);
+            assert earlier.recordedAt().equals(FIRST_DATE) && earlier.text().equals(earlierText);
+            assert later.recordedAt().equals(SECOND_DATE) && later.text().equals(laterText);
+            assert Arrays.equals(Files.readAllBytes(journal.photoPath(earlier)), FIRST_PHOTO);
+            assert Arrays.equals(Files.readAllBytes(journal.photoPath(later)), SECOND_PHOTO);
+            expect(UnsupportedOperationException.class, () -> card.versions().set(0, history.get(1)));
+        });
+    }
+
+    private static void shareAfterClockChange() throws IOException {
+        withJournal(directory -> {
+            UUID id = UUID.randomUUID();
+            Revision first = journal(directory, SECOND_DATE).save(id, 0, "First version", PhotoEdit.KEEP);
+            Journal journal = journal(directory, FIRST_DATE);
+            Revision second = journal.save(id, 1, "Second version", PhotoEdit.KEEP);
+            Revision third = journal.save(id, 2, "Third version", PhotoEdit.KEEP);
+
+            assert first.recordedAt().isAfter(second.recordedAt());
+            assert second.recordedAt().equals(third.recordedAt());
+            assert ShareCard.of(second, first).versions().equals(Arrays.asList(first, second));
+            assert ShareCard.of(third, second).versions().equals(Arrays.asList(second, third));
+        });
+    }
+
+    private static void chooseShareVersions() throws IOException {
+        withJournal(directory -> {
+            UUID id = UUID.randomUUID();
+            Journal first = journal(directory, FIRST_DATE);
+            first.save(id, 0, "First version", PhotoEdit.KEEP);
+            first.save(id, 1, "Second version", PhotoEdit.KEEP);
+            first.save(id, 2, "Third version", PhotoEdit.KEEP);
+            Journal journal = journal(directory, SECOND_DATE);
+            journal.save(id, 3, "Future version", PhotoEdit.KEEP);
+
+            List<Revision> visible = journal.history(id, FIRST_DATE);
+            assert visible.size() == 3;
+            assert ShareCard.of(visible.get(1), null).choices(visible, 0).equals(visible);
+            ShareCard pair = ShareCard.of(visible.get(0), visible.get(1));
+            assert pair.choices(visible, 0).equals(visible.subList(0, 1));
+            assert pair.choices(visible, 1).equals(visible.subList(1, 3));
+            ShareCard lastTwo = ShareCard.of(visible.get(1), visible.get(2));
+            assert lastTwo.choices(visible, 0).equals(visible.subList(0, 2));
+            assert lastTwo.choices(visible, 1).equals(visible.subList(2, 3));
+        });
+    }
+
+    private static void rejectSharePair() throws IOException {
+        withJournal(directory -> {
+            UUID id = UUID.randomUUID();
+            Journal journal = journal(directory, FIRST_DATE);
+            Revision version = journal.save(id, 0, "First entry", PhotoEdit.KEEP);
+            Revision other = journal.save(UUID.randomUUID(), 0, "Another entry", PhotoEdit.KEEP);
+            expect(IllegalArgumentException.class, () -> ShareCard.of(version, journal.history(id).get(0)));
+            expect(IllegalArgumentException.class, () -> ShareCard.of(version, other));
+
+            ShareCard card = ShareCard.of(version, null);
+            assert card.choices(Arrays.asList(version, other), 0).equals(card.versions());
+        });
     }
 
     private static void assertEmojiReplacement(String before, String after) {

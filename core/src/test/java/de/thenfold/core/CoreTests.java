@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -50,13 +51,15 @@ public final class CoreTests {
                 CoreTests::rejectRevisitWithOnlyVariationSelectors);
         run("Eine Sicherung stellt den ganzen Verlauf auf einem neuen Gerät wieder her", CoreTests::restoreHistory);
         run("Neu gepackte Sicherungen mit ZIP-Ordnern lassen sich wiederherstellen",
-                () -> restoreRepackedHistory(""));
+                () -> restoreRepackedHistory("", StandardCharsets.UTF_8));
         run("Neu gepackte Sicherungen mit ./ am Anfang der ZIP-Pfade lassen sich wiederherstellen",
-                () -> restoreRepackedHistory("./"));
+                () -> restoreRepackedHistory("./", StandardCharsets.UTF_8));
         run("Neu gepackte Sicherungen in einem übergeordneten Ordner lassen sich wiederherstellen", () -> {
-            restoreRepackedHistory("Thenfold History/");
-            restoreRepackedHistory("./Thenfold History/");
+            restoreRepackedHistory("Thenfold History/", StandardCharsets.UTF_8);
+            restoreRepackedHistory("./Sicherung für Dezember/", StandardCharsets.UTF_8);
         });
+        run("Neu gepackte Sicherungen mit CP437-Ordnernamen lassen sich wiederherstellen",
+                () -> restoreRepackedHistory("Sicherung für Dezember/", Charset.forName("IBM437")));
         run("Ein wiederholter Import ergänzt den vorhandenen Verlauf ohne Duplikate", CoreTests::mergeHistory);
         run("Ein Versionskonflikt bricht den gesamten Import ab", CoreTests::rejectConflictingHistory);
         run("Ungültige und abgeschnittene Sicherungen werden abgelehnt", CoreTests::rejectInvalidBackups);
@@ -70,7 +73,7 @@ public final class CoreTests {
         run("Der Diff markiert geänderte Länderflaggen vollständig", CoreTests::flagDiff);
         run("Der Diff markiert Emojis mit geändertem Hautton vollständig", CoreTests::skinToneDiff);
         run("Der Diff markiert geänderte Tasten-Emojis vollständig", CoreTests::keycapDiff);
-        System.out.println("33 Tests bestanden.");
+        System.out.println("34 Tests bestanden.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -465,7 +468,7 @@ public final class CoreTests {
         });
     }
 
-    private static void restoreRepackedHistory(String prefix) throws IOException {
+    private static void restoreRepackedHistory(String prefix, Charset charset) throws IOException {
         withJournal(directory -> {
             Journal source = journal(directory.resolve("source"), FIRST_DATE);
             UUID entry = UUID.randomUUID();
@@ -474,7 +477,7 @@ public final class CoreTests {
 
             ByteArrayOutputStream repacked = new ByteArrayOutputStream();
             try (ZipInputStream input = new ZipInputStream(new ByteArrayInputStream(backup(source)));
-                 ZipOutputStream output = new ZipOutputStream(repacked)) {
+                 ZipOutputStream output = new ZipOutputStream(repacked, charset)) {
                 if (!prefix.isEmpty()) {
                     output.putNextEntry(new ZipEntry(prefix));
                     output.closeEntry();

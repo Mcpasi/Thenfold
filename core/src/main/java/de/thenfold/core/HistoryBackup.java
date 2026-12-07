@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -72,7 +73,9 @@ final class HistoryBackup implements AutoCloseable {
 
         int records = 0;
         // Opening the ZIP from disk also checks for its central directory at the end of the file.
-        try (ZipFile zip = new ZipFile(archive.toFile())) {
+        // Backup paths are ASCII. Preserve unmarked name bytes for matching the optional outer folder.
+        // ZipFile honors the UTF-8 flag when it is present.
+        try (ZipFile zip = new ZipFile(archive.toFile(), StandardCharsets.ISO_8859_1)) {
             ZipEntry manifest = zip.stream()
                     .filter(entry -> MANIFEST_PATH.matcher(relativeName(entry)).matches())
                     .findFirst().orElse(null);

@@ -11,6 +11,7 @@
 - Thenfold now imports repacked history backups that contain ZIP entries for their folders.
 - Thenfold now restores repacked history backups whose ZIP paths start with `./`.
 - Thenfold now restores history backups repacked with all backup files inside a single top-level folder.
+- Thenfold now restores repacked history backups with accented folder names stored in legacy ZIP encodings such as CP437.
 
 ## 0.0.3-alpha.1
 

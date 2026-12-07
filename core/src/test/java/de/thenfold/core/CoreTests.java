@@ -49,6 +49,7 @@ public final class CoreTests {
         run("Variationsselektoren allein ergeben keinen Rückblick",
                 CoreTests::rejectRevisitWithOnlyVariationSelectors);
         run("Eine Sicherung stellt den ganzen Verlauf auf einem neuen Gerät wieder her", CoreTests::restoreHistory);
+        run("Neu gepackte Sicherungen mit ZIP-Ordnern lassen sich wiederherstellen", CoreTests::restoreRepackedHistory);
         run("Ein wiederholter Import ergänzt den vorhandenen Verlauf ohne Duplikate", CoreTests::mergeHistory);
         run("Ein Versionskonflikt bricht den gesamten Import ab", CoreTests::rejectConflictingHistory);
         run("Ungültige und abgeschnittene Sicherungen werden abgelehnt", CoreTests::rejectInvalidBackups);
@@ -62,7 +63,7 @@ public final class CoreTests {
         run("Der Diff markiert geänderte Länderflaggen vollständig", CoreTests::flagDiff);
         run("Der Diff markiert Emojis mit geändertem Hautton vollständig", CoreTests::skinToneDiff);
         run("Der Diff markiert geänderte Tasten-Emojis vollständig", CoreTests::keycapDiff);
-        System.out.println("30 Tests bestanden.");
+        System.out.println("31 Tests bestanden.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -457,6 +458,41 @@ public final class CoreTests {
         });
     }
 
+    private static void restoreRepackedHistory() throws IOException {
+        withJournal(directory -> {
+            Journal source = journal(directory.resolve("source"), FIRST_DATE);
+            UUID entry = UUID.randomUUID();
+            Revision original = source.save(entry, 0, "Eintrag mit Foto", photo(FIRST_PHOTO));
+            Revisit reflection = source.saveRevisit(entry, 1, UUID.randomUUID(), "Mein Rückblick");
+
+            ByteArrayOutputStream repacked = new ByteArrayOutputStream();
+            try (ZipInputStream input = new ZipInputStream(new ByteArrayInputStream(backup(source)));
+                 ZipOutputStream output = new ZipOutputStream(repacked)) {
+                for (String folder : Arrays.asList("entries/", "entries/" + entry + "/",
+                        "entries/" + entry + "/revisits/", "photos/")) {
+                    output.putNextEntry(new ZipEntry(folder));
+                    output.closeEntry();
+                }
+                byte[] buffer = new byte[1024];
+                ZipEntry file;
+                while ((file = input.getNextEntry()) != null) {
+                    output.putNextEntry(new ZipEntry(file.getName()));
+                    copyZipEntryContents(input, output, buffer);
+                    output.closeEntry();
+                }
+            }
+
+            Journal target = journal(directory.resolve("target"), SECOND_DATE);
+            target.importHistory(new ByteArrayInputStream(repacked.toByteArray()));
+            assertRevision(original, target.history(entry).get(0));
+            assert Arrays.equals(Files.readAllBytes(target.photoPath(original)), FIRST_PHOTO);
+            Revisit restored = target.revisits(entry).get(0);
+            assert restored.id().equals(reflection.id());
+            assert restored.revisionNumber() == original.number();
+            assert restored.text().equals(reflection.text());
+        });
+    }
+
     private static void mergeHistory() throws IOException {
         withJournal(directory -> {
             Journal source = journal(directory.resolve("source"), FIRST_DATE);
@@ -639,16 +675,21 @@ public final class CoreTests {
                 if (selected && replacement != null) {
                     output.write(replacement);
                 } else {
-                    int count;
-                    while ((count = input.read(buffer)) != -1) {
-                        output.write(buffer, 0, count);
-                    }
+                    copyZipEntryContents(input, output, buffer);
                 }
                 output.closeEntry();
                 input.closeEntry();
             }
         }
         return result.toByteArray();
+    }
+
+    private static void copyZipEntryContents(ZipInputStream input, ZipOutputStream output, byte[] buffer)
+            throws IOException {
+        int count;
+        while ((count = input.read(buffer)) != -1) {
+            output.write(buffer, 0, count);
+        }
     }
 
     private static void wordDiff() {

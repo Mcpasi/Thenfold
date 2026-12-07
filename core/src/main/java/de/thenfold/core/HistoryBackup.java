@@ -33,6 +33,8 @@ final class HistoryBackup implements AutoCloseable {
     private static final Pattern RECORD_NAME = Pattern.compile(
             "entries/" + UUID_NAME + "/(?:[1-9][0-9]{0,9}\\.rev|revisits/" + UUID_NAME + "\\.revisit)"
                     + "|photos/[0-9a-f]{64}");
+    private static final Pattern DIRECTORY_NAME = Pattern.compile(
+            "entries/(?:" + UUID_NAME + "/(?:revisits/)?)?|photos/");
 
     final Path directory;
 
@@ -77,6 +79,9 @@ final class HistoryBackup implements AutoCloseable {
                 if (MANIFEST.equals(name)) {
                     continue;
                 }
+                if (entry.isDirectory() && entry.getSize() == 0 && DIRECTORY_NAME.matcher(name).matches()) {
+                    continue;
+                }
                 if (!RECORD_NAME.matcher(name).matches()) {
                     throw new IOException("Unexpected file in the history backup.");
                 }
@@ -109,7 +114,8 @@ final class HistoryBackup implements AutoCloseable {
                 throw new IOException("Unsupported history backup version.");
             }
             int count = input.readInt();
-            if (count != zip.size() - 1 || input.read() != -1 || checked.getChecksum().getValue() != entry.getCrc()) {
+            long files = zip.stream().filter(file -> !file.isDirectory()).count();
+            if (count != files - 1 || input.read() != -1 || checked.getChecksum().getValue() != entry.getCrc()) {
                 throw new IOException("The history backup manifest is damaged.");
             }
             return count;

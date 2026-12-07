@@ -6,6 +6,10 @@
 
 - Export and import your complete journal history as a ZIP file from Settings. The backup includes all entries, versions, photos, and reflections so you can restore them on another device.
 
+### Fixed
+
+- Thenfold now imports repacked history backups that contain ZIP entries for their folders.
+
 ## 0.0.3-alpha.1
 
 ### Added

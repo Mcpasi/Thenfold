@@ -38,7 +38,8 @@ public final class CoreTests {
         run("Der Diff verarbeitet auch große Änderungen", CoreTests::largeDiff);
         run("Der Diff markiert geänderte Länderflaggen vollständig", CoreTests::flagDiff);
         run("Der Diff markiert Emojis mit geändertem Hautton vollständig", CoreTests::skinToneDiff);
-        System.out.println("15 Tests bestanden.");
+        run("Der Diff markiert geänderte Tasten-Emojis vollständig", CoreTests::keycapDiff);
+        System.out.println("16 Tests bestanden.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -300,14 +301,26 @@ public final class CoreTests {
         assertEmojiReplacement("👩🏻‍💻", "👩🏽‍💻");
     }
 
+    private static void keycapDiff() {
+        assertEmojiReplacement("#️⃣", "*️⃣");
+        assertEmojiReplacement("#\u20E3", "*\u20E3");
+        assertEmojiReplacement("Plan", "1️⃣", "3️⃣", "2️⃣");
+    }
+
     private static void assertEmojiReplacement(String before, String after) {
-        List<TextDiff.Part> diff = TextDiff.between("Reise " + before + "🇫🇷", "Reise " + after + "🇫🇷");
+        assertEmojiReplacement("Reise ", before, after, "🇫🇷");
+    }
+
+    private static void assertEmojiReplacement(String prefix, String before, String after, String suffix) {
+        List<TextDiff.Part> diff = TextDiff.between(prefix + before + suffix, prefix + after + suffix);
         assert diff.size() == 4;
-        assert diff.get(0).kind() == TextDiff.Kind.UNCHANGED && diff.get(0).text().equals("Reise ")
+        assert diff.get(0).kind() == TextDiff.Kind.UNCHANGED && diff.get(0).text().equals(prefix)
                 : "Unveränderter Anfang ist „" + diff.get(0).text() + "“";
-        assert diff.get(1).kind() == TextDiff.Kind.REMOVED && diff.get(1).text().equals(before);
-        assert diff.get(2).kind() == TextDiff.Kind.ADDED && diff.get(2).text().equals(after);
-        assert diff.get(3).kind() == TextDiff.Kind.UNCHANGED && diff.get(3).text().equals("🇫🇷");
+        assert diff.get(1).kind() == TextDiff.Kind.REMOVED && diff.get(1).text().equals(before)
+                : "Entfernt wurde „" + diff.get(1).text() + "“ statt „" + before + "“";
+        assert diff.get(2).kind() == TextDiff.Kind.ADDED && diff.get(2).text().equals(after)
+                : "Hinzugefügt wurde „" + diff.get(2).text() + "“ statt „" + after + "“";
+        assert diff.get(3).kind() == TextDiff.Kind.UNCHANGED && diff.get(3).text().equals(suffix);
     }
 
     private static void assertReconstructs(String before, String after) {

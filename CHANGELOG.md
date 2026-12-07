@@ -10,6 +10,7 @@
 ### Fixed
 
 - The version comparison now highlights the full emoji when its skin tone changes, including joined emoji such as 👩🏽‍💻.
+- The version comparison now highlights changed keycap emoji such as #️⃣, *️⃣, and 1️⃣ in full, even next to words or other keycaps.
 
 ## 0.0.2-alpha.1
 

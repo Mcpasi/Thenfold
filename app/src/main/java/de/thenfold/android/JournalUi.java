@@ -47,9 +47,9 @@ final class JournalUi {
     final int photoBackground;
 
     private final float density;
-    private final DateTimeFormatter date;
-    private final DateTimeFormatter shortDate;
-    private final DateTimeFormatter time;
+    private DateTimeFormatter date;
+    private DateTimeFormatter shortDate;
+    private DateTimeFormatter time;
 
     JournalUi(Context context) {
         this.context = context;
@@ -67,6 +67,16 @@ final class JournalUi {
         accentLight = color(R.color.accent_light);
         border = color(R.color.border);
         photoBackground = color(R.color.photo_placeholder);
+    }
+
+    boolean updateZone(ZoneId zone) {
+        if (zone.equals(date.getZone())) {
+            return false;
+        }
+        date = date.withZone(zone);
+        shortDate = shortDate.withZone(zone);
+        time = time.withZone(zone);
+        return true;
     }
 
     int dp(int value) {

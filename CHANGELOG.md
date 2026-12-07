@@ -9,6 +9,7 @@
 ### Fixed
 
 - **As of…** now includes changes saved during the repeated part of a day when the clocks go back across midnight.
+- Choosing a date in **As of…** now uses the device's current time zone, even if it changed while Thenfold was open.
 
 ## 0.0.4-alpha.1
 

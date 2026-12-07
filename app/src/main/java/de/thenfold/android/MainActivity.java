@@ -187,8 +187,9 @@ public final class MainActivity extends Activity {
     }
 
     private void render() {
+        boolean zoneChanged = ui.updateZone(session.displayZone());
         Object content = switchContent();
-        if (session.page != renderedPage || content != renderedContent) {
+        if (session.page != renderedPage || content != renderedContent || zoneChanged) {
             renderedPage = session.page;
             renderedContent = content;
             editor = null;

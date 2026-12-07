@@ -40,13 +40,13 @@ final class JournalSession {
     private static final ExecutorService STORAGE = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Context context;
-    private final ZoneId zone = ZoneId.systemDefault();
     private Journal journal;
     private Runnable observer;
     private Uri pendingPhoto;
     private Runnable pendingHistoryTransfer;
     private List<Revisit> revisits = Collections.emptyList();
     private LocalDate asOfDate;
+    private ZoneId asOfZone;
 
     Page page = Page.CHRONICLE;
     List<Revision> chronicle = Collections.emptyList();
@@ -82,9 +82,10 @@ final class JournalSession {
         if (savedDate != null) {
             asOfDate = LocalDate.parse(savedDate);
         }
+        asOfZone = asOfDate == null ? null : ZoneId.systemDefault();
         String savedEntry = state == null ? null : state.getString("entry_id");
         UUID openedId = savedEntry == null ? null : UUID.fromString(savedEntry);
-        Instant asOf = cutoff(asOfDate);
+        Instant asOf = cutoff(asOfDate, asOfZone);
         work(() -> {
             List<Revision> entries = journal().latestEntries(asOf);
             List<Revision> opened = openedId == null ? Collections.emptyList()
@@ -207,13 +208,20 @@ final class JournalSession {
         return asOfDate;
     }
 
+    ZoneId displayZone() {
+        return asOfZone == null ? ZoneId.systemDefault() : asOfZone;
+    }
+
     void showChronicle(LocalDate date) {
-        if (page == Page.EDITOR || revisitDraft != null || (ready && Objects.equals(date, asOfDate))) {
+        ZoneId zone = date == null ? null : ZoneId.systemDefault();
+        if (page == Page.EDITOR || revisitDraft != null
+                || (ready && Objects.equals(date, asOfDate) && Objects.equals(zone, asOfZone))) {
             return;
         }
-        Instant asOf = cutoff(date);
+        Instant asOf = cutoff(date, zone);
         work(() -> journal().latestEntries(asOf), entries -> {
             asOfDate = date;
+            asOfZone = zone;
             chronicle = entries;
             ready = true;
             history = Collections.emptyList();
@@ -224,7 +232,7 @@ final class JournalSession {
         }, R.string.error_loading);
     }
 
-    private Instant cutoff(LocalDate date) {
+    private static Instant cutoff(LocalDate date, ZoneId zone) {
         return date == null ? null : Journal.endOfDay(date, zone);
     }
 
@@ -256,7 +264,7 @@ final class JournalSession {
     }
 
     void importHistory(Uri uri) {
-        Instant asOf = cutoff(asOfDate);
+        Instant asOf = cutoff(asOfDate, asOfZone);
         historyWork(() -> {
             try (InputStream input = context.getContentResolver().openInputStream(uri)) {
                 if (input == null) {
@@ -285,7 +293,7 @@ final class JournalSession {
     }
 
     void openEntry(Revision revision) {
-        Instant asOf = cutoff(asOfDate);
+        Instant asOf = cutoff(asOfDate, asOfZone);
         work(() -> {
             List<Revision> entry = journal().history(revision.entryId(), asOf);
             if (entry.isEmpty()) {
@@ -380,7 +388,7 @@ final class JournalSession {
     void openHistory() {
         Revision latest = latest();
         Revision previous = history.size() > 1 ? history.get(history.size() - 2) : null;
-        Instant asOf = cutoff(asOfDate);
+        Instant asOf = cutoff(asOfDate, asOfZone);
         work(() -> {
             List<Revisit> responses = journal().revisits(latest.entryId(), asOf);
             Comparison selected = Comparison.between(latest, previous);

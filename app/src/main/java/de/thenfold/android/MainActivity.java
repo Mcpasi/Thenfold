@@ -2,8 +2,10 @@ package de.thenfold.android;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.DatePickerDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
@@ -21,6 +23,7 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
+import android.widget.DatePicker;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
@@ -33,6 +36,8 @@ import android.window.OnBackInvokedDispatcher;
 import de.thenfold.core.Journal;
 import de.thenfold.core.Revision;
 
+import java.time.LocalDate;
+import java.util.Calendar;
 import java.util.Locale;
 
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
@@ -53,12 +58,15 @@ public final class MainActivity extends Activity {
     private LinearLayout shell;
     private FrameLayout body;
     private LinearLayout toolbar;
+    private LinearLayout dateBar;
     private ProgressBar progress;
     private EntryEditor editor;
     private RevisitPage revisitPage;
     private SettingsPage settingsPage;
     private Button primaryAction;
     private ImageButton settingsAction;
+    private Button asOfAction;
+    private Button nowAction;
     private Object renderedContent;
     private JournalSession.Page renderedPage;
 
@@ -165,6 +173,9 @@ public final class MainActivity extends Activity {
         toolbar.setPadding(ui.dp(14), ui.dp(6), ui.dp(16), ui.dp(6));
         ui.add(shell, toolbar, 0);
 
+        dateBar = ui.row();
+        ui.add(shell, dateBar, 0);
+
         body = new FrameLayout(this);
         shell.addView(body, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -183,6 +194,7 @@ public final class MainActivity extends Activity {
             editor = null;
             revisitPage = null;
             settingsPage = null;
+            buildDateBar();
             body.removeAllViews();
             body.addView(buildPage(), new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
             body.addView(progress, new FrameLayout.LayoutParams(MATCH_PARENT, ui.dp(3), Gravity.TOP));
@@ -190,6 +202,8 @@ public final class MainActivity extends Activity {
         progress.setVisibility(session.busy ? View.VISIBLE : View.GONE);
         setActionEnabled(primaryAction, session.ready && !session.busy);
         setActionEnabled(settingsAction, !session.busy);
+        setActionEnabled(asOfAction, !session.busy);
+        setActionEnabled(nowAction, !session.busy);
         if (editor != null) {
             editor.refresh();
         }
@@ -233,7 +247,7 @@ public final class MainActivity extends Activity {
     private View buildPage() {
         switch (session.page) {
             case ENTRY:
-                header(R.string.entry, R.string.edit, session::openEditor);
+                header(R.string.entry, session.isAsOf() ? 0 : R.string.edit, session::openEditor);
                 return entryPage();
             case EDITOR:
                 header(session.draft.base == null ? R.string.new_entry : R.string.edit_entry,
@@ -262,11 +276,61 @@ public final class MainActivity extends Activity {
                 return settingsPage;
             case CHRONICLE:
             default:
-                header(R.string.app_name, R.string.new_action, session::openEditor);
-                primaryAction.setContentDescription(getString(R.string.new_entry));
+                if (session.isAsOf()) {
+                    header(R.string.chronicle, 0, null);
+                } else {
+                    header(R.string.app_name, R.string.new_action, session::openEditor);
+                    primaryAction.setContentDescription(getString(R.string.new_entry));
+                }
                 settingsAction = addToolbarIcon(R.drawable.ic_settings, R.string.settings, session::openSettings);
                 return new TimelinePage(ui, session);
         }
+    }
+
+    private void buildDateBar() {
+        dateBar.removeAllViews();
+        asOfAction = null;
+        nowAction = null;
+        LocalDate date = session.asOfDate();
+        boolean home = session.page == JournalSession.Page.CHRONICLE;
+        if (!home && (date == null || session.page == JournalSession.Page.SETTINGS)) {
+            dateBar.setVisibility(View.GONE);
+            return;
+        }
+
+        dateBar.setVisibility(View.VISIBLE);
+        dateBar.setPadding(ui.dp(20), ui.dp(date == null ? 8 : 0), ui.dp(20), ui.dp(8));
+        if (date == null) {
+            ui.addWeighted(dateBar, ui.heading(getString(R.string.chronicle), 34), 0);
+            asOfAction = ui.button(R.string.as_of, false, this::chooseAsOfDate);
+            ui.addCompact(dateBar, asOfAction, 8);
+        } else {
+            asOfAction = ui.button(getString(R.string.as_of_date, ui.shortDate(date)), false, this::chooseAsOfDate);
+            asOfAction.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            ui.addWeighted(dateBar, asOfAction, 0);
+            nowAction = ui.button(R.string.chronicle_now, true, () -> session.showChronicle(null));
+            ui.addCompact(dateBar, nowAction, 8);
+        }
+    }
+
+    private void chooseAsOfDate() {
+        if (session.busy) {
+            return;
+        }
+        LocalDate today = LocalDate.now();
+        LocalDate date = session.asOfDate();
+        LocalDate initial = date == null || date.isAfter(today) ? today : date;
+        DatePickerDialog dialog = new DatePickerDialog(this,
+                (picker, year, month, day) -> session.showChronicle(LocalDate.of(year, month + 1, day)),
+                initial.getYear(), initial.getMonthValue() - 1, initial.getDayOfMonth());
+        DatePicker picker = dialog.getDatePicker();
+        Configuration configuration = getResources().getConfiguration();
+        // The picker header initializes with the process locale. Apply the app's selected locale.
+        picker.dispatchConfigurationChanged(configuration);
+        picker.setFirstDayOfWeek(Calendar.getInstance(configuration.getLocales().get(0)).getFirstDayOfWeek());
+        picker.setMaxDate(System.currentTimeMillis());
+        dialog.setButton(DialogInterface.BUTTON_POSITIVE, getText(R.string.show_as_of), dialog);
+        dialog.show();
     }
 
     private void header(int title, int action, Runnable onAction) {
@@ -392,7 +456,11 @@ public final class MainActivity extends Activity {
             return;
         }
         if (session.page == JournalSession.Page.CHRONICLE) {
-            finishAfterTransition();
+            if (session.isAsOf()) {
+                session.showChronicle(null);
+            } else {
+                finishAfterTransition();
+            }
             return;
         }
         boolean editingEntry = session.page == JournalSession.Page.EDITOR;

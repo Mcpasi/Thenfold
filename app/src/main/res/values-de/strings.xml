@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chronicle">Chronik</string>
+    <string name="as_of">Stand vom …</string>
+    <string name="as_of_date">Stand vom %1$s</string>
+    <string name="show_as_of">Anzeigen</string>
+    <string name="chronicle_now">Jetzt</string>
+    <string name="empty_as_of">Bis zu diesem Datum gab es keine Einträge.</string>
     <string name="new_entry">Neuer Eintrag</string>
     <string name="new_action">+ Neu</string>
     <string name="empty_title">Platz für Erinnerungen</string>

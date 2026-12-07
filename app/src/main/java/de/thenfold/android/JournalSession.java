@@ -19,9 +19,13 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -32,14 +36,17 @@ final class JournalSession {
     enum Page { CHRONICLE, ENTRY, EDITOR, HISTORY, REVISIT, SETTINGS }
 
     private static final String SETTINGS_OPEN = "settings_open";
+    private static final String AS_OF_DATE = "as_of_date";
     private static final ExecutorService STORAGE = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Context context;
+    private final ZoneId zone = ZoneId.systemDefault();
     private Journal journal;
     private Runnable observer;
     private Uri pendingPhoto;
     private Runnable pendingHistoryTransfer;
     private List<Revisit> revisits = Collections.emptyList();
+    private LocalDate asOfDate;
 
     Page page = Page.CHRONICLE;
     List<Revision> chronicle = Collections.emptyList();
@@ -71,14 +78,19 @@ final class JournalSession {
         if (state != null && state.getBoolean(SETTINGS_OPEN)) {
             page = Page.SETTINGS;
         }
+        String savedDate = state == null ? null : state.getString(AS_OF_DATE);
+        if (savedDate != null) {
+            asOfDate = LocalDate.parse(savedDate);
+        }
         String savedEntry = state == null ? null : state.getString("entry_id");
         UUID openedId = savedEntry == null ? null : UUID.fromString(savedEntry);
+        Instant asOf = cutoff(asOfDate);
         work(() -> {
-            List<Revision> entries = journal().latestEntries();
+            List<Revision> entries = journal().latestEntries(asOf);
             List<Revision> opened = openedId == null ? Collections.emptyList()
-                    : journal().history(openedId);
+                    : journal().history(openedId, asOf);
             Comparison restored = openedId == null ? null : restoreComparison(state, opened);
-            List<Revisit> responses = restored == null ? Collections.emptyList() : journal().revisits(openedId);
+            List<Revisit> responses = restored == null ? Collections.emptyList() : journal().revisits(openedId, asOf);
             return () -> {
                 chronicle = entries;
                 ready = true;
@@ -101,6 +113,9 @@ final class JournalSession {
     }
 
     void saveState(Bundle state) {
+        if (asOfDate != null) {
+            state.putString(AS_OF_DATE, asOfDate.toString());
+        }
         if (page == Page.EDITOR) {
             state.putString("entry_id", draft.id.toString());
             state.putInt("draft_base", draft.baseNumber());
@@ -131,6 +146,9 @@ final class JournalSession {
 
     private void restoreEditor(Bundle state, UUID id) {
         page = history.isEmpty() ? Page.CHRONICLE : Page.ENTRY;
+        if (isAsOf()) {
+            return;
+        }
         int baseNumber = state.getInt("draft_base", -1);
         Revision base = history.isEmpty() ? null : latest();
         if (baseNumber < 0 || baseNumber != (base == null ? 0 : base.number())) {
@@ -162,13 +180,13 @@ final class JournalSession {
         page = Page.HISTORY;
 
         Revision source = revisionWithNumber(history, state.getInt("revisit_source"));
-        if (source == null) {
+        if (source == null || (isAsOf() && revisitsOf(source).isEmpty())) {
             return;
         }
         revisitSource = source;
         page = Page.REVISIT;
         String draftId = state.getString("revisit_id");
-        if (draftId != null) {
+        if (draftId != null && !isAsOf()) {
             UUID id = UUID.fromString(draftId);
             // A save may have finished after the activity captured the draft.
             if (revisits.stream().noneMatch(revisit -> revisit.id().equals(id))) {
@@ -179,6 +197,35 @@ final class JournalSession {
 
     private static Revision revisionWithNumber(List<Revision> revisions, int number) {
         return revisions.stream().filter(revision -> revision.number() == number).findFirst().orElse(null);
+    }
+
+    boolean isAsOf() {
+        return asOfDate != null;
+    }
+
+    LocalDate asOfDate() {
+        return asOfDate;
+    }
+
+    void showChronicle(LocalDate date) {
+        if (page == Page.EDITOR || revisitDraft != null || (ready && Objects.equals(date, asOfDate))) {
+            return;
+        }
+        Instant asOf = cutoff(date);
+        work(() -> journal().latestEntries(asOf), entries -> {
+            asOfDate = date;
+            chronicle = entries;
+            ready = true;
+            history = Collections.emptyList();
+            revisits = Collections.emptyList();
+            comparison = null;
+            revisitSource = null;
+            page = Page.CHRONICLE;
+        }, R.string.error_loading);
+    }
+
+    private Instant cutoff(LocalDate date) {
+        return date == null ? null : Journal.endOfDay(date, zone);
     }
 
     Revision latest() {
@@ -209,6 +256,7 @@ final class JournalSession {
     }
 
     void importHistory(Uri uri) {
+        Instant asOf = cutoff(asOfDate);
         historyWork(() -> {
             try (InputStream input = context.getContentResolver().openInputStream(uri)) {
                 if (input == null) {
@@ -216,7 +264,7 @@ final class JournalSession {
                 }
                 journal().importHistory(input);
             }
-            return journal().latestEntries();
+            return journal().latestEntries(asOf);
         }, entries -> {
             chronicle = entries;
             ready = true;
@@ -237,8 +285,9 @@ final class JournalSession {
     }
 
     void openEntry(Revision revision) {
+        Instant asOf = cutoff(asOfDate);
         work(() -> {
-            List<Revision> entry = journal().history(revision.entryId());
+            List<Revision> entry = journal().history(revision.entryId(), asOf);
             if (entry.isEmpty()) {
                 throw new IOException("Entry not found");
             }
@@ -250,7 +299,7 @@ final class JournalSession {
     }
 
     void openEditor() {
-        if (busy) {
+        if (busy || isAsOf()) {
             return;
         }
         Revision base = page == Page.ENTRY ? latest() : null;
@@ -292,7 +341,7 @@ final class JournalSession {
     }
 
     void save() {
-        if (busy) {
+        if (busy || isAsOf()) {
             return;
         }
         if (draftPhoto() == null && !Journal.hasText(draft.text)) {
@@ -331,8 +380,9 @@ final class JournalSession {
     void openHistory() {
         Revision latest = latest();
         Revision previous = history.size() > 1 ? history.get(history.size() - 2) : null;
+        Instant asOf = cutoff(asOfDate);
         work(() -> {
-            List<Revisit> responses = journal().revisits(latest.entryId());
+            List<Revisit> responses = journal().revisits(latest.entryId(), asOf);
             Comparison selected = Comparison.between(latest, previous);
             return () -> {
                 revisits = responses;
@@ -357,7 +407,9 @@ final class JournalSession {
     }
 
     void writeRevisit(Revision source) {
-        openRevisit(source, new RevisitDraft(UUID.randomUUID(), ""));
+        if (!isAsOf()) {
+            openRevisit(source, new RevisitDraft(UUID.randomUUID(), ""));
+        }
     }
 
     void viewRevisits(Revision source) {
@@ -375,7 +427,7 @@ final class JournalSession {
     }
 
     void saveRevisit() {
-        if (busy || revisitDraft == null) {
+        if (busy || isAsOf() || revisitDraft == null) {
             return;
         }
         Revision source = revisitSource;

@@ -24,10 +24,6 @@ final class TimelinePage extends LinearLayout {
         super(ui.context);
         setOrientation(VERTICAL);
 
-        TextView heading = ui.heading(ui.string(R.string.chronicle), 34);
-        heading.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(12));
-        addView(heading, new LayoutParams(MATCH_PARENT, WRAP_CONTENT));
-
         if (session.chronicle.isEmpty()) {
             if (session.ready || !session.busy) {
                 addView(ui.scroll(emptyState(ui, session)), new LayoutParams(MATCH_PARENT, 0, 1));
@@ -52,7 +48,9 @@ final class TimelinePage extends LinearLayout {
         LinearLayout card = ui.column();
         card.setBackground(ui.card(ui.surface, 22));
         card.setPadding(ui.dp(20), ui.dp(24), ui.dp(20), ui.dp(24));
-        if (session.ready) {
+        if (session.ready && session.isAsOf()) {
+            ui.add(card, ui.heading(ui.string(R.string.empty_as_of), 25), 0);
+        } else if (session.ready) {
             ImageView mark = new ImageView(ui.context);
             mark.setImageResource(R.drawable.ic_thenfold);
             mark.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);

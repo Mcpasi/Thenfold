@@ -2,6 +2,11 @@
 <resources>
     <string name="app_name" translatable="false">Thenfold</string>
     <string name="chronicle">Chronicle</string>
+    <string name="as_of">As of…</string>
+    <string name="as_of_date">As of %1$s</string>
+    <string name="show_as_of">Show</string>
+    <string name="chronicle_now">Now</string>
+    <string name="empty_as_of">There were no entries by this date.</string>
     <string name="new_entry">New entry</string>
     <string name="new_action">+ New</string>
     <string name="empty_title">Room for memories</string>

@@ -25,6 +25,7 @@ import de.thenfold.core.Revision;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
@@ -86,6 +87,10 @@ final class JournalUi {
 
     String shortDate(Revision revision) {
         return shortDate.format(revision.recordedAt());
+    }
+
+    String shortDate(LocalDate date) {
+        return shortDate.format(date);
     }
 
     String time(Revision revision) {

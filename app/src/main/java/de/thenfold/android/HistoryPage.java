@@ -70,11 +70,13 @@ final class HistoryPage extends ScrollView {
 
     private void addVersionDetails(LinearLayout column, Revision revision) {
         ui.add(column, ui.text(ui.timestamp(revision.recordedAt()), 13, ui.muted), 4);
-        String prompt = ui.string(R.string.revisit_prompt);
-        Button write = ui.button(prompt, false, () -> session.writeRevisit(revision));
-        write.setSingleLine(false);
-        write.setContentDescription(ui.string(R.string.version_label, revision.number(), prompt));
-        ui.add(column, write, 8);
+        if (!session.isAsOf()) {
+            String prompt = ui.string(R.string.revisit_prompt);
+            Button write = ui.button(prompt, false, () -> session.writeRevisit(revision));
+            write.setSingleLine(false);
+            write.setContentDescription(ui.string(R.string.version_label, revision.number(), prompt));
+            ui.add(column, write, 8);
+        }
 
         int count = session.revisitsOf(revision).size();
         if (count > 0) {

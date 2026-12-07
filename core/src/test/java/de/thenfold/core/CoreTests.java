@@ -10,6 +10,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -33,6 +35,15 @@ public final class CoreTests {
         run("Importierte Bilder bleiben in ihren Revisionen verfügbar", CoreTests::preservePhotos);
         run("Unveränderte Einträge erhalten keine zusätzliche Revision", CoreTests::skipUnchanged);
         run("Die Chronik zeigt den zuletzt gespeicherten Stand zuerst", CoreTests::orderChronicle);
+        run("Die Chronik zeigt die am Stichtag sichtbaren Einträge in der damaligen Reihenfolge",
+                CoreTests::chronicleAsOf);
+        run("Am Stichtag bleiben frühere Texte und Fotos sichtbar und der aktuelle Verlauf erhalten",
+                CoreTests::entryAsOf);
+        run("Am Stichtag erscheinen nur bereits gespeicherte Rückblicke auf sichtbare Fassungen",
+                CoreTests::revisitsAsOf);
+        run("Ein Uhrzeitsprung macht spätere Fassungen am Stichtag nicht vorzeitig sichtbar",
+                CoreTests::asOfAfterClockChange);
+        run("Der Stichtag umfasst den ganzen lokalen Tag bei einer Zeitumstellung", CoreTests::asOfLocalDay);
         run("Veraltete Bearbeitungen überschreiben keine Revision", CoreTests::rejectStaleSave);
         run("Fehlgeschlagener Import legt keine Revision an", CoreTests::interruptedImport);
         run("Einträge brauchen einen Gedanken oder ein Bild", CoreTests::requireContent);
@@ -73,7 +84,7 @@ public final class CoreTests {
         run("Der Diff markiert geänderte Länderflaggen vollständig", CoreTests::flagDiff);
         run("Der Diff markiert Emojis mit geändertem Hautton vollständig", CoreTests::skinToneDiff);
         run("Der Diff markiert geänderte Tasten-Emojis vollständig", CoreTests::keycapDiff);
-        System.out.println("34 Tests bestanden.");
+        System.out.println("39 Tests bestanden.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -148,6 +159,132 @@ public final class CoreTests {
             later.save(first, 1, "Überarbeitet", PhotoEdit.KEEP);
             assert later.latestEntries().get(0).entryId().equals(first);
             assert later.latestEntries().get(1).entryId().equals(second);
+        });
+    }
+
+    private static void chronicleAsOf() throws IOException {
+        withJournal(directory -> {
+            UUID first = UUID.randomUUID();
+            UUID second = UUID.randomUUID();
+            UUID third = UUID.randomUUID();
+            Revision original = journal(directory, FIRST_DATE).save(first, 0, "Erster Eintrag", PhotoEdit.KEEP);
+            Revision next = journal(directory, SECOND_DATE).save(second, 0, "Zweiter Eintrag", PhotoEdit.KEEP);
+            Journal later = journal(directory, SECOND_DATE.plusMillis(1));
+            Revision added = later.save(third, 0, "Dritter Eintrag", PhotoEdit.KEEP);
+            Journal now = journal(directory, SECOND_DATE.plusSeconds(1));
+            Revision edited = now.save(first, 1, "Später überarbeitet", PhotoEdit.KEEP);
+
+            assert now.latestEntries(FIRST_DATE.minusMillis(1)).isEmpty();
+            assertRevision(original, now.latestEntries(FIRST_DATE).get(0));
+
+            List<Revision> past = now.latestEntries(SECOND_DATE);
+            assert past.size() == 2;
+            assertRevision(next, past.get(0));
+            assertRevision(original, past.get(1));
+            assert now.history(third, SECOND_DATE).isEmpty();
+
+            List<Revision> present = now.latestEntries();
+            assert present.size() == 3;
+            assertRevision(edited, present.get(0));
+            assertRevision(added, present.get(1));
+            assertRevision(next, present.get(2));
+        });
+    }
+
+    private static void entryAsOf() throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            Journal first = journal(directory, FIRST_DATE);
+            Revision original = first.save(entry, 0, "Im Garten", photo(FIRST_PHOTO));
+            Journal atCutoff = journal(directory, SECOND_DATE);
+            Revision replaced = atCutoff.save(entry, 1, "Am Abend im Garten", photo(SECOND_PHOTO));
+            Revision caption = atCutoff.save(entry, 2, "Der erste warme Abend", PhotoEdit.KEEP);
+            Journal later = journal(directory, SECOND_DATE.plusMillis(1));
+            Revision removed = later.save(entry, 3, "Ein warmer Abend", PhotoEdit.REMOVE);
+
+            assertRevision(original, later.latestEntries(FIRST_DATE).get(0));
+            assertRevision(caption, later.latestEntries(SECOND_DATE).get(0));
+            List<Revision> past = later.history(entry, SECOND_DATE);
+            assert past.size() == 3;
+            assertRevision(original, past.get(0));
+            assertRevision(replaced, past.get(1));
+            assertRevision(caption, past.get(2));
+            assert Arrays.equals(Files.readAllBytes(later.photoPath(past.get(0))), FIRST_PHOTO);
+            assert Arrays.equals(Files.readAllBytes(later.photoPath(past.get(2))), SECOND_PHOTO);
+
+            Journal reopened = journal(directory, SECOND_DATE.plusSeconds(1));
+            assertRevision(removed, reopened.latestEntries().get(0));
+            assert reopened.history(entry).size() == 4;
+            assert !reopened.latestEntries().get(0).hasPhoto();
+        });
+    }
+
+    private static void revisitsAsOf() throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            Journal first = journal(directory, FIRST_DATE);
+            first.save(entry, 0, "Am Meer", PhotoEdit.KEEP);
+            Revisit early = first.saveRevisit(entry, 1, UUID.randomUUID(), "Ein erster Rückblick.");
+            Journal atCutoff = journal(directory, SECOND_DATE);
+            atCutoff.save(entry, 1, "Am Meer im Winter", PhotoEdit.KEEP);
+            Revisit exact = atCutoff.saveRevisit(entry, 2, UUID.randomUUID(), "Ein Rückblick am Stichtag.");
+            Journal later = journal(directory, SECOND_DATE.plusMillis(1));
+            later.save(entry, 2, "Winter an der Küste", PhotoEdit.KEEP);
+            later.saveRevisit(entry, 1, UUID.randomUUID(), "Ein späterer Rückblick auf die erste Fassung.");
+            atCutoff.saveRevisit(entry, 3, UUID.randomUUID(), "Ein Rückblick nach einer Uhrkorrektur.");
+
+            assert later.revisits(entry, FIRST_DATE.minusMillis(1)).isEmpty();
+            List<Revisit> past = later.revisits(entry, SECOND_DATE);
+            assert past.size() == 2;
+            assert past.get(0).id().equals(exact.id());
+            assert past.get(1).id().equals(early.id());
+            assert later.revisits(entry).size() == 4;
+        });
+    }
+
+    private static void asOfAfterClockChange() throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            UUID newEntry = UUID.randomUUID();
+            Revision original = journal(directory, FIRST_DATE).save(entry, 0, "Erster Gedanke", PhotoEdit.KEEP);
+            Journal later = journal(directory, SECOND_DATE);
+            later.save(entry, 1, "Spätere Fassung", PhotoEdit.KEEP);
+            later.save(newEntry, 0, "Späterer Eintrag", PhotoEdit.KEEP);
+            Instant adjustedDate = SECOND_DATE.minusSeconds(1);
+            Journal adjusted = journal(directory, adjustedDate);
+            Revision edited = adjusted.save(entry, 2, "Nach der Uhrkorrektur", PhotoEdit.KEEP);
+            adjusted.save(newEntry, 1, "Ebenfalls nach der Uhrkorrektur", PhotoEdit.KEEP);
+
+            List<Revision> past = adjusted.latestEntries(adjustedDate);
+            assert past.size() == 1;
+            assertRevision(original, past.get(0));
+            assert adjusted.history(entry, adjustedDate).size() == 1;
+            assert adjusted.history(newEntry, adjustedDate).isEmpty();
+            List<Revision> visible = adjusted.history(entry, SECOND_DATE);
+            assert visible.size() == 3;
+            assertRevision(edited, visible.get(2));
+        });
+    }
+
+    private static void asOfLocalDay() throws IOException {
+        withJournal(directory -> {
+            ZoneId zone = ZoneId.of("Europe/Berlin");
+            LocalDate day = LocalDate.of(2026, 3, 29);
+            Instant midnight = Instant.parse("2026-03-29T22:00:00Z");
+            Instant asOf = Journal.endOfDay(day, zone);
+            assert asOf.equals(midnight.minusNanos(1));
+            assert Journal.endOfDay(LocalDate.of(2026, 10, 25), zone)
+                    .equals(Instant.parse("2026-10-25T22:59:59.999999999Z"));
+
+            UUID entry = UUID.randomUUID();
+            Revision lastOfDay = journal(directory, midnight.minusMillis(1))
+                    .save(entry, 0, "Kurz vor Mitternacht", PhotoEdit.KEEP);
+            Journal nextDay = journal(directory, midnight);
+            Revision firstOfNextDay = nextDay.save(entry, 1, "Beginn des nächsten Tages", PhotoEdit.KEEP);
+
+            assertRevision(lastOfDay, nextDay.latestEntries(asOf).get(0));
+            assert nextDay.history(entry, asOf).size() == 1;
+            assertRevision(firstOfNextDay, nextDay.latestEntries(Journal.endOfDay(day.plusDays(1), zone)).get(0));
         });
     }
 

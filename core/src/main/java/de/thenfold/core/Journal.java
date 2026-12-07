@@ -21,6 +21,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -52,6 +54,11 @@ public final class Journal {
     }
 
     public List<Revision> latestEntries() throws IOException {
+        return latestEntries(null);
+    }
+
+    /** Returns the latest visible revision of each entry. The cutoff is inclusive. Use null for the present. */
+    public List<Revision> latestEntries(Instant asOf) throws IOException {
         List<Revision> latest = new ArrayList<>();
         try (DirectoryStream<Path> folders = Files.newDirectoryStream(entries, Files::isDirectory)) {
             for (Path folder : folders) {
@@ -61,7 +68,7 @@ public final class Journal {
                 } catch (IllegalArgumentException unknownFolder) {
                     continue;
                 }
-                Revision revision = latest(id, folder);
+                Revision revision = latest(id, folder, asOf);
                 if (revision != null) {
                     latest.add(revision);
                 }
@@ -72,17 +79,33 @@ public final class Journal {
     }
 
     public List<Revision> history(UUID entryId) throws IOException {
+        return history(entryId, null);
+    }
+
+    /** Returns the entry's revisions through the inclusive cutoff. Use null for the complete history. */
+    public List<Revision> history(UUID entryId, Instant asOf) throws IOException {
         Path folder = entries.resolve(entryId.toString());
         List<Revision> history = new ArrayList<>();
-        for (int number : numbers(folder)) {
+        for (int number : numbers(folder, asOf)) {
             history.add(read(entryId, number, folder));
         }
         return Collections.unmodifiableList(history);
     }
 
     public List<Revisit> revisits(UUID entryId) throws IOException {
-        Path folder = entries.resolve(entryId.toString()).resolve("revisits");
+        return revisits(entryId, null);
+    }
+
+    /** Returns reflections recorded by the cutoff on versions visible then. Use null for all reflections. */
+    public List<Revisit> revisits(UUID entryId, Instant asOf) throws IOException {
+        Path entry = entries.resolve(entryId.toString());
+        Path folder = entry.resolve("revisits");
         if (Files.notExists(folder)) {
+            return Collections.emptyList();
+        }
+
+        List<Integer> visibleVersions = asOf == null ? null : numbers(entry, asOf);
+        if (visibleVersions != null && visibleVersions.isEmpty()) {
             return Collections.emptyList();
         }
 
@@ -99,11 +122,20 @@ public final class Journal {
                 } catch (IllegalArgumentException invalid) {
                     throw new IOException("Invalid revisit name: " + name, invalid);
                 }
-                revisits.add(readRevisit(entryId, revisitId, file));
+                Revisit revisit = readRevisit(entryId, revisitId, file);
+                if (asOf == null || (!revisit.recordedAt().isAfter(asOf)
+                        && Collections.binarySearch(visibleVersions, revisit.revisionNumber()) >= 0)) {
+                    revisits.add(revisit);
+                }
             }
         }
         revisits.sort(Revisit.NEWEST_FIRST);
         return Collections.unmodifiableList(revisits);
+    }
+
+    /** Returns the inclusive cutoff for a whole calendar day in the given time zone. */
+    public static Instant endOfDay(LocalDate date, ZoneId zone) {
+        return date.plusDays(1).atStartOfDay(zone).toInstant().minusNanos(1);
     }
 
     public Path photoPath(Revision revision) {
@@ -219,7 +251,7 @@ public final class Journal {
         Objects.requireNonNull(edit);
         Path folder = entries.resolve(entryId.toString());
         return withWriteLock(() -> {
-            Revision base = latest(entryId, folder);
+            Revision base = latest(entryId, folder, null);
             int currentNumber = base == null ? 0 : base.number();
             if (baseNumber != currentNumber) {
                 throw new ConflictException();
@@ -284,9 +316,26 @@ public final class Journal {
         }
     }
 
-    private Revision latest(UUID id, Path folder) throws IOException {
-        List<Integer> numbers = numbers(folder);
+    private static Revision latest(UUID id, Path folder, Instant asOf) throws IOException {
+        List<Integer> numbers = numbers(folder, asOf);
         return numbers.isEmpty() ? null : read(id, numbers.get(numbers.size() - 1), folder);
+    }
+
+    private static List<Integer> numbers(Path folder, Instant asOf) throws IOException {
+        List<Integer> numbers = numbers(folder);
+        if (asOf == null) {
+            return numbers;
+        }
+        // A revision depends on the earlier revisions, even if the device clock went backward.
+        for (int index = 0; index < numbers.size(); index++) {
+            Path file = folder.resolve(numbers.get(index) + ".rev");
+            try (DataInputStream input = new DataInputStream(Files.newInputStream(file))) {
+                if (readRevisionDate(input).isAfter(asOf)) {
+                    return numbers.subList(0, index);
+                }
+            }
+        }
+        return numbers;
     }
 
     private static List<Integer> numbers(Path folder) throws IOException {
@@ -315,16 +364,20 @@ public final class Journal {
     private static Revision read(UUID id, int number, Path folder) throws IOException {
         byte[] record = Files.readAllBytes(folder.resolve(number + ".rev"));
         try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(record))) {
-            if (input.readInt() != REVISION_MAGIC) {
-                throw new IOException("Invalid revision format.");
-            }
-            Instant date = Instant.ofEpochMilli(input.readLong());
+            Instant date = readRevisionDate(input);
             String photo = input.readUTF();
             if (!photo.isEmpty() && !PHOTO_KEY.matcher(photo).matches()) {
                 throw new IOException("Invalid photo key.");
             }
             return new Revision(id, number, date, readText(input), photo.isEmpty() ? null : photo);
         }
+    }
+
+    private static Instant readRevisionDate(DataInputStream input) throws IOException {
+        if (input.readInt() != REVISION_MAGIC) {
+            throw new IOException("Invalid revision format.");
+        }
+        return Instant.ofEpochMilli(input.readLong());
     }
 
     private static Revisit readRevisit(UUID entryId, UUID revisitId, Path file) throws IOException {

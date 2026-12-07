@@ -215,7 +215,8 @@ final class JournalSession {
     void showChronicle(LocalDate date) {
         ZoneId zone = date == null ? null : ZoneId.systemDefault();
         if (page == Page.EDITOR || revisitDraft != null
-                || (ready && Objects.equals(date, asOfDate) && Objects.equals(zone, asOfZone))) {
+                || (page == Page.CHRONICLE && ready
+                        && Objects.equals(date, asOfDate) && Objects.equals(zone, asOfZone))) {
             return;
         }
         Instant asOf = cutoff(date, zone);

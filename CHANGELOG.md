@@ -10,6 +10,7 @@
 
 - **As of…** now includes changes saved during the repeated part of a day when the clocks go back across midnight.
 - Choosing a date in **As of…** now uses the device's current time zone, even if it changed while Thenfold was open.
+- Confirming the same **As of…** date from an entry, its version history, or a reflection now returns to the chronicle for that date.
 
 ## 0.0.4-alpha.1
 

@@ -41,6 +41,7 @@ final class JournalSession {
     private static final String AS_OF_ZONE = "as_of_zone";
     private static final String SHARE_FIRST = "share_first";
     private static final String SHARE_SECOND = "share_second";
+    private static final String SHARE_KEEP_OLDER = "share_keep_older";
     private static final ExecutorService STORAGE = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Context context;
@@ -161,6 +162,7 @@ final class JournalSession {
             state.putInt(SHARE_FIRST, versions.get(0).number());
             if (versions.size() == 2) {
                 state.putInt(SHARE_SECOND, versions.get(1).number());
+                state.putBoolean(SHARE_KEEP_OLDER, shareCard.primaryVersion() == versions.get(0));
             }
         }
     }
@@ -228,7 +230,8 @@ final class JournalSession {
         Revision first = revisionWithNumber(history, firstNumber);
         Revision second = revisionWithNumber(history, secondNumber);
         if (first != null && (secondNumber == 0 || second != null)) {
-            openShare(ShareCard.of(first, second));
+            boolean keepNewer = second != null && !state.getBoolean(SHARE_KEEP_OLDER);
+            openShare(keepNewer ? ShareCard.of(second, first) : ShareCard.of(first, second));
         }
     }
 
@@ -448,7 +451,9 @@ final class JournalSession {
             return;
         }
         if (page == Page.HISTORY) {
-            openShare(ShareCard.of(comparison.before, comparison.after));
+            Revision before = comparison.before;
+            Revision after = comparison.after;
+            openShare(after == null ? ShareCard.of(before, null) : ShareCard.of(after, before));
         } else if (page == Page.ENTRY) {
             openShare(ShareCard.of(latest(), null));
         }

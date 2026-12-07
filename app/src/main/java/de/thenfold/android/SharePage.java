@@ -106,7 +106,6 @@ final class SharePage extends ScrollView {
 
     private void chooseVersion(int label, int position, List<Revision> choices) {
         Revision current = versions.get(position);
-        Revision other = versions.size() == 1 ? null : versions.get(1 - position);
         List<String> labels = new ArrayList<>(choices.size());
         for (Revision revision : choices) {
             labels.add(ui.versionLabel(revision));
@@ -117,7 +116,7 @@ final class SharePage extends ScrollView {
                     dialog.dismiss();
                     Revision selected = choices.get(index);
                     if (selected.number() != current.number()) {
-                        session.selectShare(ShareCard.of(selected, other));
+                        session.selectShare(card.withVersion(position, selected));
                     }
                 })
                 .setNegativeButton(R.string.close, null)
@@ -131,7 +130,7 @@ final class SharePage extends ScrollView {
             Revision neighbor = session.history.get(position == 0 ? 1 : position - 1);
             session.selectShare(ShareCard.of(current, neighbor));
         } else {
-            session.selectShare(ShareCard.of(versions.get(1), null));
+            session.selectShare(ShareCard.of(card.primaryVersion(), null));
         }
     }
 }

@@ -95,9 +95,11 @@ public final class CoreTests {
                 CoreTests::shareAfterClockChange);
         run("Die Bildkarte bietet nur sichtbare Versionen in der passenden Reihenfolge an",
                 CoreTests::chooseShareVersions);
+        run("Eine Bildkarte behält die Auswahl für die Einzelversion beim Ändern eines Versionspaars",
+                CoreTests::keepPrimaryShareVersion);
         run("Eine Bildkarte lehnt doppelte Versionen und Versionen verschiedener Einträge ab",
                 CoreTests::rejectSharePair);
-        System.out.println("46 Tests bestanden.");
+        System.out.println("47 Tests bestanden.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -1041,6 +1043,26 @@ public final class CoreTests {
             ShareCard lastTwo = ShareCard.of(visible.get(1), visible.get(2));
             assert lastTwo.choices(visible, 0).equals(visible.subList(0, 2));
             assert lastTwo.choices(visible, 1).equals(visible.subList(2, 3));
+        });
+    }
+
+    private static void keepPrimaryShareVersion() throws IOException {
+        withJournal(directory -> {
+            UUID id = UUID.randomUUID();
+            Journal journal = journal(directory, FIRST_DATE);
+            Revision first = journal.save(id, 0, "First version", PhotoEdit.KEEP);
+            Revision second = journal.save(id, 1, "Second version", PhotoEdit.KEEP);
+            Revision third = journal.save(id, 2, "Third version", PhotoEdit.KEEP);
+
+            ShareCard olderPrimary = ShareCard.of(first, second).withVersion(1, third);
+            assert olderPrimary.versions().equals(Arrays.asList(first, third));
+            assert olderPrimary.primaryVersion() == first;
+            assert olderPrimary.withVersion(0, second).primaryVersion() == second;
+
+            ShareCard newerPrimary = ShareCard.of(third, second).withVersion(0, first);
+            assert newerPrimary.versions().equals(Arrays.asList(first, third));
+            assert newerPrimary.primaryVersion() == third;
+            assert newerPrimary.withVersion(1, second).primaryVersion() == second;
         });
     }
 

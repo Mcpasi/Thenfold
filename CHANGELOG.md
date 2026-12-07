@@ -6,6 +6,10 @@
 
 - Share one saved version or choose an older and a newer version from the same entry. Preview a Thenfold image card with the selected versions' text, photos, and timestamps, then send it to an app of your choice through Android's share menu.
 
+### Fixed
+
+- Turning off **Include two versions** on a share card now keeps the version you selected before adding the second one.
+
 ## 0.0.5-alpha.1
 
 ### Added

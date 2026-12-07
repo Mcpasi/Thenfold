@@ -14,6 +14,7 @@
 - Revisit now treats word joiners, zero-width joiners, and zero-width non-joiners as blank input when they appear alone or with whitespace.
 - Revisit now treats the Unicode Next Line character (U+0085) as whitespace when checking for empty reflections.
 - Revisit now treats soft hyphens (U+00AD) as blank input when they appear alone or with whitespace.
+- Revisit now treats Unicode variation selectors as blank input when they appear alone or with whitespace.
 - The version comparison now highlights the full emoji when its skin tone changes, including joined emoji such as 👩🏽‍💻.
 - The version comparison now highlights changed keycap emoji such as #️⃣, *️⃣, and 1️⃣ in full, even next to words or other keycaps.
 

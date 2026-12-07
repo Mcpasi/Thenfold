@@ -40,13 +40,15 @@ public final class CoreTests {
                 CoreTests::rejectRevisitWithOnlyDirectionMarks);
         run("Unsichtbare Verbindungszeichen allein ergeben keinen Rückblick",
                 CoreTests::rejectRevisitWithOnlyJoiners);
+        run("Variationsselektoren allein ergeben keinen Rückblick",
+                CoreTests::rejectRevisitWithOnlyVariationSelectors);
         run("Der Diff markiert hinzugefügte und entfernte Wörter", CoreTests::wordDiff);
         run("Diff erhält Zeilenumbrüche, Leerraum und Unicode", CoreTests::exactDiff);
         run("Der Diff verarbeitet auch große Änderungen", CoreTests::largeDiff);
         run("Der Diff markiert geänderte Länderflaggen vollständig", CoreTests::flagDiff);
         run("Der Diff markiert Emojis mit geändertem Hautton vollständig", CoreTests::skinToneDiff);
         run("Der Diff markiert geänderte Tasten-Emojis vollständig", CoreTests::keycapDiff);
-        System.out.println("21 Tests bestanden.");
+        System.out.println("22 Tests bestanden.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -364,6 +366,30 @@ public final class CoreTests {
             assert journal.revisits(entry).isEmpty();
 
             String reflection = "می\u200Cبینم 👩\u200D💻\u2060!";
+            journal.saveRevisit(entry, 1, revisitId, reflection);
+            assert journal(directory, SECOND_DATE).revisits(entry).get(0).text().equals(reflection);
+        });
+    }
+
+    private static void rejectRevisitWithOnlyVariationSelectors() throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            UUID revisitId = UUID.randomUUID();
+            Journal journal = journal(directory, FIRST_DATE);
+            journal.save(entry, 0, "Gedanke", PhotoEdit.KEEP);
+
+            int[] selectors = {0xFE0F, 0xFE0E, 0xFE00, 0x180B, 0x180D, 0x180F, 0xE0100, 0xE01EF};
+            StringBuilder blank = new StringBuilder(" \t");
+            for (int selector : selectors) {
+                String text = new String(Character.toChars(selector));
+                expect(IllegalArgumentException.class, () -> journal.saveRevisit(entry, 1, revisitId, text));
+                blank.appendCodePoint(selector);
+            }
+            blank.append('\n');
+            expect(IllegalArgumentException.class, () -> journal.saveRevisit(entry, 1, revisitId, blank.toString()));
+            assert journal.revisits(entry).isEmpty();
+
+            String reflection = "Heute scheint wieder die Sonne. ☀\uFE0F";
             journal.saveRevisit(entry, 1, revisitId, reflection);
             assert journal(directory, SECOND_DATE).revisits(entry).get(0).text().equals(reflection);
         });

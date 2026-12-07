@@ -44,6 +44,8 @@ public final class CoreTests {
         run("Ein Uhrzeitsprung macht spätere Fassungen am Stichtag nicht vorzeitig sichtbar",
                 CoreTests::asOfAfterClockChange);
         run("Der Stichtag umfasst den ganzen lokalen Tag bei einer Zeitumstellung", CoreTests::asOfLocalDay);
+        run("Der Stichtag umfasst auch die Zeit nach einer Uhrenrückstellung über Mitternacht",
+                CoreTests::asOfAfterMidnightRollback);
         run("Veraltete Bearbeitungen überschreiben keine Revision", CoreTests::rejectStaleSave);
         run("Fehlgeschlagener Import legt keine Revision an", CoreTests::interruptedImport);
         run("Einträge brauchen einen Gedanken oder ein Bild", CoreTests::requireContent);
@@ -84,7 +86,7 @@ public final class CoreTests {
         run("Der Diff markiert geänderte Länderflaggen vollständig", CoreTests::flagDiff);
         run("Der Diff markiert Emojis mit geändertem Hautton vollständig", CoreTests::skinToneDiff);
         run("Der Diff markiert geänderte Tasten-Emojis vollständig", CoreTests::keycapDiff);
-        System.out.println("39 Tests bestanden.");
+        System.out.println("40 Tests bestanden.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -275,6 +277,8 @@ public final class CoreTests {
             assert asOf.equals(midnight.minusNanos(1));
             assert Journal.endOfDay(LocalDate.of(2026, 10, 25), zone)
                     .equals(Instant.parse("2026-10-25T22:59:59.999999999Z"));
+            assert Journal.endOfDay(LocalDate.of(2026, 10, 31), ZoneId.of("America/Havana"))
+                    .equals(Instant.parse("2026-11-01T04:00:00Z").minusNanos(1));
 
             UUID entry = UUID.randomUUID();
             Revision lastOfDay = journal(directory, midnight.minusMillis(1))
@@ -285,6 +289,28 @@ public final class CoreTests {
             assertRevision(lastOfDay, nextDay.latestEntries(asOf).get(0));
             assert nextDay.history(entry, asOf).size() == 1;
             assertRevision(firstOfNextDay, nextDay.latestEntries(Journal.endOfDay(day.plusDays(1), zone)).get(0));
+        });
+    }
+
+    private static void asOfAfterMidnightRollback() throws IOException {
+        withJournal(directory -> {
+            ZoneId zone = ZoneId.of("America/St_Johns");
+            LocalDate day = LocalDate.of(2009, 10, 31);
+            Instant firstMidnight = Instant.parse("2009-11-01T02:30:00Z");
+            Instant finalMidnight = Instant.parse("2009-11-01T03:30:00Z");
+            UUID entry = UUID.randomUUID();
+            journal(directory, firstMidnight.minusMillis(1)).save(entry, 0, "Vor der Zeitumstellung", PhotoEdit.KEEP);
+            Revision lastOfDay = journal(directory, finalMidnight.minusMillis(1))
+                    .save(entry, 1, "Nach der Zeitumstellung", PhotoEdit.KEEP);
+            Journal nextDay = journal(directory, finalMidnight);
+            nextDay.save(entry, 2, "Beginn des nächsten Tages", PhotoEdit.KEEP);
+
+            Instant asOf = Journal.endOfDay(day, zone);
+            Revision visible = nextDay.latestEntries(asOf).get(0);
+            assert visible.number() == lastOfDay.number()
+                    : "Expected version " + lastOfDay.number() + " but found version " + visible.number();
+            assert asOf.equals(finalMidnight.minusNanos(1));
+            assert nextDay.history(entry, asOf).size() == 2;
         });
     }
 

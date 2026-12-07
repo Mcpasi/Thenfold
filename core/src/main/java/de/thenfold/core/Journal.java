@@ -23,6 +23,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.zone.ZoneOffsetTransition;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -135,7 +137,15 @@ public final class Journal {
 
     /** Returns the inclusive cutoff for a whole calendar day in the given time zone. */
     public static Instant endOfDay(LocalDate date, ZoneId zone) {
-        return date.plusDays(1).atStartOfDay(zone).toInstant().minusNanos(1);
+        LocalDate nextDay = date.plusDays(1);
+        ZonedDateTime start = nextDay.atStartOfDay(zone);
+        ZoneOffsetTransition transition = zone.getRules().getTransition(nextDay.atStartOfDay());
+        if (transition != null && transition.isOverlap()
+                && transition.getDateTimeAfter().toLocalDate().isBefore(nextDay)) {
+            // The clock returned to the selected day after the first midnight.
+            start = start.withLaterOffsetAtOverlap();
+        }
+        return start.toInstant().minusNanos(1);
     }
 
     public Path photoPath(Revision revision) {

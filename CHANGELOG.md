@@ -1,10 +1,14 @@
 # Changelog
 
-## 0.5.0-alpha.1
+## 0.0.5-alpha.1
 
 ### Added
 
 - Use **As of…** to browse the chronicle as it looked through the end of an earlier day, including the versions, photos, and reflections available then. The view is read-only. Tap **Now** to return to the current chronicle.
+
+### Fixed
+
+- **As of…** now includes changes saved during the repeated part of a day when the clocks go back across midnight.
 
 ## 0.0.4-alpha.1
 

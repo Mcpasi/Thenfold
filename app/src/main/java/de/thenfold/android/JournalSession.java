@@ -473,6 +473,10 @@ final class JournalSession {
     }
 
     void selectShare(ShareCard card) {
+        selectShare(card, false);
+    }
+
+    private void selectShare(ShareCard card, boolean shareWhenReady) {
         if (busy || page != Page.SHARE) {
             return;
         }
@@ -483,21 +487,29 @@ final class JournalSession {
         Locale locale = displayLocale();
         shareZone = zone;
         shareLocale = locale;
-        work(() -> ShareCardRenderer.render(context, zone, locale, card, this::photoOf),
-                result -> sharePreview = result, R.string.error_share_card);
+        work(() -> ShareCardRenderer.render(context, zone, locale, card, this::photoOf), result -> {
+            sharePreview = result;
+            if (shareWhenReady) {
+                prepareShare();
+            }
+        }, R.string.error_share_card);
     }
 
     boolean refreshShareForDisplayChange() {
+        return refreshShareForDisplayChange(sharedImage != null);
+    }
+
+    private boolean refreshShareForDisplayChange(boolean shareWhenReady) {
         if (page != Page.SHARE || busy
                 || (displayZone().equals(shareZone) && displayLocale().equals(shareLocale))) {
             return false;
         }
-        selectShare(shareCard);
+        selectShare(shareCard, shareWhenReady);
         return true;
     }
 
     void prepareShare() {
-        if (page != Page.SHARE || busy || refreshShareForDisplayChange() || sharePreview == null) {
+        if (page != Page.SHARE || busy || refreshShareForDisplayChange(true) || sharePreview == null) {
             return;
         }
         Bitmap image = sharePreview.image;

@@ -11,6 +11,7 @@
 - Turning off **Include two versions** on a share card now keeps the version you selected before adding the second one.
 - If the device time zone changes while a share card from the current chronicle is open, Thenfold refreshes the preview and uses the updated dates and times in the shared image.
 - When Thenfold follows the device language, an open share card now updates the date and time format in both the preview and the shared image after a language change.
+- If the time zone or display language changes after you open a share card, one tap on **Share** now opens Android's share menu with the updated image.
 
 ## 0.0.5-alpha.1
 

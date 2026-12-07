@@ -1,5 +1,9 @@
 # Thenfold
 
+![Version](https://img.shields.io/badge/Version-0.0.5--alpha.1-orange?style=for-the-badge)
+![Java](https://img.shields.io/badge/Language-Java-E76F00?style=for-the-badge&logo=openjdk&logoColor=white)
+![Android](https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)
+
 Thenfold is a journal for your thoughts, photos, and the memories that go with them. When you save an edit, Thenfold creates a new dated version. You can compare any two versions in an entry's history. Thenfold highlights text changes and shows changed photos side by side.
 
 To see your chronicle as it looked on an earlier date, tap **As of…** and choose a date. The read-only view shows entries, versions, photos, and reflections through the end of that day in your device's time zone. Tap **Now** to return to your current chronicle.

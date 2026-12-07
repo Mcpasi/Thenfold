@@ -33,13 +33,14 @@ public final class CoreTests {
                 CoreTests::revisitPastRevision);
         run("Mehrere Rückblicke bleiben getrennt und nach Datum sortiert", CoreTests::orderRevisits);
         run("Rückblicke brauchen Text und eine gespeicherte Fassung", CoreTests::validateRevisit);
+        run("Unsichtbare Leerzeichen allein ergeben keinen Rückblick", CoreTests::rejectBlankRevisit);
         run("Der Diff markiert hinzugefügte und entfernte Wörter", CoreTests::wordDiff);
         run("Diff erhält Zeilenumbrüche, Leerraum und Unicode", CoreTests::exactDiff);
         run("Der Diff verarbeitet auch große Änderungen", CoreTests::largeDiff);
         run("Der Diff markiert geänderte Länderflaggen vollständig", CoreTests::flagDiff);
         run("Der Diff markiert Emojis mit geändertem Hautton vollständig", CoreTests::skinToneDiff);
         run("Der Diff markiert geänderte Tasten-Emojis vollständig", CoreTests::keycapDiff);
-        System.out.println("16 Tests bestanden.");
+        System.out.println("17 Tests bestanden.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -261,6 +262,25 @@ public final class CoreTests {
             expect(IOException.class, () -> later.saveRevisit(entry, 1, revisitId, "Ein anderer Rückblick."));
             assert later.revisits(entry).size() == 1;
             assert later.revisits(entry).get(0).text().equals(reflection);
+        });
+    }
+
+    private static void rejectBlankRevisit() throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            UUID revisitId = UUID.randomUUID();
+            Journal journal = journal(directory, FIRST_DATE);
+            journal.save(entry, 0, "Gedanke", PhotoEdit.KEEP);
+
+            expect(IllegalArgumentException.class, () -> journal.saveRevisit(entry, 1, revisitId, "\u200B"));
+            expect(IllegalArgumentException.class, () -> journal.saveRevisit(entry, 1, revisitId, "\uFEFF"));
+            expect(IllegalArgumentException.class,
+                    () -> journal.saveRevisit(entry, 1, revisitId, " \n\u200B\uFEFF\u00A0"));
+            assert journal.revisits(entry).isEmpty();
+
+            String reflection = "Heute sehe ich das anders.\u200B\uFEFF";
+            journal.saveRevisit(entry, 1, revisitId, reflection);
+            assert journal.revisits(entry).get(0).text().equals(reflection);
         });
     }
 

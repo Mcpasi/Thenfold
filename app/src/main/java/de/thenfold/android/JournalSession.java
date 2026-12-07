@@ -339,7 +339,7 @@ final class JournalSession {
         Revision source = revisitSource;
         UUID id = revisitDraft.id;
         String text = revisitDraft.text;
-        if (!Journal.hasText(text)) {
+        if (!Journal.hasRevisitText(text)) {
             message = R.string.error_empty_revisit;
             changed();
             return;

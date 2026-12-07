@@ -106,8 +106,17 @@ public final class Journal {
     }
 
     public static boolean hasText(String text) {
-        return text.codePoints().anyMatch(codePoint -> !Character.isWhitespace(codePoint)
-                && !Character.isSpaceChar(codePoint));
+        return text.codePoints().anyMatch(Journal::isNonWhitespace);
+    }
+
+    /** Checks whether a reflection contains more than whitespace and zero-width spaces. */
+    public static boolean hasRevisitText(String text) {
+        return text.codePoints().anyMatch(codePoint -> isNonWhitespace(codePoint)
+                && codePoint != '\u200B' && codePoint != '\uFEFF');
+    }
+
+    private static boolean isNonWhitespace(int codePoint) {
+        return !Character.isWhitespace(codePoint) && !Character.isSpaceChar(codePoint);
     }
 
     /** Saves against the caller's known revision, using zero for a new entry. */
@@ -143,7 +152,7 @@ public final class Journal {
     /** Saves a reflection on an existing revision. Reuse the ID to retry the same save. */
     public Revisit saveRevisit(UUID entryId, int revisionNumber, UUID revisitId, String text) throws IOException {
         Objects.requireNonNull(revisitId);
-        if (revisionNumber <= 0 || !hasText(text)) {
+        if (revisionNumber <= 0 || !hasRevisitText(text)) {
             throw new IllegalArgumentException("A revisit needs a saved version and some text.");
         }
         Path entry = entries.resolve(entryId.toString());

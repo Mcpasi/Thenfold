@@ -1,16 +1,34 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-mode=${1:-check}
-if (( $# > 1 )) || [[ $mode != build && $mode != test && $mode != check ]]; then
-    printf 'Run %s with [build|test|check].\n' "$0" >&2
+usage() {
+    printf 'Run %s with [build|test|check] or release KEYSTORE ALIAS.\n' "$0" >&2
     exit 2
-fi
+}
+
+mode=${1:-check}
+apk_name=thenfold-debug.apk
+case $mode in
+    build|test|check)
+        (( $# <= 1 )) || usage
+        ;;
+    release)
+        (( $# == 3 )) || usage
+        release_keystore=$2
+        release_alias=$3
+        apk_name=thenfold-release.apk
+        if [[ ! -f $release_keystore || ! -r $release_keystore ]]; then
+            printf 'Release keystore is missing or unreadable at %s.\n' "$release_keystore" >&2
+            exit 1
+        fi
+        ;;
+    *) usage ;;
+esac
 
 affinity=$(awk '/^Cpus_allowed_list:/{print $2}' /proc/self/status)
 cpu=${affinity%%[-,]*}
 if [[ $affinity != "$cpu" ]]; then
-    exec taskset -c "$cpu" bash "$0" "$mode"
+    exec taskset -c "$cpu" bash "$0" "$@"
 fi
 export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }-XX:ActiveProcessorCount=1 -XX:+UseSerialGC"
 
@@ -60,13 +78,12 @@ find_build_tools() {
 build_apk() {
     local manifest="$project/app/src/main/AndroidManifest.xml"
     local target_api min_api sdk sdk_tools android_jar key_store
-    local -a sources
+    local -a sources signer_args
     target_api=$(sed -n 's/.*android:targetSdkVersion="\([0-9][0-9]*\)".*/\1/p' "$manifest")
     min_api=$(sed -n 's/.*android:minSdkVersion="\([0-9][0-9]*\)".*/\1/p' "$manifest")
     find_sdk
     find_build_tools
     android_jar="$sdk/platforms/android-$target_api/android.jar"
-    key_store="$output/debug.keystore"
 
     mkdir "$work/generated" "$work/app" "$work/dex"
     "$sdk_tools/aapt2" compile --dir "$project/app/src/main/res" -o "$work/resources.zip"
@@ -83,16 +100,20 @@ build_apk() {
     (cd "$work/dex" && zip -q "$work/unsigned.apk" classes*.dex)
     "$sdk_tools/zipalign" -f 4 "$work/unsigned.apk" "$work/aligned.apk"
 
-    if [[ ! -f $key_store ]]; then
-        keytool -genkeypair -keystore "$work/debug.keystore" -storepass android -keypass android \
-            -alias androiddebugkey -dname 'CN=Thenfold Debug' -keyalg RSA -keysize 2048 -validity 10000
-        mv -- "$work/debug.keystore" "$key_store"
+    if [[ $mode == release ]]; then
+        signer_args=(--ks "$release_keystore" --ks-key-alias "$release_alias" --debuggable-apk-permitted false)
+    else
+        key_store="$output/debug.keystore"
+        if [[ ! -f $key_store ]]; then
+            keytool -genkeypair -keystore "$work/debug.keystore" -storepass android -keypass android \
+                -alias androiddebugkey -dname 'CN=Thenfold Debug' -keyalg RSA -keysize 2048 -validity 10000
+            mv -- "$work/debug.keystore" "$key_store"
+        fi
+        signer_args=(--ks "$key_store" --ks-key-alias androiddebugkey --ks-pass pass:android)
     fi
-    "$sdk_tools/apksigner" sign --ks "$key_store" --ks-key-alias androiddebugkey --ks-pass pass:android \
-        --v4-signing-enabled false --out "$work/thenfold-debug.apk" "$work/aligned.apk"
-    "$sdk_tools/apksigner" verify "$work/thenfold-debug.apk"
-    mv -- "$work/thenfold-debug.apk" "$work/thenfold-core.jar" "$output/"
-    printf 'Built APK at %s.\n' "$output/thenfold-debug.apk"
+    "$sdk_tools/apksigner" sign "${signer_args[@]}" --v4-signing-enabled false \
+        --out "$work/$apk_name" "$work/aligned.apk"
+    "$sdk_tools/apksigner" verify "$work/$apk_name"
 }
 
 run_tests() {
@@ -105,9 +126,17 @@ run_tests() {
 
 printf 'Using CPU %s with one worker.\n' "$cpu"
 compile_core
-if [[ $mode != test ]]; then
-    build_apk
+if [[ $mode == test ]]; then
+    run_tests
+    exit 0
 fi
-if [[ $mode != build ]]; then
+
+build_apk
+if [[ $mode == release ]]; then
+    run_tests
+fi
+mv -- "$work/$apk_name" "$work/thenfold-core.jar" "$output/"
+printf 'Built APK at %s.\n' "$output/$apk_name"
+if [[ $mode == check ]]; then
     run_tests
 fi

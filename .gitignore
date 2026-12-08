@@ -1,5 +1,6 @@
 /AGENTS.md
 /build/
+/release-build.sh
 /.idea/
 *.apk
 *.iml

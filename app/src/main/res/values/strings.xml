@@ -17,6 +17,7 @@
     <string name="save">Save</string>
     <string name="back">Back</string>
     <string name="close">Close</string>
+    <string name="cancel">Cancel</string>
     <string name="retry">Try again</string>
     <string name="settings">Settings</string>
     <string name="language">App language</string>
@@ -24,6 +25,25 @@
     <string name="language_device_summary">Device language (%1$s)</string>
     <string name="language_german" translatable="false">Deutsch</string>
     <string name="language_english" translatable="false">English</string>
+    <string name="password_protection">Password protection</string>
+    <string name="password_disabled">Off. Set a password to lock Thenfold when you leave it.</string>
+    <string name="password_enabled">On. Enter your current password to change or disable protection.</string>
+    <string name="password_set">Set password</string>
+    <string name="password_change">Change password</string>
+    <string name="password_disable">Turn off protection</string>
+    <string name="unlock_thenfold">Unlock Thenfold</string>
+    <string name="unlock">Unlock</string>
+    <string name="password">Password</string>
+    <string name="password_current">Current password</string>
+    <string name="password_new">New password</string>
+    <string name="password_confirm">Repeat new password</string>
+    <string name="password_requirements">Use %1$d–%2$d characters. Keep this password somewhere safe.</string>
+    <string name="password_checking">Checking password protection…</string>
+    <string name="password_error_read">Could not read the app’s password settings.</string>
+    <string name="password_error_incorrect">Incorrect password.</string>
+    <string name="password_error_invalid">Choose a password with %1$d–%2$d characters and at least one visible character.</string>
+    <string name="password_error_mismatch">The new passwords do not match.</string>
+    <string name="password_error_operation">Could not complete the password request. Try again.</string>
     <string name="history_backup">History backup</string>
     <string name="history_backup_description">Move all your entries, versions, photos, and reflections to another device with a ZIP file.</string>
     <string name="export_history">Export history</string>

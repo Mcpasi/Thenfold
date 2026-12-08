@@ -1,6 +1,7 @@
 package de.thenfold.android;
 
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -13,6 +14,7 @@ import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -50,6 +52,8 @@ final class JournalUi {
     private DateTimeFormatter date;
     private DateTimeFormatter shortDate;
     private DateTimeFormatter time;
+    private Dialog activeDialog;
+    private boolean secure;
 
     JournalUi(Context context) {
         this.context = context;
@@ -261,6 +265,31 @@ final class JournalUi {
         return new RippleDrawable(ColorStateList.valueOf(highlight), shape(color, radius), shape(Color.WHITE, radius));
     }
 
+    void setSecure(boolean secure) {
+        this.secure = secure;
+    }
+
+    void showDialog(Dialog dialog) {
+        dismissDialog();
+        if (secure) {
+            dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
+        activeDialog = dialog;
+        dialog.setOnDismissListener(dismissed -> {
+            if (activeDialog == dialog) {
+                activeDialog = null;
+            }
+        });
+        dialog.show();
+    }
+
+    void dismissDialog() {
+        if (activeDialog != null) {
+            activeDialog.dismiss();
+            activeDialog = null;
+        }
+    }
+
     ImageView photo(Path path, int maxSide, ImageView.ScaleType scale, boolean interactive) {
         ImageView view = new ImageView(context);
         view.setBackground(shape(photoBackground, 16));
@@ -287,9 +316,9 @@ final class JournalUi {
         int height = Math.min(580, Math.max(140, context.getResources().getConfiguration().screenHeightDp - 175));
         frame.addView(photo(path, 1600, ImageView.ScaleType.FIT_CENTER, false),
                 new ViewGroup.LayoutParams(MATCH_PARENT, dp(height)));
-        new AlertDialog.Builder(context)
+        showDialog(new AlertDialog.Builder(context)
                 .setView(frame)
                 .setPositiveButton(R.string.close, null)
-                .show();
+                .create());
     }
 }

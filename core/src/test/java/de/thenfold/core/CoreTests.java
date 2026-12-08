@@ -31,75 +31,90 @@ public final class CoreTests {
     private static final byte[] SECOND_PHOTO = {21, 22, 23, 24};
 
     public static void main(String[] args) throws Exception {
-        run("Text, Datum und Revisionen überstehen einen Neustart", CoreTests::reopenJournal);
-        run("Importierte Bilder bleiben in ihren Revisionen verfügbar", CoreTests::preservePhotos);
-        run("Unveränderte Einträge erhalten keine zusätzliche Revision", CoreTests::skipUnchanged);
-        run("Die Chronik zeigt den zuletzt gespeicherten Stand zuerst", CoreTests::orderChronicle);
-        run("Die Chronik zeigt die am Stichtag sichtbaren Einträge in der damaligen Reihenfolge",
+        run("Text, timestamps, and versions survive a restart", CoreTests::reopenJournal);
+        run("Imported photos remain available in their versions", CoreTests::preservePhotos);
+        run("Saving an unchanged entry keeps its existing version", CoreTests::skipUnchanged);
+        run("The chronicle shows the most recently saved entry first", CoreTests::orderChronicle);
+        run("The chronicle shows entries in the order they had on the selected date",
                 CoreTests::chronicleAsOf);
-        run("Am Stichtag bleiben frühere Texte und Fotos sichtbar und der aktuelle Verlauf erhalten",
+        run("The as-of view shows earlier text and photos while preserving the full history",
                 CoreTests::entryAsOf);
-        run("Am Stichtag erscheinen nur bereits gespeicherte Rückblicke auf sichtbare Fassungen",
+        run("The as-of view shows only reflections already saved for visible versions",
                 CoreTests::revisitsAsOf);
-        run("Ein Uhrzeitsprung macht spätere Fassungen am Stichtag nicht vorzeitig sichtbar",
+        run("Rolling back the clock keeps later versions hidden at the earlier cutoff",
                 CoreTests::asOfAfterClockChange);
-        run("Der Stichtag umfasst den ganzen lokalen Tag bei einer Zeitumstellung", CoreTests::asOfLocalDay);
-        run("Der Stichtag umfasst auch die Zeit nach einer Uhrenrückstellung über Mitternacht",
+        run("The as-of date includes the full local day during daylight saving time changes", CoreTests::asOfLocalDay);
+        run("The as-of date includes time after a clock rollback across midnight",
                 CoreTests::asOfAfterMidnightRollback);
-        run("Der Stichtag blendet die erste Minute des Folgetags bei einer Uhrenrückstellung aus",
+        run("The as-of date excludes the first minute of the next day during a clock rollback",
                 CoreTests::asOfExcludesNextDayDuringMidnightRollback);
-        run("Veraltete Bearbeitungen überschreiben keine Revision", CoreTests::rejectStaleSave);
-        run("Fehlgeschlagener Import legt keine Revision an", CoreTests::interruptedImport);
-        run("Einträge brauchen einen Gedanken oder ein Bild", CoreTests::requireContent);
-        run("Ein Rückblick bleibt nach Neustart und Bearbeitungen mit seiner Fassung verknüpft",
+        run("Stale edits leave saved versions intact", CoreTests::rejectStaleSave);
+        run("An interrupted photo import leaves the existing version intact", CoreTests::interruptedImport);
+        run("Entries need text or a photo", CoreTests::requireContent);
+        run("A reflection stays linked to its version across edits and restarts",
                 CoreTests::revisitPastRevision);
-        run("Mehrere Rückblicke bleiben getrennt und nach Datum sortiert", CoreTests::orderRevisits);
-        run("Rückblicke brauchen Text und eine gespeicherte Fassung", CoreTests::validateRevisit);
-        run("Unsichtbare Leerzeichen allein ergeben keinen Rückblick", CoreTests::rejectBlankRevisit);
-        run("Unicode-Zeilenumbrüche allein ergeben keinen Rückblick", CoreTests::rejectRevisitWithOnlyNextLines);
-        run("Bedingte Trennstriche allein ergeben keinen Rückblick", CoreTests::rejectRevisitWithOnlySoftHyphens);
-        run("Unsichtbare Schreibrichtungszeichen allein ergeben keinen Rückblick",
+        run("Reflections remain separate and sorted by date", CoreTests::orderRevisits);
+        run("Reflections require text and a saved version", CoreTests::validateRevisit);
+        run("Reflections reject text containing only invisible whitespace", CoreTests::rejectBlankRevisit);
+        run("Reflections reject text containing only Unicode line breaks", CoreTests::rejectRevisitWithOnlyNextLines);
+        run("Reflections reject text containing only soft hyphens", CoreTests::rejectRevisitWithOnlySoftHyphens);
+        run("Reflections reject text containing only invisible direction marks",
                 CoreTests::rejectRevisitWithOnlyDirectionMarks);
-        run("Unsichtbare Verbindungszeichen allein ergeben keinen Rückblick",
+        run("Reflections reject text containing only invisible joiners",
                 CoreTests::rejectRevisitWithOnlyJoiners);
-        run("Variationsselektoren allein ergeben keinen Rückblick",
+        run("Reflections reject text containing only variation selectors",
                 CoreTests::rejectRevisitWithOnlyVariationSelectors);
-        run("Eine Sicherung stellt den ganzen Verlauf auf einem neuen Gerät wieder her", CoreTests::restoreHistory);
-        run("Neu gepackte Sicherungen mit ZIP-Ordnern lassen sich wiederherstellen",
+        run("A backup restores the full history on a new device", CoreTests::restoreHistory);
+        run("Repacked backups with directory entries in the ZIP can be restored",
                 () -> restoreRepackedHistory("", StandardCharsets.UTF_8));
-        run("Neu gepackte Sicherungen mit ./ am Anfang der ZIP-Pfade lassen sich wiederherstellen",
+        run("Repacked backups with ZIP paths starting with ./ can be restored",
                 () -> restoreRepackedHistory("./", StandardCharsets.UTF_8));
-        run("Neu gepackte Sicherungen in einem übergeordneten Ordner lassen sich wiederherstellen", () -> {
+        run("Repacked backups inside a parent folder can be restored", () -> {
             restoreRepackedHistory("Thenfold History/", StandardCharsets.UTF_8);
             restoreRepackedHistory("./Sicherung für Dezember/", StandardCharsets.UTF_8);
         });
-        run("Neu gepackte Sicherungen mit CP437-Ordnernamen lassen sich wiederherstellen",
+        run("Repacked backups with CP437 folder names can be restored",
                 () -> restoreRepackedHistory("Sicherung für Dezember/", Charset.forName("IBM437")));
-        run("Ein wiederholter Import ergänzt den vorhandenen Verlauf ohne Duplikate", CoreTests::mergeHistory);
-        run("Ein Versionskonflikt bricht den gesamten Import ab", CoreTests::rejectConflictingHistory);
-        run("Ungültige und abgeschnittene Sicherungen werden abgelehnt", CoreTests::rejectInvalidBackups);
-        run("Beschädigte Fotos und fehlende Fassungen werden erkannt", CoreTests::rejectDamagedHistory);
-        run("Ältere Rückblicke bleiben beim Wiederherstellen erhalten", CoreTests::restoreLegacyRevisit);
-        run("Ein Export mit fehlenden Fotos schlägt fehl", CoreTests::rejectIncompleteExport);
-        run("Eine leere Sicherung lässt sich importieren", CoreTests::importEmptyHistory);
-        run("Der Diff markiert hinzugefügte und entfernte Wörter", CoreTests::wordDiff);
-        run("Diff erhält Zeilenumbrüche, Leerraum und Unicode", CoreTests::exactDiff);
-        run("Der Diff verarbeitet auch große Änderungen", CoreTests::largeDiff);
-        run("Der Diff markiert geänderte Länderflaggen vollständig", CoreTests::flagDiff);
-        run("Der Diff markiert Emojis mit geändertem Hautton vollständig", CoreTests::skinToneDiff);
-        run("Der Diff markiert geänderte Tasten-Emojis vollständig", CoreTests::keycapDiff);
-        run("Eine Bildkarte kann eine einzelne frühere Version enthalten", CoreTests::shareOneVersion);
-        run("Eine Bildkarte übernimmt Text, Fotos und Zeitpunkte zweier nicht aufeinanderfolgender Versionen",
+        run("Repeated imports merge history without creating duplicates", CoreTests::mergeHistory);
+        run("A version conflict aborts the entire import", CoreTests::rejectConflictingHistory);
+        run("Import rejects invalid and truncated backups", CoreTests::rejectInvalidBackups);
+        run("Import detects damaged photos and missing versions", CoreTests::rejectDamagedHistory);
+        run("Restoring a backup preserves legacy reflections", CoreTests::restoreLegacyRevisit);
+        run("Export fails when photos are missing", CoreTests::rejectIncompleteExport);
+        run("An empty backup can be imported", CoreTests::importEmptyHistory);
+        run("The diff marks added and removed words", CoreTests::wordDiff);
+        run("The diff preserves line breaks, whitespace, and Unicode", CoreTests::exactDiff);
+        run("The diff handles large edits", CoreTests::largeDiff);
+        run("The diff marks changed flag emoji in full", CoreTests::flagDiff);
+        run("The diff marks the whole emoji when its skin tone changes", CoreTests::skinToneDiff);
+        run("The diff marks changed keycap emoji in full", CoreTests::keycapDiff);
+        run("A share card can show a single earlier version", CoreTests::shareOneVersion);
+        run("A share card includes text, photos, and timestamps from two nonconsecutive versions",
                 CoreTests::shareTwoVersions);
-        run("Eine Bildkarte zeigt die Versionen auch nach einem Uhrzeitsprung in Speicherreihenfolge",
+        run("A share card shows versions in save order even after the clock changes",
                 CoreTests::shareAfterClockChange);
-        run("Die Bildkarte bietet nur sichtbare Versionen in der passenden Reihenfolge an",
+        run("A share card offers only visible versions in the correct order",
                 CoreTests::chooseShareVersions);
-        run("Eine Bildkarte behält die Auswahl für die Einzelversion beim Ändern eines Versionspaars",
+        run("A share card preserves the single-version selection when editing a pair",
                 CoreTests::keepPrimaryShareVersion);
-        run("Eine Bildkarte lehnt doppelte Versionen und Versionen verschiedener Einträge ab",
+        run("A share card rejects duplicate versions and versions from different entries",
                 CoreTests::rejectSharePair);
-        System.out.println("47 Tests bestanden.");
+        run("Password protection is optional for existing journals", () -> withJournal(AppLockTests::startsUnprotected));
+        run("New passwords must be valid and confirmed", () -> withJournal(AppLockTests::validatesNewPassword));
+        run("Returning to the app or restarting requires a fresh unlock",
+                () -> withJournal(AppLockTests::locksOnReturnAndRestart));
+        run("Changing the password requires the current one and invalidates earlier sessions",
+                () -> withJournal(AppLockTests::changesOnlyWithCurrentPassword));
+        run("Disabling protection requires the current password",
+                () -> withJournal(AppLockTests::disablesOnlyWithCurrentPassword));
+        run("Password records use independent salts", () -> withJournal(AppLockTests::usesIndependentSalts));
+        run("Damaged password settings keep the app locked",
+                () -> withJournal(AppLockTests::rejectsDamagedConfiguration));
+        run("A failed write preserves the current password",
+                () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
+        run("History backups preserve the password of the device that imports them",
+                () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
+        System.out.println("56 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.7-alpha.1
+
+### Added
+
+- Set an optional password in Settings to lock Thenfold when you leave it and require the password when you return. Changing the password or turning off protection requires the current password.
+
 ## 0.0.6-alpha.1
 
 ### Added

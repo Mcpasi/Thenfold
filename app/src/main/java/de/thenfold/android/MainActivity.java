@@ -21,6 +21,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.DatePicker;
@@ -48,13 +49,20 @@ public final class MainActivity extends Activity {
     private static final int PICK_PHOTO = 1;
     private static final int EXPORT_HISTORY = 2;
     private static final int IMPORT_HISTORY = 3;
+    private static final String JOURNAL_STATE = "journal_state";
+    private static final String PICKER_REQUEST = "picker_request";
+    private static final String PICKER_URI = "picker_uri";
     private static final Object LOADING = new Object();
     private static final Object LOAD_FAILED = new Object();
 
     private final Runnable observer = this::render;
     private AppLanguage language;
     private JournalUi ui;
+    private AppAccess access;
     private JournalSession session;
+    private Bundle savedJournalState;
+    private int pendingPickerRequest;
+    private Uri pendingPickerUri;
     private LinearLayout shell;
     private FrameLayout body;
     private LinearLayout toolbar;
@@ -70,7 +78,8 @@ public final class MainActivity extends Activity {
     private Button nowAction;
     private Object renderedContent;
     private JournalSession.Page renderedPage;
-    private boolean resumed;
+    private AppAccess.State renderedGate;
+    private boolean secureWindow;
 
     @Override
     protected void attachBaseContext(Context base) {
@@ -89,6 +98,7 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         ui = new JournalUi(this);
+        access = new AppAccess(this, observer);
         createShell();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -96,11 +106,20 @@ public final class MainActivity extends Activity {
         }
 
         session = (JournalSession) getLastNonConfigurationInstance();
-        if (session == null) {
-            session = new JournalSession(this);
-            session.load(state);
+        if (state != null) {
+            savedJournalState = state.getBundle(JOURNAL_STATE);
+            if (savedJournalState == null) {
+                savedJournalState = state;
+            }
+            pendingPickerRequest = state.getInt(PICKER_REQUEST);
+            pendingPickerUri = state.getParcelable(PICKER_URI);
         }
-        session.observe(observer);
+        if (session == null) {
+            render();
+        } else {
+            savedJournalState = null;
+            session.observe(observer);
+        }
     }
 
     @Override
@@ -111,27 +130,50 @@ public final class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        session.saveState(state);
+        if (session != null) {
+            Bundle journalState = new Bundle();
+            session.saveState(journalState);
+            state.putBundle(JOURNAL_STATE, journalState);
+        } else if (savedJournalState != null) {
+            state.putBundle(JOURNAL_STATE, savedJournalState);
+        }
+        if (pendingPickerUri != null) {
+            state.putInt(PICKER_REQUEST, pendingPickerRequest);
+            state.putParcelable(PICKER_URI, pendingPickerUri);
+        }
     }
 
     @Override
     protected void onPostResume() {
         super.onPostResume();
-        resumed = true;
-        if (session.page == JournalSession.Page.SHARE) {
-            render();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            access.enterForeground();
+        }
+    }
+
+    @Override
+    public void onTopResumedActivityChanged(boolean isTopResumedActivity) {
+        super.onTopResumedActivityChanged(isTopResumedActivity);
+        if (isTopResumedActivity) {
+            access.enterForeground();
+        } else {
+            access.leaveForeground();
         }
     }
 
     @Override
     protected void onPause() {
-        resumed = false;
+        access.leaveForeground();
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
-        session.detach(observer);
+        if (session != null) {
+            session.detach(observer);
+        }
+        access.leaveForeground();
+        ui.dismissDialog();
         super.onDestroy();
     }
 
@@ -146,15 +188,29 @@ public final class MainActivity extends Activity {
         if (resultCode != RESULT_OK || data == null || data.getData() == null) {
             return;
         }
+        if (requestCode == PICK_PHOTO || requestCode == EXPORT_HISTORY || requestCode == IMPORT_HISTORY) {
+            pendingPickerRequest = requestCode;
+            pendingPickerUri = data.getData();
+            deliverPickerResult();
+        }
+    }
+
+    private void deliverPickerResult() {
+        if (session == null || pendingPickerUri == null || access.state() != AppAccess.State.OPEN) {
+            return;
+        }
+        int requestCode = pendingPickerRequest;
+        Uri uri = pendingPickerUri;
+        pendingPickerUri = null;
         switch (requestCode) {
             case PICK_PHOTO:
-                session.selectPhoto(data.getData());
+                session.selectPhoto(uri);
                 break;
             case EXPORT_HISTORY:
-                session.exportHistory(data.getData());
+                session.exportHistory(uri);
                 break;
             case IMPORT_HISTORY:
-                session.importHistory(data.getData());
+                session.importHistory(uri);
                 break;
         }
     }
@@ -199,12 +255,42 @@ public final class MainActivity extends Activity {
         progress.setIndeterminate(true);
         progress.setIndeterminateTintList(ColorStateList.valueOf(ui.accent));
         progress.setVisibility(View.GONE);
+        updateWindowPrivacy();
         setContentView(shell);
         shell.requestApplyInsets();
     }
 
     private void render() {
-        if (resumed && session.refreshShareForDisplayChange()) {
+        if (isDestroyed()) {
+            return;
+        }
+        AppAccess.State state = access.state();
+        updateWindowPrivacy();
+        if (state == AppAccess.State.INACTIVE) {
+            ui.dismissDialog();
+            if (!secureWindow) {
+                shell.setVisibility(View.INVISIBLE);
+                return;
+            }
+        }
+        shell.setVisibility(View.VISIBLE);
+        if (state != AppAccess.State.OPEN) {
+            showGate(state);
+            return;
+        }
+        if (session == null) {
+            session = new JournalSession(this);
+            session.load(savedJournalState);
+            savedJournalState = null;
+            session.observe(observer);
+            return;
+        }
+        if (renderedGate != null) {
+            hideKeyboard();
+            renderedGate = null;
+            toolbar.setVisibility(View.VISIBLE);
+        }
+        if (session.refreshShareForDisplayChange()) {
             return;
         }
         boolean zoneChanged = ui.updateZone(session.displayZone());
@@ -235,6 +321,7 @@ public final class MainActivity extends Activity {
         }
         if (settingsPage != null) {
             settingsPage.setBusy(session.busy);
+            settingsPage.setPasswordEnabled(secureWindow);
         }
         if (sharePage != null) {
             sharePage.update(session.sharePreview, session.busy);
@@ -243,6 +330,59 @@ public final class MainActivity extends Activity {
         if (session.message != 0) {
             Toast.makeText(this, session.message, Toast.LENGTH_LONG).show();
             session.message = 0;
+        }
+        deliverPickerResult();
+    }
+
+    private void updateWindowPrivacy() {
+        boolean secure = access.needsSecureWindow();
+        if (secureWindow != secure) {
+            secureWindow = secure;
+            getWindow().setFlags(secure ? WindowManager.LayoutParams.FLAG_SECURE : 0,
+                    WindowManager.LayoutParams.FLAG_SECURE);
+            ui.setSecure(secure);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                shell.setImportantForContentCapture(secure ? View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
+                        : View.IMPORTANT_FOR_CONTENT_CAPTURE_AUTO);
+            }
+        }
+    }
+
+    private void showGate(AppAccess.State state) {
+        if (state == renderedGate) {
+            return;
+        }
+        hideKeyboard();
+        ui.dismissDialog();
+        renderedGate = state;
+        renderedPage = null;
+        renderedContent = null;
+        editor = null;
+        revisitPage = null;
+        settingsPage = null;
+        sharePage = null;
+        primaryAction = null;
+        settingsAction = null;
+        asOfAction = null;
+        nowAction = null;
+        toolbar.removeAllViews();
+        toolbar.setVisibility(View.GONE);
+        dateBar.removeAllViews();
+        dateBar.setVisibility(View.GONE);
+        body.removeAllViews();
+        if (state == AppAccess.State.LOCKED) {
+            body.addView(PasswordForm.lockScreen(ui, access), new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+        } else if (state != AppAccess.State.INACTIVE) {
+            LinearLayout content = ui.contentColumn();
+            content.setGravity(Gravity.CENTER_VERTICAL);
+            ui.add(content, ui.heading(getString(R.string.password_protection), 29), 0);
+            int message = state == AppAccess.State.UNAVAILABLE
+                    ? R.string.password_error_read : R.string.password_checking;
+            ui.add(content, ui.text(getString(message), 16, ui.muted), 8);
+            if (state == AppAccess.State.UNAVAILABLE) {
+                ui.add(content, ui.button(R.string.retry, true, access::checkPasswordFile), 12);
+            }
+            body.addView(ui.scroll(content), new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
         }
     }
 
@@ -302,7 +442,7 @@ public final class MainActivity extends Activity {
                 return sharePage;
             case SETTINGS:
                 header(R.string.settings, 0, null);
-                settingsPage = new SettingsPage(ui, language, selection -> {
+                settingsPage = new SettingsPage(ui, access, language, selection -> {
                     selection.save(this);
                     recreate();
                 }, this::chooseHistoryExport, this::chooseHistoryImport, this::openGitHubProject);
@@ -363,7 +503,7 @@ public final class MainActivity extends Activity {
         picker.setFirstDayOfWeek(Calendar.getInstance(configuration.getLocales().get(0)).getFirstDayOfWeek());
         picker.setMaxDate(System.currentTimeMillis());
         dialog.setButton(DialogInterface.BUTTON_POSITIVE, getText(R.string.show_as_of), dialog);
-        dialog.show();
+        ui.showDialog(dialog);
     }
 
     private void header(int title, int action, Runnable onAction) {
@@ -446,7 +586,7 @@ public final class MainActivity extends Activity {
     }
 
     private void launchShare() {
-        if (!resumed || session.sharedImage == null) {
+        if (session.sharedImage == null) {
             return;
         }
         Uri image = session.sharedImage;
@@ -499,6 +639,10 @@ public final class MainActivity extends Activity {
     }
 
     private void goBack() {
+        if (access.state() != AppAccess.State.OPEN || session == null) {
+            finish();
+            return;
+        }
         if (session.busy) {
             return;
         }
@@ -516,12 +660,12 @@ public final class MainActivity extends Activity {
             hideKeyboard();
             boolean dirty = editingEntry ? session.draft.isDirty() : !session.revisitDraft.text.isEmpty();
             if (dirty) {
-                new AlertDialog.Builder(this)
+                ui.showDialog(new AlertDialog.Builder(this)
                         .setTitle(R.string.discard_title)
                         .setMessage(R.string.discard_description)
                         .setNegativeButton(R.string.continue_editing, null)
                         .setPositiveButton(R.string.discard, (dialog, which) -> session.back())
-                        .show();
+                        .create());
                 return;
             }
         }

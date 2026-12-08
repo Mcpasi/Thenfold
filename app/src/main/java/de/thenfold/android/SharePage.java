@@ -110,7 +110,7 @@ final class SharePage extends ScrollView {
         for (Revision revision : choices) {
             labels.add(ui.versionLabel(revision));
         }
-        new AlertDialog.Builder(ui.context)
+        ui.showDialog(new AlertDialog.Builder(ui.context)
                 .setTitle(label)
                 .setSingleChoiceItems(labels.toArray(new String[0]), choices.indexOf(current), (dialog, index) -> {
                     dialog.dismiss();
@@ -120,7 +120,7 @@ final class SharePage extends ScrollView {
                     }
                 })
                 .setNegativeButton(R.string.close, null)
-                .show();
+                .create());
     }
 
     private void setTwoVersions(boolean checked) {

@@ -70,8 +70,9 @@ build_apk() {
 
     mkdir "$work/generated" "$work/app" "$work/dex"
     "$sdk_tools/aapt2" compile --dir "$project/app/src/main/res" -o "$work/resources.zip"
+    # Keep the installable APK non-debuggable so run-as cannot read the private journal.
     "$sdk_tools/aapt2" link -I "$android_jar" --manifest "$manifest" --java "$work/generated" \
-        --debug-mode -o "$work/unsigned.apk" "$work/resources.zip"
+        -o "$work/unsigned.apk" "$work/resources.zip"
 
     mapfile -d '' -t sources < <(find "$project/app/src/main/java" "$work/generated" -name '*.java' -print0)
     javac -source 8 -target 8 -bootclasspath "$sdk_tools/core-lambda-stubs.jar:$android_jar" -encoding UTF-8 \

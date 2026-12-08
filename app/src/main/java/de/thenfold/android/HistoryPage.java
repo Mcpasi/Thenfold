@@ -104,7 +104,7 @@ final class HistoryPage extends ScrollView {
             options.add(revision);
             labels.add(ui.versionLabel(revision));
         }
-        new AlertDialog.Builder(ui.context)
+        ui.showDialog(new AlertDialog.Builder(ui.context)
                 .setTitle(R.string.choose_version)
                 .setSingleChoiceItems(labels.toArray(new String[0]), checked, (dialog, index) -> {
                     dialog.dismiss();
@@ -114,7 +114,7 @@ final class HistoryPage extends ScrollView {
                     }
                 })
                 .setNegativeButton(R.string.close, null)
-                .show();
+                .create());
     }
 
     private void addTextDiff(LinearLayout content, List<TextDiff.Part> diff) {

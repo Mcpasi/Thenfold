@@ -10,6 +10,7 @@ import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.TextView;
 
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -19,8 +20,12 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
 final class SettingsPage extends ScrollView {
     private final Button[] actions;
+    private final TextView passwordStatus;
+    private final Button enablePassword;
+    private final Button changePassword;
+    private final Button disablePassword;
 
-    SettingsPage(JournalUi ui, AppLanguage selected, Consumer<AppLanguage> onChange,
+    SettingsPage(JournalUi ui, AppAccess access, AppLanguage selected, Consumer<AppLanguage> onChange,
                  Runnable exportHistory, Runnable importHistory, Runnable openGitHubProject) {
         super(ui.context);
         setFillViewport(true);
@@ -50,6 +55,18 @@ final class SettingsPage extends ScrollView {
         row.setCompoundDrawablePadding(ui.dp(12));
         ui.add(content, row, 0);
 
+        ui.add(content, ui.heading(ui.string(R.string.password_protection), 23), 24);
+        passwordStatus = ui.text("", 14, ui.muted);
+        ui.add(content, passwordStatus, 4);
+        LinearLayout passwordActions = ui.row();
+        enablePassword = passwordAction(ui, access, AppAccess.Action.ENABLE, R.string.password_set);
+        changePassword = passwordAction(ui, access, AppAccess.Action.CHANGE, R.string.password_change);
+        disablePassword = passwordAction(ui, access, AppAccess.Action.DISABLE, R.string.password_disable);
+        ui.addCompact(passwordActions, enablePassword, 0);
+        ui.addWeighted(passwordActions, changePassword, 0);
+        ui.addWeighted(passwordActions, disablePassword, 8);
+        ui.add(content, passwordActions, 12);
+
         ui.add(content, ui.heading(ui.string(R.string.history_backup), 23), 24);
         ui.add(content, ui.text(ui.string(R.string.history_backup_description), 14, ui.muted), 4);
         LinearLayout backupActions = ui.row();
@@ -69,7 +86,15 @@ final class SettingsPage extends ScrollView {
         github.setSingleLine(false);
         ui.addCompact(aboutActions, github, 0);
         ui.add(content, aboutActions, 12);
-        actions = new Button[] {row, export, importFile, github};
+        actions = new Button[] {row, enablePassword, changePassword, disablePassword, export, importFile, github};
+        setPasswordEnabled(access.needsSecureWindow());
+    }
+
+    void setPasswordEnabled(boolean enabled) {
+        passwordStatus.setText(enabled ? R.string.password_enabled : R.string.password_disabled);
+        enablePassword.setVisibility(enabled ? GONE : VISIBLE);
+        changePassword.setVisibility(enabled ? VISIBLE : GONE);
+        disablePassword.setVisibility(enabled ? VISIBLE : GONE);
     }
 
     void setBusy(boolean busy) {
@@ -85,7 +110,7 @@ final class SettingsPage extends ScrollView {
         for (int i = 0; i < languages.length; i++) {
             labels[i] = ui.string(languages[i].label);
         }
-        new AlertDialog.Builder(ui.context)
+        ui.showDialog(new AlertDialog.Builder(ui.context)
                 .setTitle(R.string.language)
                 .setSingleChoiceItems(labels, selected.ordinal(), (dialog, index) -> {
                     dialog.dismiss();
@@ -94,6 +119,12 @@ final class SettingsPage extends ScrollView {
                     }
                 })
                 .setNegativeButton(R.string.close, null)
-                .show();
+                .create());
+    }
+
+    private static Button passwordAction(JournalUi ui, AppAccess access, AppAccess.Action action, int label) {
+        Button button = ui.button(label, false, () -> PasswordForm.showSettingsDialog(ui, access, action, label));
+        button.setSingleLine(false);
+        return button;
     }
 }

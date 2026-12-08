@@ -3,11 +3,15 @@ package de.thenfold.core;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.UUID;
 
 import static de.thenfold.core.AppLock.Result.INCORRECT_PASSWORD;
@@ -46,6 +50,21 @@ final class AppLockTests {
         AppLock.Session reopened = new AppLock(file).openSession();
         assert !reopened.canAccess() : "Expected the saved password to lock the reopened session.";
         assert reopened.unlock(PASSWORD) == SUCCESS : "Could not unlock with the saved password.";
+    }
+
+    static void persistsPasswordOnZipFileSystem(Path directory) throws IOException {
+        URI archive = URI.create("jar:" + directory.resolve("settings.zip").toUri());
+        try (FileSystem fileSystem = FileSystems.newFileSystem(archive, Collections.singletonMap("create", "true"))) {
+            AppLock.Session settings = new AppLock(fileSystem.getPath("/app-password")).openSession();
+            AppLock.Result saved = settings.setPassword(null, PASSWORD, PASSWORD);
+            assert saved == SUCCESS : "Could not save the first password on the ZIP file system: " + saved;
+            AppLock.Result changed = settings.setPassword(PASSWORD, OTHER, OTHER);
+            assert changed == SUCCESS : "Could not change the password on the ZIP file system: " + changed;
+        }
+        try (FileSystem fileSystem = FileSystems.newFileSystem(archive, Collections.emptyMap())) {
+            AppLock.Session reopened = new AppLock(fileSystem.getPath("/app-password")).openSession();
+            assert reopened.unlock(OTHER) == SUCCESS : "Could not unlock with the password saved on the ZIP file system.";
+        }
     }
 
     static void validatesNewPassword(Path directory) throws IOException {

@@ -10,6 +10,7 @@
 
 - Thenfold now rejects new passwords made up only of whitespace and invisible Unicode variation selectors.
 - The Java core now creates missing storage directories when saving the first password.
+- The Java core now saves and updates passwords when its settings are stored on a Java NIO ZIP file system.
 
 ## 0.0.6-alpha.1
 

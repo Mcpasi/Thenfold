@@ -2,13 +2,15 @@ package de.thenfold.core;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.channels.Channels;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -68,13 +70,14 @@ final class PasswordCredential {
         Path pending = Files.createTempFile(directory, "app-password-", ".pending");
         boolean replaced = false;
         try {
-            try (FileOutputStream stream = new FileOutputStream(pending.toFile());
-                 DataOutputStream record = new DataOutputStream(stream)) {
+            try (FileChannel channel = FileChannel.open(pending, StandardOpenOption.WRITE,
+                         StandardOpenOption.TRUNCATE_EXISTING);
+                 DataOutputStream record = new DataOutputStream(Channels.newOutputStream(channel))) {
                 record.writeInt(FORMAT);
                 record.write(salt);
                 record.write(hash);
                 record.flush();
-                stream.getFD().sync();
+                channel.force(true);
             }
             Files.move(pending, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             replaced = true;

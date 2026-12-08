@@ -105,6 +105,10 @@ public final class CoreTests {
         run("Passwords can be saved and changed on a ZIP file system",
                 () -> withJournal(AppLockTests::persistsPasswordOnZipFileSystem));
         run("New passwords must be valid and confirmed", () -> withJournal(AppLockTests::validatesNewPassword));
+        run("New passwords reject Unicode line breaks",
+                () -> withJournal(AppLockTests::rejectsUnicodeLineBreaksInNewPasswords));
+        run("Previously saved passwords with Unicode line breaks still unlock and can be changed",
+                () -> withJournal(AppLockTests::acceptsPreviouslySavedPasswordsWithUnicodeLineBreaks));
         run("New passwords with only invisible variation selectors and whitespace are rejected",
                 () -> withJournal(AppLockTests::rejectsInvisibleVariationSelectors));
         run("Previously saved passwords with only invisible variation selectors still unlock the app",
@@ -122,7 +126,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("60 tests passed.");
+        System.out.println("62 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {

@@ -85,6 +85,35 @@ final class AppLockTests {
         assert Files.notExists(file);
     }
 
+    static void rejectsUnicodeLineBreaksInNewPasswords(Path directory) throws IOException {
+        Path file = directory.resolve("app-password");
+        AppLock.Session settings = new AppLock(file).openSession();
+        for (char separator : new char[] {'\u2028', '\u2029'}) {
+            char[] password = ("Autumn lake" + separator).toCharArray();
+            AppLock.Result result = settings.setPassword(null, password, password);
+            assert result == INVALID_PASSWORD : String.format(
+                    "Expected a password with Unicode line break U+%04X to be rejected, got %s.", (int) separator, result);
+        }
+        assert Files.notExists(file) : "A rejected password must not be saved.";
+    }
+
+    static void acceptsPreviouslySavedPasswordsWithUnicodeLineBreaks(Path directory) throws IOException {
+        for (char separator : new char[] {'\u2028', '\u2029'}) {
+            Path file = directory.resolve("app-password-" + (int) separator);
+            char[] previous = ("Autumn lake" + separator).toCharArray();
+            PasswordCredential.create(previous).write(file);
+
+            AppLock.Session settings = new AppLock(file).openSession();
+            assert settings.unlock(previous) == SUCCESS : "Could not unlock with the previously saved password.";
+            assert settings.setPassword(previous, previous, previous) == INVALID_PASSWORD
+                    : "A replacement password with a Unicode line break must be rejected.";
+            assert settings.setPassword(previous, PASSWORD, PASSWORD) == SUCCESS
+                    : "Could not change the previously saved password.";
+            assert new AppLock(file).openSession().unlock(PASSWORD) == SUCCESS
+                    : "Could not unlock with the replacement password.";
+        }
+    }
+
     static void rejectsInvisibleVariationSelectors(Path directory) throws IOException {
         Path file = directory.resolve("app-password");
         AppLock lock = new AppLock(file);

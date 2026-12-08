@@ -103,11 +103,11 @@ public final class AppLock {
     }
 
     private static boolean matches(PasswordCredential credential, char[] password) throws IOException {
-        // Existing passwords may have relied on variation selectors counting as visible.
+        // Verify existing passwords using the earlier visibility and line break rules.
         return validPassword(password, true) && credential.matches(password);
     }
 
-    private static boolean validPassword(char[] password, boolean countVariationSelectorsAsVisible) {
+    private static boolean validPassword(char[] password, boolean existingPassword) {
         if (password == null || password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH * 2) {
             return false;
         }
@@ -116,12 +116,14 @@ public final class AppLock {
         for (int i = 0; i < password.length; length++) {
             int character = Character.codePointAt(password, i);
             int type = Character.getType(character);
-            if (Character.isISOControl(character) || type == Character.SURROGATE) {
+            boolean lineSeparator = type == Character.LINE_SEPARATOR || type == Character.PARAGRAPH_SEPARATOR;
+            if (Character.isISOControl(character) || type == Character.SURROGATE
+                    || (!existingPassword && lineSeparator)) {
                 return false;
             }
             hasVisibleCharacter |= !Character.isWhitespace(character) && !Character.isSpaceChar(character)
                     && type != Character.FORMAT
-                    && (countVariationSelectorsAsVisible || !UnicodeCharacters.isVariationSelector(character));
+                    && (existingPassword || !UnicodeCharacters.isVariationSelector(character));
             i += Character.charCount(character);
         }
         return hasVisibleCharacter && length >= MIN_PASSWORD_LENGTH && length <= MAX_PASSWORD_LENGTH;

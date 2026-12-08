@@ -37,11 +37,11 @@
     <string name="password_current">Current password</string>
     <string name="password_new">New password</string>
     <string name="password_confirm">Repeat new password</string>
-    <string name="password_requirements">Use %1$d–%2$d characters. Keep this password somewhere safe.</string>
+    <string name="password_requirements">Use %1$d–%2$d characters on one line. Keep this password somewhere safe.</string>
     <string name="password_checking">Checking password protection…</string>
     <string name="password_error_read">Could not read the app’s password settings.</string>
     <string name="password_error_incorrect">Incorrect password.</string>
-    <string name="password_error_invalid">Choose a password with %1$d–%2$d characters and at least one visible character.</string>
+    <string name="password_error_invalid">Choose a single-line password with %1$d–%2$d characters, including at least one visible character.</string>
     <string name="password_error_mismatch">The new passwords do not match.</string>
     <string name="password_error_operation">Could not complete the password request. Try again.</string>
     <string name="history_backup">History backup</string>

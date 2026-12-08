@@ -100,6 +100,8 @@ public final class CoreTests {
         run("A share card rejects duplicate versions and versions from different entries",
                 CoreTests::rejectSharePair);
         run("Password protection is optional for existing journals", () -> withJournal(AppLockTests::startsUnprotected));
+        run("Setting the first password creates its storage directory",
+                () -> withJournal(AppLockTests::setsPasswordInNewDirectory));
         run("New passwords must be valid and confirmed", () -> withJournal(AppLockTests::validatesNewPassword));
         run("New passwords with only invisible variation selectors and whitespace are rejected",
                 () -> withJournal(AppLockTests::rejectsInvisibleVariationSelectors));
@@ -118,7 +120,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("58 tests passed.");
+        System.out.println("59 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {

@@ -32,6 +32,22 @@ final class AppLockTests {
         assert journal.latestEntries().size() == 1;
     }
 
+    static void setsPasswordInNewDirectory(Path directory) throws IOException {
+        Path file = directory.resolve("settings").resolve("security").resolve("app-password");
+        AppLock lock = new AppLock(file);
+        AppLock.Session setup = lock.openSession();
+        assert setup.canAccess();
+        assert Files.notExists(file.getParent());
+
+        AppLock.Result result = setup.setPassword(null, PASSWORD, PASSWORD);
+        assert result == SUCCESS : "Expected the first password to be saved, got " + result;
+        setup.close();
+
+        AppLock.Session reopened = new AppLock(file).openSession();
+        assert !reopened.canAccess() : "Expected the saved password to lock the reopened session.";
+        assert reopened.unlock(PASSWORD) == SUCCESS : "Could not unlock with the saved password.";
+    }
+
     static void validatesNewPassword(Path directory) throws IOException {
         Path file = directory.resolve("app-password");
         AppLock lock = new AppLock(file);

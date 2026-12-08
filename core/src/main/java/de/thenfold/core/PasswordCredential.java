@@ -61,7 +61,11 @@ final class PasswordCredential {
     }
 
     void write(Path file) throws IOException {
-        Path pending = Files.createTempFile(file.getParent(), "app-password-", ".pending");
+        Path directory = file.getParent();
+        if (Files.notExists(directory)) {
+            Files.createDirectories(directory);
+        }
+        Path pending = Files.createTempFile(directory, "app-password-", ".pending");
         boolean replaced = false;
         try {
             try (FileOutputStream stream = new FileOutputStream(pending.toFile());

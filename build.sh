@@ -3,7 +3,7 @@ set -euo pipefail
 
 mode=${1:-check}
 if (( $# > 1 )) || [[ $mode != build && $mode != test && $mode != check ]]; then
-    printf 'Starte %s mit [build|test|check].\n' "$0" >&2
+    printf 'Run %s with [build|test|check].\n' "$0" >&2
     exit 2
 fi
 
@@ -40,7 +40,7 @@ find_sdk() {
             return
         fi
     done
-    printf 'Android SDK mit Plattform %s fehlt. Setze ANDROID_HOME auf den SDK-Pfad.\n' "$target_api" >&2
+    printf 'Android SDK platform %s is missing. Set ANDROID_HOME to the SDK path.\n' "$target_api" >&2
     exit 1
 }
 
@@ -53,7 +53,7 @@ find_build_tools() {
             return
         fi
     done < <(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d -print | sort -Vr)
-    printf 'Android SDK Build Tools fehlen in %s.\n' "$sdk" >&2
+    printf 'Android SDK Build Tools are missing from %s.\n' "$sdk" >&2
     exit 1
 }
 
@@ -92,7 +92,7 @@ build_apk() {
         --v4-signing-enabled false --out "$work/thenfold-debug.apk" "$work/aligned.apk"
     "$sdk_tools/apksigner" verify "$work/thenfold-debug.apk"
     mv -- "$work/thenfold-debug.apk" "$work/thenfold-core.jar" "$output/"
-    printf 'APK unter %s erstellt.\n' "$output/thenfold-debug.apk"
+    printf 'Built APK at %s.\n' "$output/thenfold-debug.apk"
 }
 
 run_tests() {
@@ -103,7 +103,7 @@ run_tests() {
     java -ea -classpath "$work/core:$work/tests" de.thenfold.core.CoreTests
 }
 
-printf 'Thenfold auf CPU %s mit einem Worker\n' "$cpu"
+printf 'Using CPU %s with one worker.\n' "$cpu"
 compile_core
 if [[ $mode != test ]]; then
     build_apk

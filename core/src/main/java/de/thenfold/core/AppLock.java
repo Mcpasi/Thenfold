@@ -60,7 +60,7 @@ public final class AppLock {
                 if (active != null && !matches(active, current)) {
                     return Result.INCORRECT_PASSWORD;
                 }
-                if (!validPassword(password)) {
+                if (!validPassword(password, false)) {
                     return Result.INVALID_PASSWORD;
                 }
                 if (!Arrays.equals(password, confirmation)) {
@@ -103,10 +103,11 @@ public final class AppLock {
     }
 
     private static boolean matches(PasswordCredential credential, char[] password) throws IOException {
-        return validPassword(password) && credential.matches(password);
+        // Existing passwords may have relied on variation selectors counting as visible.
+        return validPassword(password, true) && credential.matches(password);
     }
 
-    private static boolean validPassword(char[] password) {
+    private static boolean validPassword(char[] password, boolean countVariationSelectorsAsVisible) {
         if (password == null || password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH * 2) {
             return false;
         }
@@ -119,7 +120,8 @@ public final class AppLock {
                 return false;
             }
             hasVisibleCharacter |= !Character.isWhitespace(character) && !Character.isSpaceChar(character)
-                    && type != Character.FORMAT;
+                    && type != Character.FORMAT
+                    && (countVariationSelectorsAsVisible || !UnicodeCharacters.isVariationSelector(character));
             i += Character.charCount(character);
         }
         return hasVisibleCharacter && length >= MIN_PASSWORD_LENGTH && length <= MAX_PASSWORD_LENGTH;

@@ -50,6 +50,34 @@ final class AppLockTests {
         assert Files.notExists(file);
     }
 
+    static void rejectsInvisibleVariationSelectors(Path directory) throws IOException {
+        Path file = directory.resolve("app-password");
+        AppLock lock = new AppLock(file);
+        AppLock.Session session = lock.openSession();
+        for (int selector : new int[] {0xFE0F, 0x180B, 0x180F, 0xE0100}) {
+            char[] password = new StringBuilder("    \u200B   ").appendCodePoint(selector).toString().toCharArray();
+            AppLock.Result result = session.setPassword(null, password, password);
+            assert result == INVALID_PASSWORD : "Expected INVALID_PASSWORD for a password without visible characters, got "
+                    + result;
+        }
+        assert !lock.isEnabled();
+        assert Files.notExists(file);
+    }
+
+    static void acceptsPreviouslySavedVariationSelectors(Path directory) throws IOException {
+        Path file = directory.resolve("app-password");
+        char[] previous = "    \uFE0F   ".toCharArray();
+        PasswordCredential.create(previous).write(file);
+
+        AppLock.Session session = new AppLock(file).openSession();
+        assert session.unlock(previous) == SUCCESS;
+        assert session.setPassword(previous, previous, previous) == INVALID_PASSWORD;
+
+        char[] replacement = "Sunrise ☀\uFE0F".toCharArray();
+        assert session.setPassword(previous, replacement, replacement) == SUCCESS;
+        assert new AppLock(file).openSession().unlock(replacement) == SUCCESS;
+    }
+
     static void locksOnReturnAndRestart(Path directory) throws IOException {
         Path file = directory.resolve("app-password");
         AppLock lock = new AppLock(file);

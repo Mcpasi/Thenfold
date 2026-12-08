@@ -101,6 +101,10 @@ public final class CoreTests {
                 CoreTests::rejectSharePair);
         run("Password protection is optional for existing journals", () -> withJournal(AppLockTests::startsUnprotected));
         run("New passwords must be valid and confirmed", () -> withJournal(AppLockTests::validatesNewPassword));
+        run("New passwords with only invisible variation selectors and whitespace are rejected",
+                () -> withJournal(AppLockTests::rejectsInvisibleVariationSelectors));
+        run("Previously saved passwords with only invisible variation selectors still unlock the app",
+                () -> withJournal(AppLockTests::acceptsPreviouslySavedVariationSelectors));
         run("Returning to the app or restarting requires a fresh unlock",
                 () -> withJournal(AppLockTests::locksOnReturnAndRestart));
         run("Changing the password requires the current one and invalidates earlier sessions",
@@ -114,7 +118,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("56 tests passed.");
+        System.out.println("58 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {

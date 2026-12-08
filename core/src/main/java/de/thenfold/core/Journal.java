@@ -273,7 +273,7 @@ public final class Journal {
                 && codePoint != '\u0085' && codePoint != '\u00AD'
                 && !(codePoint >= '\u200B' && codePoint <= '\u200D')
                 && codePoint != '\u2060' && codePoint != '\uFEFF' && !isBidiControl(codePoint)
-                && !isVariationSelector(codePoint));
+                && !UnicodeCharacters.isVariationSelector(codePoint));
     }
 
     private static boolean isNonWhitespace(int codePoint) {
@@ -284,12 +284,6 @@ public final class Journal {
         return codePoint == '\u061C' || codePoint == '\u200E' || codePoint == '\u200F'
                 || (codePoint >= '\u202A' && codePoint <= '\u202E')
                 || (codePoint >= '\u2066' && codePoint <= '\u2069');
-    }
-
-    private static boolean isVariationSelector(int codePoint) {
-        return (codePoint >= 0x180B && codePoint <= 0x180D) || codePoint == 0x180F
-                || (codePoint >= 0xFE00 && codePoint <= 0xFE0F)
-                || (codePoint >= 0xE0100 && codePoint <= 0xE01EF);
     }
 
     /** Saves against the caller's known revision, using zero for a new entry. */

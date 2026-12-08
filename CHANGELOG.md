@@ -6,6 +6,10 @@
 
 - Set an optional password in Settings to lock Thenfold when you leave it and require the password when you return. Changing the password or turning off protection requires the current password.
 
+### Fixed
+
+- Thenfold now rejects new passwords made up only of whitespace and invisible Unicode variation selectors.
+
 ## 0.0.6-alpha.1
 
 ### Added

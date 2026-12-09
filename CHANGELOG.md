@@ -8,6 +8,7 @@
 - Thenfold now restores history backups repacked inside a timestamped top-level folder such as `Thenfold 2026-01-03 08:17`.
 - Thenfold now restores repacked history backups with extra `./` components in their ZIP paths.
 - Thenfold now restores repacked history backups that contain `.DS_Store` files from macOS Finder.
+- Thenfold now restores repacked history backups that contain macOS AppleDouble metadata in the `__MACOSX` folder.
 - Selecting the original photo again now repairs a damaged copy in the journal so you can export your history.
 - When you replace a flag emoji such as the flag of Scotland or Wales, the version comparison now highlights both the old and new emoji in full.
 - The version comparison now highlights both emoji in full when you replace the head-shaking emoji (🙂‍↔️) with a smiling face (🙂), or the other way around.

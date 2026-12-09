@@ -30,6 +30,7 @@ import java.util.zip.ZipOutputStream;
 final class HistoryBackup implements AutoCloseable {
     private static final String MANIFEST = "thenfold-history";
     private static final String FINDER_METADATA = ".DS_Store";
+    private static final String APPLEDOUBLE_DIRECTORY = "__MACOSX/";
     private static final int FORMAT_VERSION = 1;
     private static final Pattern CURRENT_DIRECTORY_COMPONENTS = Pattern.compile("(^|/)(?:\\./)+");
     private static final Pattern MANIFEST_PATH = Pattern.compile("(?:(?![A-Za-z]:|\\.{1,2}/)[^/\\\\]+/)?" + MANIFEST);
@@ -91,7 +92,7 @@ final class HistoryBackup implements AutoCloseable {
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
                 String name = relativeName(entry);
-                if (isFinderMetadata(name, root)) {
+                if (isMacMetadata(entry, name, root)) {
                     continue;
                 }
                 if (name.startsWith(root)) {
@@ -102,8 +103,7 @@ final class HistoryBackup implements AutoCloseable {
                 if (MANIFEST.equals(name)) {
                     continue;
                 }
-                if (entry.isDirectory() && entry.getSize() == 0
-                        && (name.isEmpty() || DIRECTORY_NAME.matcher(name).matches())) {
+                if (entry.isDirectory() && entry.getSize() == 0 && isBackupDirectory(name)) {
                     continue;
                 }
                 if (!RECORD_NAME.matcher(name).matches()) {
@@ -132,6 +132,38 @@ final class HistoryBackup implements AutoCloseable {
         return CURRENT_DIRECTORY_COMPONENTS.matcher(entry.getName()).replaceAll("$1");
     }
 
+    private static boolean isBackupDirectory(String name) {
+        return name.isEmpty() || DIRECTORY_NAME.matcher(name).matches();
+    }
+
+    private static boolean isMacMetadata(ZipEntry entry, String name, String root) {
+        return isFinderMetadata(name, root) || (name.startsWith(APPLEDOUBLE_DIRECTORY)
+                && isAppleDoubleMetadata(entry, name.substring(APPLEDOUBLE_DIRECTORY.length()), root));
+    }
+
+    private static boolean isAppleDoubleMetadata(ZipEntry entry, String name, String root) {
+        if (entry.isDirectory()) {
+            return entry.getSize() == 0 && (name.isEmpty()
+                    || (name.startsWith(root) && isBackupDirectory(name.substring(root.length()))));
+        }
+
+        // AppleDouble files use the original path with a ._ prefix on the filename.
+        int filenameStart = name.lastIndexOf('/') + 1;
+        if (!name.startsWith("._", filenameStart)) {
+            return false;
+        }
+        String original = name.substring(0, filenameStart) + name.substring(filenameStart + 2);
+        if ((original + "/").equals(root) || isFinderMetadata(original, root)) {
+            return true;
+        }
+        if (!original.startsWith(root)) {
+            return false;
+        }
+        String relative = original.substring(root.length());
+        return MANIFEST.equals(relative) || RECORD_NAME.matcher(relative).matches()
+                || DIRECTORY_NAME.matcher(relative + "/").matches();
+    }
+
     private static boolean isFinderMetadata(String name, String root) {
         if (FINDER_METADATA.equals(name)) {
             return true;
@@ -140,7 +172,7 @@ final class HistoryBackup implements AutoCloseable {
             return false;
         }
         String folder = name.substring(root.length(), name.length() - FINDER_METADATA.length());
-        return folder.isEmpty() || DIRECTORY_NAME.matcher(folder).matches();
+        return isBackupDirectory(folder);
     }
 
     private static int readManifest(ZipFile zip, ZipEntry entry, String root) throws IOException {
@@ -151,7 +183,7 @@ final class HistoryBackup implements AutoCloseable {
             }
             int count = input.readInt();
             long files = zip.stream()
-                    .filter(file -> !file.isDirectory() && !isFinderMetadata(relativeName(file), root))
+                    .filter(file -> !file.isDirectory() && !isMacMetadata(file, relativeName(file), root))
                     .count();
             if (count != files - 1 || input.read() != -1 || checked.getChecksum().getValue() != entry.getCrc()) {
                 throw new IOException("The history backup manifest is damaged.");

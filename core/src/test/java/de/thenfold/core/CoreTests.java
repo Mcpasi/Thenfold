@@ -29,6 +29,7 @@ public final class CoreTests {
     private static final Instant SECOND_DATE = Instant.parse("2026-01-05T13:22:05Z");
     private static final byte[] FIRST_PHOTO = {11, 12, 13, 14};
     private static final byte[] SECOND_PHOTO = {21, 22, 23, 24};
+    private static final UUID REPACKED_ENTRY = UUID.fromString("cc5f2844-c8ac-4267-975b-b26c9632da8c");
 
     public static void main(String[] args) throws Exception {
         run("Text, timestamps, and versions survive a restart", CoreTests::reopenJournal);
@@ -91,6 +92,16 @@ public final class CoreTests {
             restoreRepackedHistory(prefix, StandardCharsets.UTF_8,
                     ".DS_Store", prefix + ".DS_Store", prefix + "photos/.DS_Store");
         });
+        run("Repacked backups with AppleDouble metadata can be restored", () -> {
+            restoreRepackedHistory("", StandardCharsets.UTF_8,
+                    "__MACOSX/", "__MACOSX/._thenfold-history", "__MACOSX/entries/", "__MACOSX/._entries");
+            String prefix = "Thenfold History/";
+            String metadata = "__MACOSX/" + prefix;
+            String metadataEntry = metadata + "entries/" + REPACKED_ENTRY + "/";
+            restoreRepackedHistory(prefix, StandardCharsets.UTF_8, "__MACOSX/", "__MACOSX/._Thenfold History",
+                    metadata, metadata + "._thenfold-history", metadata + "entries/", metadataEntry,
+                    metadataEntry + "._1.rev");
+        });
         run("Repeated imports merge history without creating duplicates", CoreTests::mergeHistory);
         run("A version conflict aborts the entire import", CoreTests::rejectConflictingHistory);
         run("Import rejects invalid and truncated backups", CoreTests::rejectInvalidBackups);
@@ -146,7 +157,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("70 tests passed.");
+        System.out.println("71 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -778,7 +789,7 @@ public final class CoreTests {
             throws IOException {
         withJournal(directory -> {
             Journal source = journal(directory.resolve("source"), FIRST_DATE);
-            UUID entry = UUID.randomUUID();
+            UUID entry = REPACKED_ENTRY;
             Revision original = source.save(entry, 0, "Eintrag mit Foto", photo(FIRST_PHOTO));
             Revisit reflection = source.saveRevisit(entry, 1, UUID.randomUUID(), "Mein Rückblick");
 
@@ -795,8 +806,17 @@ public final class CoreTests {
                     output.closeEntry();
                 }
                 for (String metadataPath : metadataPaths) {
-                    output.putNextEntry(new ZipEntry(metadataPath));
-                    output.write(new byte[] {0, 0, 0, 1, 'B', 'u', 'd', '1'});
+                    ZipEntry metadata = new ZipEntry(metadataPath);
+                    output.putNextEntry(metadata);
+                    if (!metadata.isDirectory()) {
+                        if (metadataPath.startsWith("__MACOSX/")) {
+                            // AppleDouble header with no metadata entries.
+                            output.write(new byte[] {0, 5, 0x16, 7, 0, 2, 0, 0});
+                            output.write(new byte[18]);
+                        } else {
+                            output.write(new byte[] {0, 0, 0, 1, 'B', 'u', 'd', '1'});
+                        }
+                    }
                     output.closeEntry();
                 }
                 byte[] buffer = new byte[1024];
@@ -886,11 +906,14 @@ public final class CoreTests {
             byte[] parentDirectory = rewriteBackupEntry(complete, revisionPath,
                     "entries/./" + entry + "/../" + entry + "/1.rev", null);
             byte[] metadataInsteadOfRevision = rewriteBackupEntry(complete, revisionPath, ".DS_Store", null);
+            byte[] appleDoubleInsteadOfRevision = rewriteBackupEntry(complete, revisionPath,
+                    "__MACOSX/entries/" + entry + "/._1.rev", null);
             byte[] unsupported = rewriteBackupEntry(complete, "thenfold-history", "thenfold-history",
                     new byte[] {0, 0, 0, 2, 0, 0, 0, 1});
 
             for (byte[] invalid : new byte[][] {
-                    {1, 2, 3}, truncated, traversal, parentDirectory, metadataInsteadOfRevision, unsupported}) {
+                    {1, 2, 3}, truncated, traversal, parentDirectory, metadataInsteadOfRevision,
+                    appleDoubleInsteadOfRevision, unsupported}) {
                 expect(IOException.class, () -> target.importHistory(new ByteArrayInputStream(invalid)));
                 assert target.latestEntries().isEmpty();
             }

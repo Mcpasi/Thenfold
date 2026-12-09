@@ -29,8 +29,8 @@ import java.util.zip.ZipOutputStream;
 
 final class HistoryBackup implements AutoCloseable {
     private static final String MANIFEST = "thenfold-history";
-    private static final String RELATIVE_ROOT = "./";
     private static final int FORMAT_VERSION = 1;
+    private static final Pattern CURRENT_DIRECTORY_COMPONENTS = Pattern.compile("(^|/)(?:\\./)+");
     private static final Pattern MANIFEST_PATH = Pattern.compile("(?:(?![A-Za-z]:|\\.{1,2}/)[^/\\\\]+/)?" + MANIFEST);
     private static final String UUID_NAME = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
     private static final Pattern RECORD_NAME = Pattern.compile(
@@ -124,8 +124,8 @@ final class HistoryBackup implements AutoCloseable {
     }
 
     private static String relativeName(ZipEntry entry) {
-        String name = entry.getName();
-        return name.startsWith(RELATIVE_ROOT) ? name.substring(RELATIVE_ROOT.length()) : name;
+        // ZIP tools can preserve current-directory components anywhere in a file path.
+        return CURRENT_DIRECTORY_COMPONENTS.matcher(entry.getName()).replaceAll("$1");
     }
 
     private static int readManifest(ZipFile zip, ZipEntry entry) throws IOException {

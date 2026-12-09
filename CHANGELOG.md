@@ -6,6 +6,7 @@
 
 - Thenfold now rejects entries without a photo when their text consists only of whitespace, including Unicode Next Line characters (U+0085).
 - Thenfold now restores history backups repacked inside a timestamped top-level folder such as `Thenfold 2026-01-03 08:17`.
+- Thenfold now restores repacked history backups with extra `./` components in their ZIP paths.
 - Selecting the original photo again now repairs a damaged copy in the journal so you can export your history.
 - When you replace a flag emoji such as the flag of Scotland or Wales, the version comparison now highlights both the old and new emoji in full.
 - The version comparison now highlights both emoji in full when you replace the head-shaking emoji (🙂‍↔️) with a smiling face (🙂), or the other way around.

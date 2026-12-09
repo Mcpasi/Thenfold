@@ -72,6 +72,11 @@ public final class CoreTests {
                 () -> restoreRepackedHistory("", StandardCharsets.UTF_8));
         run("Repacked backups with ZIP paths starting with ./ can be restored",
                 () -> restoreRepackedHistory("./", StandardCharsets.UTF_8));
+        run("Repacked backups with extra ./ components in ZIP paths can be restored", () -> {
+            restoreRepackedHistory("Thenfold History/./", StandardCharsets.UTF_8);
+            restoreRepackedHistory("./Thenfold History/./", StandardCharsets.UTF_8);
+            restoreRepackedHistory("././Thenfold History/", StandardCharsets.UTF_8);
+        });
         run("Repacked backups inside a parent folder can be restored", () -> {
             restoreRepackedHistory("Thenfold History/", StandardCharsets.UTF_8);
             restoreRepackedHistory("./Sicherung für Dezember/", StandardCharsets.UTF_8);
@@ -135,7 +140,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("67 tests passed.");
+        System.out.println("69 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -864,11 +869,14 @@ public final class CoreTests {
             source.save(entry, 0, "Eintrag", PhotoEdit.KEEP);
             byte[] complete = backup(source);
             byte[] truncated = Arrays.copyOf(complete, complete.length - 22);
-            byte[] traversal = rewriteBackupEntry(complete, "entries/" + entry + "/1.rev", "../outside.rev", null);
+            String revisionPath = "entries/" + entry + "/1.rev";
+            byte[] traversal = rewriteBackupEntry(complete, revisionPath, "../outside.rev", null);
+            byte[] parentDirectory = rewriteBackupEntry(complete, revisionPath,
+                    "entries/./" + entry + "/../" + entry + "/1.rev", null);
             byte[] unsupported = rewriteBackupEntry(complete, "thenfold-history", "thenfold-history",
                     new byte[] {0, 0, 0, 2, 0, 0, 0, 1});
 
-            for (byte[] invalid : new byte[][] {{1, 2, 3}, truncated, traversal, unsupported}) {
+            for (byte[] invalid : new byte[][] {{1, 2, 3}, truncated, traversal, parentDirectory, unsupported}) {
                 expect(IOException.class, () -> target.importHistory(new ByteArrayInputStream(invalid)));
                 assert target.latestEntries().isEmpty();
             }

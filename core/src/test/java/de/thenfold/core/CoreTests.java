@@ -86,6 +86,7 @@ public final class CoreTests {
         run("The diff preserves line breaks, whitespace, and Unicode", CoreTests::exactDiff);
         run("The diff handles large edits", CoreTests::largeDiff);
         run("The diff marks changed flag emoji in full", CoreTests::flagDiff);
+        run("The diff marks changed subdivision flag emoji in full", CoreTests::subdivisionFlagDiff);
         run("The diff marks the whole emoji when its skin tone changes", CoreTests::skinToneDiff);
         run("The diff marks changed keycap emoji in full", CoreTests::keycapDiff);
         run("A share card can show a single earlier version", CoreTests::shareOneVersion);
@@ -126,7 +127,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("62 tests passed.");
+        System.out.println("63 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -982,6 +983,13 @@ public final class CoreTests {
         assertEmojiReplacement("🇩🇪", "🇩🇰");
     }
 
+    private static void subdivisionFlagDiff() {
+        String scotland = "🏴\uDB40\uDC67\uDB40\uDC62\uDB40\uDC73\uDB40\uDC63\uDB40\uDC74\uDB40\uDC7F";
+        String wales = "🏴\uDB40\uDC67\uDB40\uDC62\uDB40\uDC77\uDB40\uDC6C\uDB40\uDC73\uDB40\uDC7F";
+        assertEmojiReplacement(scotland, wales);
+        assertEmojiReplacement("Trip", wales, "🏴", scotland);
+    }
+
     private static void skinToneDiff() {
         assertEmojiReplacement("👍🏻", "👍🏽");
         assertEmojiReplacement("☝️", "☝🏽");
@@ -1113,14 +1121,15 @@ public final class CoreTests {
 
     private static void assertEmojiReplacement(String prefix, String before, String after, String suffix) {
         List<TextDiff.Part> diff = TextDiff.between(prefix + before + suffix, prefix + after + suffix);
-        assert diff.size() == 4;
+        assert diff.size() == 4 : "Expected four diff parts but found " + diff.size();
         assert diff.get(0).kind() == TextDiff.Kind.UNCHANGED && diff.get(0).text().equals(prefix)
-                : "Unveränderter Anfang ist „" + diff.get(0).text() + "“";
+                : "Expected the text before the emoji to be unchanged.";
         assert diff.get(1).kind() == TextDiff.Kind.REMOVED && diff.get(1).text().equals(before)
-                : "Entfernt wurde „" + diff.get(1).text() + "“ statt „" + before + "“";
+                : "Expected the entire old emoji to be marked as removed.";
         assert diff.get(2).kind() == TextDiff.Kind.ADDED && diff.get(2).text().equals(after)
-                : "Hinzugefügt wurde „" + diff.get(2).text() + "“ statt „" + after + "“";
-        assert diff.get(3).kind() == TextDiff.Kind.UNCHANGED && diff.get(3).text().equals(suffix);
+                : "Expected the entire new emoji to be marked as added.";
+        assert diff.get(3).kind() == TextDiff.Kind.UNCHANGED && diff.get(3).text().equals(suffix)
+                : "Expected the text after the emoji to be unchanged.";
     }
 
     private static void assertReconstructs(String before, String after) {

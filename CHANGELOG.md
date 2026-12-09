@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.8-alpha.1
+
+### Fixed
+
+- When you replace a flag emoji such as the flag of Scotland or Wales, the version comparison now highlights both the old and new emoji in full.
+
 ## 0.0.7-alpha.1
 
 ### Added

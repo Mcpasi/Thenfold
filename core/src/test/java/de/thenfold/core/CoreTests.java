@@ -85,6 +85,12 @@ public final class CoreTests {
                 () -> restoreRepackedHistory("Thenfold 2026-01-03 08:17/", StandardCharsets.UTF_8));
         run("Repacked backups with CP437 folder names can be restored",
                 () -> restoreRepackedHistory("Sicherung für Dezember/", Charset.forName("IBM437")));
+        run("Repacked backups with .DS_Store files can be restored", () -> {
+            restoreRepackedHistory("", StandardCharsets.UTF_8, ".DS_Store", "entries/.DS_Store");
+            String prefix = "Thenfold History/";
+            restoreRepackedHistory(prefix, StandardCharsets.UTF_8,
+                    ".DS_Store", prefix + ".DS_Store", prefix + "photos/.DS_Store");
+        });
         run("Repeated imports merge history without creating duplicates", CoreTests::mergeHistory);
         run("A version conflict aborts the entire import", CoreTests::rejectConflictingHistory);
         run("Import rejects invalid and truncated backups", CoreTests::rejectInvalidBackups);
@@ -140,7 +146,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("69 tests passed.");
+        System.out.println("70 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -768,7 +774,8 @@ public final class CoreTests {
         });
     }
 
-    private static void restoreRepackedHistory(String prefix, Charset charset) throws IOException {
+    private static void restoreRepackedHistory(String prefix, Charset charset, String... metadataPaths)
+            throws IOException {
         withJournal(directory -> {
             Journal source = journal(directory.resolve("source"), FIRST_DATE);
             UUID entry = UUID.randomUUID();
@@ -785,6 +792,11 @@ public final class CoreTests {
                 for (String folder : Arrays.asList("entries/", "entries/" + entry + "/",
                         "entries/" + entry + "/revisits/", "photos/")) {
                     output.putNextEntry(new ZipEntry(prefix + folder));
+                    output.closeEntry();
+                }
+                for (String metadataPath : metadataPaths) {
+                    output.putNextEntry(new ZipEntry(metadataPath));
+                    output.write(new byte[] {0, 0, 0, 1, 'B', 'u', 'd', '1'});
                     output.closeEntry();
                 }
                 byte[] buffer = new byte[1024];
@@ -873,10 +885,12 @@ public final class CoreTests {
             byte[] traversal = rewriteBackupEntry(complete, revisionPath, "../outside.rev", null);
             byte[] parentDirectory = rewriteBackupEntry(complete, revisionPath,
                     "entries/./" + entry + "/../" + entry + "/1.rev", null);
+            byte[] metadataInsteadOfRevision = rewriteBackupEntry(complete, revisionPath, ".DS_Store", null);
             byte[] unsupported = rewriteBackupEntry(complete, "thenfold-history", "thenfold-history",
                     new byte[] {0, 0, 0, 2, 0, 0, 0, 1});
 
-            for (byte[] invalid : new byte[][] {{1, 2, 3}, truncated, traversal, parentDirectory, unsupported}) {
+            for (byte[] invalid : new byte[][] {
+                    {1, 2, 3}, truncated, traversal, parentDirectory, metadataInsteadOfRevision, unsupported}) {
                 expect(IOException.class, () -> target.importHistory(new ByteArrayInputStream(invalid)));
                 assert target.latestEntries().isEmpty();
             }

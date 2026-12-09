@@ -29,6 +29,7 @@ import java.util.zip.ZipOutputStream;
 
 final class HistoryBackup implements AutoCloseable {
     private static final String MANIFEST = "thenfold-history";
+    private static final String FINDER_METADATA = ".DS_Store";
     private static final int FORMAT_VERSION = 1;
     private static final Pattern CURRENT_DIRECTORY_COMPONENTS = Pattern.compile("(^|/)(?:\\./)+");
     private static final Pattern MANIFEST_PATH = Pattern.compile("(?:(?![A-Za-z]:|\\.{1,2}/)[^/\\\\]+/)?" + MANIFEST);
@@ -82,14 +83,17 @@ final class HistoryBackup implements AutoCloseable {
             if (manifest == null || manifest.getSize() != 2 * Integer.BYTES) {
                 throw new IOException("The Thenfold history backup manifest is missing or invalid.");
             }
-            int expected = readManifest(zip, manifest);
             String manifestPath = relativeName(manifest);
             String root = manifestPath.substring(0, manifestPath.length() - MANIFEST.length());
+            int expected = readManifest(zip, manifest, root);
 
             Enumeration<? extends ZipEntry> entries = zip.entries();
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
                 String name = relativeName(entry);
+                if (isFinderMetadata(name, root)) {
+                    continue;
+                }
                 if (name.startsWith(root)) {
                     name = name.substring(root.length());
                 } else if (!name.isEmpty()) {
@@ -128,14 +132,27 @@ final class HistoryBackup implements AutoCloseable {
         return CURRENT_DIRECTORY_COMPONENTS.matcher(entry.getName()).replaceAll("$1");
     }
 
-    private static int readManifest(ZipFile zip, ZipEntry entry) throws IOException {
+    private static boolean isFinderMetadata(String name, String root) {
+        if (FINDER_METADATA.equals(name)) {
+            return true;
+        }
+        if (!name.endsWith("/" + FINDER_METADATA) || !name.startsWith(root)) {
+            return false;
+        }
+        String folder = name.substring(root.length(), name.length() - FINDER_METADATA.length());
+        return folder.isEmpty() || DIRECTORY_NAME.matcher(folder).matches();
+    }
+
+    private static int readManifest(ZipFile zip, ZipEntry entry, String root) throws IOException {
         try (CheckedInputStream checked = checkedInput(zip, entry)) {
             DataInputStream input = new DataInputStream(checked);
             if (input.readInt() != FORMAT_VERSION) {
                 throw new IOException("Unsupported history backup version.");
             }
             int count = input.readInt();
-            long files = zip.stream().filter(file -> !file.isDirectory()).count();
+            long files = zip.stream()
+                    .filter(file -> !file.isDirectory() && !isFinderMetadata(relativeName(file), root))
+                    .count();
             if (count != files - 1 || input.read() != -1 || checked.getChecksum().getValue() != entry.getCrc()) {
                 throw new IOException("The history backup manifest is damaged.");
             }

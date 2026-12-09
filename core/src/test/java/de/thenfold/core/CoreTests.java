@@ -74,6 +74,8 @@ public final class CoreTests {
             restoreRepackedHistory("Thenfold History/", StandardCharsets.UTF_8);
             restoreRepackedHistory("./Sicherung für Dezember/", StandardCharsets.UTF_8);
         });
+        run("Repacked backups inside a timestamped folder can be restored",
+                () -> restoreRepackedHistory("Thenfold 2026-01-03 08:17/", StandardCharsets.UTF_8));
         run("Repacked backups with CP437 folder names can be restored",
                 () -> restoreRepackedHistory("Sicherung für Dezember/", Charset.forName("IBM437")));
         run("Repeated imports merge history without creating duplicates", CoreTests::mergeHistory);
@@ -129,7 +131,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("65 tests passed.");
+        System.out.println("66 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {

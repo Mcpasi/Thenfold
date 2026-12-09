@@ -31,7 +31,7 @@ final class HistoryBackup implements AutoCloseable {
     private static final String MANIFEST = "thenfold-history";
     private static final String RELATIVE_ROOT = "./";
     private static final int FORMAT_VERSION = 1;
-    private static final Pattern MANIFEST_PATH = Pattern.compile("(?:(?!\\.{1,2}/)[^/\\\\:]+/)?" + MANIFEST);
+    private static final Pattern MANIFEST_PATH = Pattern.compile("(?:(?![A-Za-z]:|\\.{1,2}/)[^/\\\\]+/)?" + MANIFEST);
     private static final String UUID_NAME = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
     private static final Pattern RECORD_NAME = Pattern.compile(
             "entries/" + UUID_NAME + "/(?:[1-9][0-9]{0,9}\\.rev|revisits/" + UUID_NAME + "\\.revisit)"

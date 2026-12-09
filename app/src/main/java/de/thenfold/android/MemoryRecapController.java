@@ -285,13 +285,25 @@ final class MemoryRecapController {
             this.id = id;
             this.revision = revision;
             this.photo = photo;
-            String text = revision.text().trim();
-            if (!Journal.hasText(text)) {
-                text = "";
-            } else if (text.codePointCount(0, text.length()) > 280) {
-                text = text.substring(0, text.offsetByCodePoints(0, 280)) + "…";
+            String text = revision.text();
+            int start = 0;
+            int end = text.length();
+            while (start < end && isPreviewWhitespace(text.charAt(start))) {
+                start++;
             }
-            excerpt = text;
+            while (start < end && isPreviewWhitespace(text.charAt(end - 1))) {
+                end--;
+            }
+            if (text.codePointCount(start, end) > 280) {
+                excerpt = text.substring(start, text.offsetByCodePoints(start, 280)) + "…";
+            } else {
+                excerpt = text.substring(start, end);
+            }
+        }
+
+        private static boolean isPreviewWhitespace(char character) {
+            // Include the Unicode Next Line character along with space separators and ASCII whitespace.
+            return character <= ' ' || character == '\u0085' || Character.isSpaceChar(character);
         }
     }
 }

@@ -7,6 +7,10 @@
 - Set up automatic memory recaps in Settings with daily, weekly, monthly, or random delivery. Choose which saved versions can appear or turn recaps off.
 - Recaps appear in Thenfold while you use the journal and can appear as Android notifications in the background. Use **How do I see this today?** to write a Revisit reflection on the version shown.
 
+### Fixed
+
+- Memory recap previews now show the entry text even when it starts with non-breaking spaces or other Unicode whitespace.
+
 ## 0.0.8-alpha.1
 
 ### Fixed

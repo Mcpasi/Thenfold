@@ -52,6 +52,8 @@ public final class CoreTests {
         run("Stale edits leave saved versions intact", CoreTests::rejectStaleSave);
         run("An interrupted photo import leaves the existing version intact", CoreTests::interruptedImport);
         run("Entries need text or a photo", CoreTests::requireContent);
+        run("Entries without a photo reject blank text containing Unicode Next Line characters",
+                CoreTests::rejectEntryWithOnlyNextLines);
         run("A reflection stays linked to its version across edits and restarts",
                 CoreTests::revisitPastRevision);
         run("Reflections remain separate and sorted by date", CoreTests::orderRevisits);
@@ -480,6 +482,23 @@ public final class CoreTests {
             assert journal.save(id, 0, "", photo(FIRST_PHOTO)).hasPhoto();
             expect(IllegalArgumentException.class, () -> journal.save(id, 1, "", PhotoEdit.REMOVE));
             assert journal.history(id).size() == 1;
+        });
+    }
+
+    private static void rejectEntryWithOnlyNextLines() throws IOException {
+        withJournal(directory -> {
+            UUID id = UUID.randomUUID();
+            Journal journal = journal(directory, FIRST_DATE);
+
+            expect(IllegalArgumentException.class, () -> journal.save(id, 0, "\u0085", PhotoEdit.KEEP));
+            expect(IllegalArgumentException.class,
+                    () -> journal.save(id, 0, " \t\u0085\n", PhotoEdit.KEEP));
+            assert journal.latestEntries().isEmpty();
+
+            String text = "First line\u0085Second line";
+            journal.save(id, 0, text, PhotoEdit.KEEP);
+            assert journal.history(id).get(0).text().equals(text);
+            assert journal.save(UUID.randomUUID(), 0, "\u0085", photo(FIRST_PHOTO)).hasPhoto();
         });
     }
 

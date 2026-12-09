@@ -101,7 +101,8 @@ final class TimelinePage extends LinearLayout {
             boolean newDay = position == 0 || !date.equals(ui.date(getItem(position - 1)));
             row.date.setVisibility(newDay ? View.VISIBLE : View.GONE);
             row.date.setText(date);
-            row.summary.setText(Journal.hasText(revision.text()) ? revision.text().trim() : ui.string(R.string.photo_entry));
+            row.summary.setText(revision.hasPhoto() && !Journal.hasText(revision.text())
+                    ? ui.string(R.string.photo_entry) : revision.text().trim());
             row.metadata.setText(ui.string(R.string.entry_summary, ui.time(revision), ui.versions(revision.number())));
             row.photo.setVisibility(revision.hasPhoto() ? View.VISIBLE : View.GONE);
             PhotoPreview.show(row.photo, session.photoOf(revision), 192, ImageView.ScaleType.CENTER_CROP);

@@ -268,16 +268,16 @@ public final class Journal {
      * bidi controls, and variation selectors.
      */
     public static boolean hasRevisitText(String text) {
-        // Java's whitespace checks omit the Unicode NEXT LINE character.
         return text.codePoints().anyMatch(codePoint -> isNonWhitespace(codePoint)
-                && codePoint != '\u0085' && codePoint != '\u00AD'
+                && codePoint != '\u00AD'
                 && !(codePoint >= '\u200B' && codePoint <= '\u200D')
                 && codePoint != '\u2060' && codePoint != '\uFEFF' && !isBidiControl(codePoint)
                 && !UnicodeCharacters.isVariationSelector(codePoint));
     }
 
     private static boolean isNonWhitespace(int codePoint) {
-        return !Character.isWhitespace(codePoint) && !Character.isSpaceChar(codePoint);
+        // Java's whitespace checks omit the Unicode NEXT LINE character.
+        return codePoint != '\u0085' && !Character.isWhitespace(codePoint) && !Character.isSpaceChar(codePoint);
     }
 
     private static boolean isBidiControl(int codePoint) {

@@ -313,8 +313,9 @@ final class MemoryRecapController {
         }
 
         private static boolean isPreviewWhitespace(char character) {
-            // Include the Unicode Next Line character along with space separators and ASCII whitespace.
-            return character <= ' ' || character == '\u0085' || Character.isSpaceChar(character);
+            // Next Line and zero-width spaces also count as whitespace at the edges of a preview.
+            return character <= ' ' || character == '\u0085' || character == '\u200B'
+                    || Character.isSpaceChar(character);
         }
     }
 }

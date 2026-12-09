@@ -11,6 +11,7 @@
 
 - Memory recap previews now show the entry text even when it starts with non-breaking spaces or other Unicode whitespace.
 - Shortening memory recap previews now keeps emoji and accents intact in the app and Android notifications.
+- Memory recap previews now show the saved text after leading zero-width spaces in the app and Android notifications.
 
 ## 0.0.8-alpha.1
 

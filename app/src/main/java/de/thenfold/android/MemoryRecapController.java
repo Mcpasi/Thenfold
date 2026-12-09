@@ -29,6 +29,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Serializes recap settings, selection, and dismissal across the activity and the system job. */
 final class MemoryRecapController {
@@ -276,6 +278,9 @@ final class MemoryRecapController {
     }
 
     static final class Recap {
+        private static final int MAX_EXCERPT_CODE_POINTS = 280;
+        private static final Pattern GRAPHEME = Pattern.compile("\\X");
+
         final UUID id;
         final Revision revision;
         final Path photo;
@@ -294,8 +299,14 @@ final class MemoryRecapController {
             while (start < end && isPreviewWhitespace(text.charAt(end - 1))) {
                 end--;
             }
-            if (text.codePointCount(start, end) > 280) {
-                excerpt = text.substring(start, text.offsetByCodePoints(start, 280)) + "…";
+            if (text.codePointCount(start, end) > MAX_EXCERPT_CODE_POINTS) {
+                int limit = text.offsetByCodePoints(start, MAX_EXCERPT_CODE_POINTS);
+                Matcher graphemes = GRAPHEME.matcher(text).region(start, end);
+                int excerptEnd = start;
+                while (graphemes.find() && graphemes.end() <= limit) {
+                    excerptEnd = graphemes.end();
+                }
+                excerpt = text.substring(start, excerptEnd) + "…";
             } else {
                 excerpt = text.substring(start, end);
             }

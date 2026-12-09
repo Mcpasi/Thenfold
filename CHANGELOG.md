@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Selecting the original photo again now repairs a damaged copy in the journal so you can export your history.
 - When you replace a flag emoji such as the flag of Scotland or Wales, the version comparison now highlights both the old and new emoji in full.
 - The version comparison now highlights both emoji in full when you replace the head-shaking emoji (🙂‍↔️) with a smiling face (🙂), or the other way around.
 

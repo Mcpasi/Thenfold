@@ -483,8 +483,8 @@ public final class Journal {
             }
             String key = photoKey(digest);
             Path photo = photos.resolve(key);
-            if (Files.notExists(photo)) {
-                Files.move(pending, photo, StandardCopyOption.ATOMIC_MOVE);
+            if (Files.notExists(photo) || !key.equals(storedPhotoKey(photo))) {
+                Files.move(pending, photo, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             }
             return key;
         } finally {
@@ -497,6 +497,12 @@ public final class Journal {
         if (Files.size(photo) == 0) {
             throw new IOException("A photo is empty.");
         }
+        if (!key.equals(storedPhotoKey(photo))) {
+            throw new IOException("A photo does not match its stored key.");
+        }
+    }
+
+    private static String storedPhotoKey(Path photo) throws IOException {
         MessageDigest digest = sha256();
         try (DigestInputStream input = new DigestInputStream(Files.newInputStream(photo), digest)) {
             byte[] buffer = new byte[64 * 1024];
@@ -504,9 +510,7 @@ public final class Journal {
                 // Reading the bytes updates the digest.
             }
         }
-        if (!key.equals(photoKey(digest))) {
-            throw new IOException("A photo does not match its stored key.");
-        }
+        return photoKey(digest);
     }
 
     private static String photoKey(MessageDigest digest) {

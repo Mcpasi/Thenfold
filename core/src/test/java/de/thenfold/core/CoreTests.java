@@ -33,6 +33,7 @@ public final class CoreTests {
     public static void main(String[] args) throws Exception {
         run("Text, timestamps, and versions survive a restart", CoreTests::reopenJournal);
         run("Imported photos remain available in their versions", CoreTests::preservePhotos);
+        run("Selecting the original photo again repairs a damaged saved photo", CoreTests::repairDamagedPhoto);
         run("Saving an unchanged entry keeps its existing version", CoreTests::skipUnchanged);
         run("The chronicle shows the most recently saved entry first", CoreTests::orderChronicle);
         run("The chronicle shows entries in the order they had on the selected date",
@@ -128,7 +129,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("64 tests passed.");
+        System.out.println("65 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -176,6 +177,30 @@ public final class CoreTests {
             assert history.get(1).photoKey().equals(history.get(2).photoKey());
             assert Arrays.equals(Files.readAllBytes(reopened.photoPath(history.get(3))), SECOND_PHOTO);
             assert !history.get(4).hasPhoto();
+        });
+    }
+
+    private static void repairDamagedPhoto() throws IOException {
+        withJournal(directory -> {
+            Journal source = journal(directory.resolve("source"), FIRST_DATE);
+            UUID id = UUID.randomUUID();
+            Revision first = source.save(id, 0, "A day at the lake", photo(FIRST_PHOTO));
+            Revision latest = source.save(id, 1, "Back at the lake", PhotoEdit.KEEP);
+            Files.write(source.photoPath(first), SECOND_PHOTO);
+            expect(IOException.class, () -> backup(source));
+
+            Revision saved = source.save(id, latest.number(), latest.text(), photo(FIRST_PHOTO));
+            assertRevision(latest, saved);
+            assert Arrays.equals(Files.readAllBytes(source.photoPath(first)), FIRST_PHOTO)
+                    : "Selecting the original photo left the damaged bytes in the journal.";
+
+            Journal target = journal(directory.resolve("target"), SECOND_DATE);
+            target.importHistory(new ByteArrayInputStream(backup(source)));
+            List<Revision> restored = target.history(id);
+            assert restored.size() == 2;
+            assertRevision(first, restored.get(0));
+            assertRevision(latest, restored.get(1));
+            assert Arrays.equals(Files.readAllBytes(target.photoPath(restored.get(0))), FIRST_PHOTO);
         });
     }
 

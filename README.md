@@ -11,6 +11,14 @@ To answer your past self, open **History** and tap **How do I see this today?** 
 
 Thenfold keeps entries, reflections, and imported photos in its private app storage. You can open them offline, even after restarting the app. Clearing the app's data or uninstalling it deletes your local archive.
 
+## Set up automatic memory recaps
+
+Open **Settings** → **Automatic memory recaps** and choose **Daily**, **Weekly**, **Monthly**, **Random**, or **Off**. Recaps are off by default. **Random** chooses a new interval of 2 to 14 days each time.
+
+Under **Versions to show**, you can include any saved version, limit recaps to earlier versions, or use only the latest version of each entry. Thenfold chooses a version at random and avoids showing the same version twice in a row when another one is available. If no version qualifies, that recap is skipped.
+
+Recaps appear inside Thenfold while the app is open. If you allow notifications, Thenfold can also show a recap in the Android notification shade while the app is in the background. Android may delay background delivery. With password protection enabled, the notification shows a reminder and the memory opens after you unlock Thenfold. Tap **How do I see this today?** to write a Revisit reflection on the exact version shown. If you open a recap from an **As of…** view, Revisit opens in the current journal.
+
 ## Lock Thenfold with a password
 
 Open **Settings** → **Password protection** → **Set password**. Choose a password of 8 to 256 characters and enter it again to confirm. Once enabled, Thenfold asks for your password the next time you open it or return after switching apps. Thenfold hides its content in screenshots and the recent apps screen while protection is on.
@@ -39,7 +47,7 @@ To build on Linux, you need JDK 17 or later, Android SDK Platform 36, and Androi
 ./build.sh test   # Run the Java tests without the Android SDK
 ```
 
-The APK is signed with a local debug key and is available at `build/thenfold-debug.apk`. The `build/thenfold-core.jar` file contains the models, storage, password protection, and text comparison logic for the JVM. The Android UI and photo picker live in `app`. The platform-independent Java code and its tests live in `core`. The app version is set in the [Android manifest](app/src/main/AndroidManifest.xml).
+The APK is signed with a local debug key and is available at `build/thenfold-debug.apk`. The `build/thenfold-core.jar` file contains the models, storage, password protection, recap scheduling, and text comparison logic for the JVM. The Android UI, photo picker, and notification delivery live in `app`. The platform-independent Java code and its tests live in `core`. The app version is set in the [Android manifest](app/src/main/AndroidManifest.xml).
 
 ## License
 

@@ -10,7 +10,11 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -246,6 +250,29 @@ final class JournalUi {
         button.setBackground(ripple(primary ? accent : accentLight, 14, primary ? 0x30FFFFFF : 0x25773E49));
         button.setOnClickListener(view -> click.run());
         return button;
+    }
+
+    Button settingRow(Runnable click) {
+        Button row = button("", false, click);
+        row.setTextSize(16);
+        row.setTextColor(ink);
+        row.setSingleLine(false);
+        row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        row.setBackground(card(surface, 16));
+        row.setForeground(ripple(Color.TRANSPARENT, 16, 0x25773E49));
+        row.setPaddingRelative(dp(16), dp(12), dp(16), dp(12));
+        row.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_expand, 0);
+        row.setCompoundDrawablePadding(dp(12));
+        return row;
+    }
+
+    void setSettingLabel(Button row, int title, String summary) {
+        String titleText = string(title);
+        SpannableString label = new SpannableString(titleText + "\n" + summary);
+        int start = titleText.length() + 1;
+        label.setSpan(new RelativeSizeSpan(.875f), start, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        label.setSpan(new ForegroundColorSpan(muted), start, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        row.setText(label);
     }
 
     GradientDrawable shape(int color, int radius) {

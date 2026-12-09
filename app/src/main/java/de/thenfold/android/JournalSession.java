@@ -542,14 +542,51 @@ final class JournalSession {
         openRevisit(source, null);
     }
 
+    void writeRecapRevisit(Revision recap, Runnable opened) {
+        UUID entry = recap.entryId();
+        boolean historical = isAsOf();
+        List<Revision> currentChronicle = chronicle;
+        Path draftPhoto = draft == null ? null : draft.imported;
+        work(() -> {
+            List<Revision> revisions = journal().history(entry);
+            Revision source = revisionWithNumber(revisions, recap.number());
+            if (source == null) {
+                throw new IOException("The memory recap version is missing.");
+            }
+            List<Revision> entries = historical ? journal().latestEntries() : currentChronicle;
+            List<Revisit> responses = journal().revisits(entry);
+            Revision latest = revisions.get(revisions.size() - 1);
+            Revision other = latest != source ? latest
+                    : revisions.size() > 1 ? revisions.get(revisions.size() - 2) : null;
+            Comparison selected = Comparison.between(source, other);
+            return () -> {
+                removeDraftFile(draftPhoto);
+                draft = null;
+                clearShare();
+                asOfDate = null;
+                asOfZone = null;
+                chronicle = entries;
+                history = revisions;
+                revisits = responses;
+                comparison = selected;
+                setRevisit(source, new RevisitDraft(UUID.randomUUID(), ""));
+                opened.run();
+            };
+        }, Runnable::run, R.string.error_memory_recap_unavailable);
+    }
+
     private void openRevisit(Revision source, RevisitDraft draft) {
         if (busy || page != Page.HISTORY) {
             return;
         }
+        setRevisit(source, draft);
+        changed();
+    }
+
+    private void setRevisit(Revision source, RevisitDraft draft) {
         revisitSource = source;
         revisitDraft = draft;
         page = Page.REVISIT;
-        changed();
     }
 
     void saveRevisit() {

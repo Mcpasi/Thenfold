@@ -57,6 +57,22 @@ public final class CoreTests {
                 CoreTests::rejectEntryWithOnlyNextLines);
         run("A reflection stays linked to its version across edits and restarts",
                 CoreTests::revisitPastRevision);
+        run("Automatic memory recaps start off for existing journals",
+                () -> withJournal(MemoryRecapTests::startsDisabled));
+        run("Daily, weekly, and monthly recaps follow the local calendar", MemoryRecapTests::followsLocalCalendar);
+        run("Random recaps choose a fresh interval between two and fourteen days",
+                MemoryRecapTests::choosesFreshRandomIntervals);
+        run("A deferred memory recap advances the schedule once", MemoryRecapTests::advancesFromADeferredDelivery);
+        run("Memory recaps select only versions that match the chosen setting",
+                () -> withJournal(MemoryRecapTests::observesVersionChoices));
+        run("Memory recaps handle empty journals and entries with one version",
+                () -> withJournal(MemoryRecapTests::handlesUnavailableVersions));
+        run("A reopened recap still creates a reflection on its exact saved version",
+                () -> withJournal(MemoryRecapTests::restoresTheSelectedVersion));
+        run("Dismissal remembers the previous recap and leaves newer recaps available",
+                () -> withJournal(MemoryRecapTests::remembersTheLastVersionAfterDismissal));
+        run("Changing the version selection or turning recaps off clears the pending recap",
+                MemoryRecapTests::clearsThePendingRecapWhenSettingsChange);
         run("Reflections remain separate and sorted by date", CoreTests::orderRevisits);
         run("Reflections require text and a saved version", CoreTests::validateRevisit);
         run("Reflections reject text containing only invisible whitespace", CoreTests::rejectBlankRevisit);
@@ -157,7 +173,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("71 tests passed.");
+        System.out.println("80 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {

@@ -35,11 +35,13 @@ import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
 import de.thenfold.core.Journal;
+import de.thenfold.core.MemoryRecapSchedule.Frequency;
 import de.thenfold.core.Revision;
 
 import java.time.LocalDate;
 import java.util.Calendar;
 import java.util.Locale;
+import java.util.UUID;
 
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -49,9 +51,11 @@ public final class MainActivity extends Activity {
     private static final int PICK_PHOTO = 1;
     private static final int EXPORT_HISTORY = 2;
     private static final int IMPORT_HISTORY = 3;
+    private static final int RECAP_NOTIFICATIONS = 4;
     private static final String JOURNAL_STATE = "journal_state";
     private static final String PICKER_REQUEST = "picker_request";
     private static final String PICKER_URI = "picker_uri";
+    private static final String RECAP_REQUEST = "recap_request";
     private static final Object LOADING = new Object();
     private static final Object LOAD_FAILED = new Object();
 
@@ -59,19 +63,24 @@ public final class MainActivity extends Activity {
     private AppLanguage language;
     private JournalUi ui;
     private AppAccess access;
+    private MemoryRecapController recaps;
     private JournalSession session;
     private Bundle savedJournalState;
     private int pendingPickerRequest;
     private Uri pendingPickerUri;
+    private UUID pendingRecapRequest;
     private LinearLayout shell;
     private FrameLayout body;
     private LinearLayout toolbar;
     private LinearLayout dateBar;
+    private LinearLayout recapSlot;
     private ProgressBar progress;
     private EntryEditor editor;
     private RevisitPage revisitPage;
     private SettingsPage settingsPage;
     private SharePage sharePage;
+    private MemoryRecapCard recapCard;
+    private MemoryRecapController.Recap renderedRecap;
     private Button primaryAction;
     private ImageButton settingsAction;
     private Button asOfAction;
@@ -99,6 +108,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         ui = new JournalUi(this);
         access = new AppAccess(this, observer);
+        recaps = MemoryRecapController.get(this);
         createShell();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -113,6 +123,10 @@ public final class MainActivity extends Activity {
             }
             pendingPickerRequest = state.getInt(PICKER_REQUEST);
             pendingPickerUri = state.getParcelable(PICKER_URI);
+            String recap = state.getString(RECAP_REQUEST);
+            pendingRecapRequest = recap == null ? null : UUID.fromString(recap);
+        } else {
+            pendingRecapRequest = MemoryRecapNotifications.openId(getIntent());
         }
         if (session == null) {
             render();
@@ -141,13 +155,26 @@ public final class MainActivity extends Activity {
             state.putInt(PICKER_REQUEST, pendingPickerRequest);
             state.putParcelable(PICKER_URI, pendingPickerUri);
         }
+        if (pendingRecapRequest != null) {
+            state.putString(RECAP_REQUEST, pendingRecapRequest.toString());
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        UUID recap = MemoryRecapNotifications.openId(intent);
+        if (recap != null) {
+            pendingRecapRequest = recap;
+            render();
+        }
     }
 
     @Override
     protected void onPostResume() {
         super.onPostResume();
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            access.enterForeground();
+            enterForeground();
         }
     }
 
@@ -155,15 +182,15 @@ public final class MainActivity extends Activity {
     public void onTopResumedActivityChanged(boolean isTopResumedActivity) {
         super.onTopResumedActivityChanged(isTopResumedActivity);
         if (isTopResumedActivity) {
-            access.enterForeground();
+            enterForeground();
         } else {
-            access.leaveForeground();
+            leaveForeground();
         }
     }
 
     @Override
     protected void onPause() {
-        access.leaveForeground();
+        leaveForeground();
         super.onPause();
     }
 
@@ -172,9 +199,19 @@ public final class MainActivity extends Activity {
         if (session != null) {
             session.detach(observer);
         }
-        access.leaveForeground();
+        leaveForeground();
         ui.dismissDialog();
         super.onDestroy();
+    }
+
+    private void enterForeground() {
+        recaps.enterForeground(observer);
+        access.enterForeground();
+    }
+
+    private void leaveForeground() {
+        recaps.leaveForeground(observer);
+        access.leaveForeground();
     }
 
     @Override
@@ -245,6 +282,11 @@ public final class MainActivity extends Activity {
         toolbar.setMinimumHeight(ui.dp(60));
         toolbar.setPadding(ui.dp(14), ui.dp(6), ui.dp(16), ui.dp(6));
         ui.add(shell, toolbar, 0);
+
+        recapSlot = ui.column();
+        recapSlot.setPadding(ui.dp(20), 0, ui.dp(20), ui.dp(8));
+        recapSlot.setVisibility(View.GONE);
+        ui.add(shell, recapSlot, 0);
 
         dateBar = ui.row();
         ui.add(shell, dateBar, 0);
@@ -331,7 +373,9 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, session.message, Toast.LENGTH_LONG).show();
             session.message = 0;
         }
+        renderRecap(zoneChanged);
         deliverPickerResult();
+        deliverRecapRequest();
     }
 
     private void updateWindowPrivacy() {
@@ -365,6 +409,7 @@ public final class MainActivity extends Activity {
         settingsAction = null;
         asOfAction = null;
         nowAction = null;
+        recapSlot.setVisibility(View.GONE);
         toolbar.removeAllViews();
         toolbar.setVisibility(View.GONE);
         dateBar.removeAllViews();
@@ -445,7 +490,8 @@ public final class MainActivity extends Activity {
                 settingsPage = new SettingsPage(ui, access, language, selection -> {
                     selection.save(this);
                     recreate();
-                }, this::chooseHistoryExport, this::chooseHistoryImport, this::openGitHubProject);
+                }, recaps, this::changeRecapFrequency, () -> MemoryRecapNotifications.enable(this, RECAP_NOTIFICATIONS),
+                        this::chooseHistoryExport, this::chooseHistoryImport, this::openGitHubProject);
                 return settingsPage;
             case CHRONICLE:
             default:
@@ -457,6 +503,67 @@ public final class MainActivity extends Activity {
                 }
                 settingsAction = addToolbarIcon(R.drawable.ic_settings, R.string.settings, session::openSettings);
                 return new TimelinePage(ui, session);
+        }
+    }
+
+    private void renderRecap(boolean zoneChanged) {
+        MemoryRecapController.Recap recap = session.ready ? recaps.pending() : null;
+        if (recap != renderedRecap || zoneChanged) {
+            renderedRecap = recap;
+            recapSlot.removeAllViews();
+            recapCard = recap == null ? null : new MemoryRecapCard(ui, recap, () -> openRecap(recap),
+                    () -> recaps.dismiss(recap.id));
+            if (recapCard != null) {
+                ui.add(recapSlot, recapCard, 0);
+            }
+        }
+        recapSlot.setVisibility(recapCard == null ? View.GONE : View.VISIBLE);
+        if (recapCard != null) {
+            recapCard.setBusy(session.busy);
+        }
+    }
+
+    private void deliverRecapRequest() {
+        if (pendingRecapRequest == null || !recaps.loaded() || !session.ready || session.busy) {
+            return;
+        }
+        UUID id = pendingRecapRequest;
+        pendingRecapRequest = null;
+        MemoryRecapController.Recap recap = recaps.pending();
+        if (recap != null && recap.id.equals(id)) {
+            openRecap(recap);
+        } else {
+            Toast.makeText(this, R.string.error_memory_recap_unavailable, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openRecap(MemoryRecapController.Recap recap) {
+        if (session.busy || access.state() != AppAccess.State.OPEN) {
+            return;
+        }
+        Runnable open = () -> {
+            hideKeyboard();
+            session.writeRecapRevisit(recap.revision, () -> recaps.dismiss(recap.id));
+        };
+        if (hasUnsavedChanges()) {
+            confirmDiscard(open);
+        } else {
+            open.run();
+        }
+    }
+
+    private void changeRecapFrequency(Frequency frequency) {
+        recaps.setFrequency(frequency);
+        if (frequency != Frequency.OFF) {
+            MemoryRecapNotifications.requestOnFirstEnable(this, RECAP_NOTIFICATIONS);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == RECAP_NOTIFICATIONS) {
+            render();
         }
     }
 
@@ -658,18 +765,29 @@ public final class MainActivity extends Activity {
         boolean editingRevisit = session.page == JournalSession.Page.REVISIT && session.revisitDraft != null;
         if (editingEntry || editingRevisit) {
             hideKeyboard();
-            boolean dirty = editingEntry ? session.draft.isDirty() : !session.revisitDraft.text.isEmpty();
-            if (dirty) {
-                ui.showDialog(new AlertDialog.Builder(this)
-                        .setTitle(R.string.discard_title)
-                        .setMessage(R.string.discard_description)
-                        .setNegativeButton(R.string.continue_editing, null)
-                        .setPositiveButton(R.string.discard, (dialog, which) -> session.back())
-                        .create());
+            if (hasUnsavedChanges()) {
+                confirmDiscard(session::back);
                 return;
             }
         }
         session.back();
+    }
+
+    private boolean hasUnsavedChanges() {
+        if (session.page == JournalSession.Page.EDITOR) {
+            return session.draft.isDirty();
+        }
+        return session.page == JournalSession.Page.REVISIT && session.revisitDraft != null
+                && !session.revisitDraft.text.isEmpty();
+    }
+
+    private void confirmDiscard(Runnable afterDiscard) {
+        ui.showDialog(new AlertDialog.Builder(this)
+                .setTitle(R.string.discard_title)
+                .setMessage(R.string.discard_description)
+                .setNegativeButton(R.string.continue_editing, null)
+                .setPositiveButton(R.string.discard, (dialog, which) -> afterDiscard.run())
+                .create());
     }
 
     private void hideKeyboard() {

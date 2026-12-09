@@ -8,6 +8,7 @@ import android.util.Log;
 import de.thenfold.core.AppLock;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -76,6 +77,10 @@ final class AppAccess {
         return lock == null || lock.isEnabled();
     }
 
+    static Path passwordFile(Context context) {
+        return context.getFilesDir().toPath().resolve("app-password");
+    }
+
     void checkPasswordFile() {
         if (foreground != this || loading) {
             return;
@@ -86,7 +91,7 @@ final class AppAccess {
         WORKER.execute(() -> {
             try {
                 if (sharedLock == null) {
-                    sharedLock = new AppLock(context.getFilesDir().toPath().resolve("app-password"));
+                    sharedLock = new AppLock(passwordFile(context));
                 }
             } catch (IOException | RuntimeException error) {
                 Log.w("Thenfold", "Could not read the app password", error);
@@ -120,6 +125,9 @@ final class AppAccess {
             }
             int result = message;
             main.post(() -> {
+                if (action == Action.ENABLE && result == 0) {
+                    MemoryRecapNotifications.cancel(context);
+                }
                 if (foreground != null) {
                     foreground.changed.run();
                 }

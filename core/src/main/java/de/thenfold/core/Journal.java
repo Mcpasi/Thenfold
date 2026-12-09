@@ -30,6 +30,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -88,6 +89,51 @@ public final class Journal {
         }
         latest.sort(Revision.NEWEST_FIRST);
         return Collections.unmodifiableList(latest);
+    }
+
+    /** Picks a random eligible version, skipping the previous recap when there is another choice. */
+    public Revision selectMemoryRecap(MemoryRecapSchedule.Versions versions, MemoryRecapSchedule.Source previous,
+                                      Random random) throws IOException {
+        return withWriteLock(() -> {
+            MemoryRecapSchedule.Source selected = null;
+            boolean previousIsEligible = false;
+            int candidates = 0;
+            try (DirectoryStream<Path> folders = Files.newDirectoryStream(entries, Files::isDirectory)) {
+                for (Path folder : folders) {
+                    String name = folder.getFileName().toString();
+                    UUID id;
+                    try {
+                        id = UUID.fromString(name);
+                    } catch (IllegalArgumentException unknownFolder) {
+                        continue;
+                    }
+                    if (!name.equals(id.toString())) {
+                        continue;
+                    }
+                    List<Integer> numbers = numbers(folder);
+                    for (int i = 0; i < numbers.size(); i++) {
+                        if (!versions.includes(i == numbers.size() - 1)) {
+                            continue;
+                        }
+                        int number = numbers.get(i);
+                        if (previous != null && previous.matches(id, number)) {
+                            previousIsEligible = true;
+                        } else if (random.nextInt(++candidates) == 0) {
+                            // Sample from the version numbers without loading every entry's text or photos.
+                            selected = new MemoryRecapSchedule.Source(id, number);
+                        }
+                    }
+                }
+            }
+            if (selected == null && previousIsEligible) {
+                selected = previous;
+            }
+            return selected == null ? null : memoryRecapVersion(selected);
+        });
+    }
+
+    public Revision memoryRecapVersion(MemoryRecapSchedule.Source source) throws IOException {
+        return read(source.entryId(), source.version(), entries.resolve(source.entryId().toString()));
     }
 
     public List<Revision> history(UUID entryId) throws IOException {

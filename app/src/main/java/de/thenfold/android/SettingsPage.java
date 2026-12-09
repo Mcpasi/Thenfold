@@ -1,16 +1,12 @@
 package de.thenfold.android;
 
 import android.app.AlertDialog;
-import android.graphics.Color;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.RelativeSizeSpan;
-import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+
+import de.thenfold.core.MemoryRecapSchedule;
 
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -24,36 +20,28 @@ final class SettingsPage extends ScrollView {
     private final Button enablePassword;
     private final Button changePassword;
     private final Button disablePassword;
+    private final MemoryRecapSettings recapSettings;
 
     SettingsPage(JournalUi ui, AppAccess access, AppLanguage selected, Consumer<AppLanguage> onChange,
+                 MemoryRecapController recaps, Consumer<MemoryRecapSchedule.Frequency> changeRecapFrequency,
+                 Runnable allowRecapNotifications,
                  Runnable exportHistory, Runnable importHistory, Runnable openGitHubProject) {
         super(ui.context);
         setFillViewport(true);
         LinearLayout content = ui.contentColumn();
         addView(content, new LayoutParams(MATCH_PARENT, WRAP_CONTENT));
 
-        String title = ui.string(R.string.language);
         String summary = ui.string(selected.label);
         if (selected == AppLanguage.DEVICE) {
             Locale locale = getResources().getConfiguration().getLocales().get(0);
             summary = ui.string(R.string.language_device_summary, locale.getDisplayLanguage(locale));
         }
-        SpannableString label = new SpannableString(title + "\n" + summary);
-        int start = title.length() + 1;
-        label.setSpan(new RelativeSizeSpan(.875f), start, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        label.setSpan(new ForegroundColorSpan(ui.muted), start, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-
-        Button row = ui.button(label, false, () -> chooseLanguage(ui, selected, onChange));
-        row.setTextSize(16);
-        row.setTextColor(ui.ink);
-        row.setSingleLine(false);
-        row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        row.setBackground(ui.card(ui.surface, 16));
-        row.setForeground(ui.ripple(Color.TRANSPARENT, 16, 0x25773E49));
-        row.setPaddingRelative(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
-        row.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_expand, 0);
-        row.setCompoundDrawablePadding(ui.dp(12));
+        Button row = ui.settingRow(() -> chooseLanguage(ui, selected, onChange));
+        ui.setSettingLabel(row, R.string.language, summary);
         ui.add(content, row, 0);
+
+        recapSettings = new MemoryRecapSettings(ui, recaps, changeRecapFrequency, allowRecapNotifications);
+        ui.add(content, recapSettings, 24);
 
         ui.add(content, ui.heading(ui.string(R.string.password_protection), 23), 24);
         passwordStatus = ui.text("", 14, ui.muted);
@@ -102,6 +90,7 @@ final class SettingsPage extends ScrollView {
             action.setEnabled(!busy);
             action.setAlpha(busy ? .52f : 1f);
         }
+        recapSettings.refresh(busy);
     }
 
     private static void chooseLanguage(JournalUi ui, AppLanguage selected, Consumer<AppLanguage> onChange) {

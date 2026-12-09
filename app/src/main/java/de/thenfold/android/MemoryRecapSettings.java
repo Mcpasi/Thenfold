@@ -78,9 +78,8 @@ final class MemoryRecapSettings extends LinearLayout {
                 .setTitle(title)
                 .setSingleChoiceItems(options, selected.ordinal(), (dialog, index) -> {
                     dialog.dismiss();
-                    if (choices[index] != selected) {
-                        apply.accept(choices[index]);
-                    }
+                    // The displayed selection can lag behind a choice that is still being saved.
+                    apply.accept(choices[index]);
                 })
                 .setNegativeButton(R.string.close, null)
                 .create());

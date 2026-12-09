@@ -186,7 +186,10 @@ final class MemoryRecapNotifications {
 
     private static void addPreview(Context local, Notification.Builder notification, MemoryRecapController.Recap recap,
                                    Bitmap photo) {
-        String text = recap.excerpt.isEmpty() ? local.getString(R.string.photo_entry) : recap.excerpt;
+        String text = recap.excerpt;
+        if (text.isEmpty()) {
+            text = local.getString(recap.revision.hasPhoto() ? R.string.photo_entry : R.string.memory_recap_notification);
+        }
         String date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
                 .withLocale(local.getResources().getConfiguration().getLocales().get(0))
                 .withZone(ZoneId.systemDefault()).format(recap.revision.recordedAt());

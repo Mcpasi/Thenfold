@@ -90,6 +90,8 @@ public final class CoreTests {
         run("The diff marks added and removed words", CoreTests::wordDiff);
         run("The diff preserves line breaks, whitespace, and Unicode", CoreTests::exactDiff);
         run("The diff handles large edits", CoreTests::largeDiff);
+        run("The diff leaves unchanged text unmarked between small edits far apart",
+                CoreTests::preserveUnchangedTextInLargeDiff);
         run("The diff marks changed flag emoji in full", CoreTests::flagDiff);
         run("The diff marks changed subdivision flag emoji in full", CoreTests::subdivisionFlagDiff);
         run("The diff marks the whole emoji when its skin tone changes", CoreTests::skinToneDiff);
@@ -133,7 +135,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("66 tests passed.");
+        System.out.println("67 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -1024,6 +1026,20 @@ public final class CoreTests {
         assert parts.size() == 4;
         assert parts.get(0).text().equals("Anfang: ");
         assert parts.get(3).text().equals(" Ende.");
+    }
+
+    private static void preserveUnchangedTextInLargeDiff() {
+        String middle = "\n\n" + String.join("\n", java.util.Collections.nCopies(80,
+                "The path along the river was quiet that morning.")) + "\n\n";
+        String before = "Monday morning" + middle + "Returned at dusk";
+        String after = "Tuesday" + middle + "Home";
+
+        String unchanged = TextDiff.between(before, after).stream()
+                .filter(part -> part.kind() == TextDiff.Kind.UNCHANGED)
+                .map(TextDiff.Part::text)
+                .collect(Collectors.joining());
+        assert unchanged.equals(middle) : "The unchanged middle was highlighted as an edit.";
+        assertReconstructs(before, after);
     }
 
     private static void flagDiff() {

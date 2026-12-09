@@ -20,6 +20,7 @@ public final class TextDiff {
             "\\r\\n|" + REGIONAL_INDICATOR + "{2}|" + TAGGED_FLAG + "|" + KEYCAP
                     + "|" + EMOJI_SEQUENCE + "|" + WORD + "|[ \\t]+|(?s:.)");
     private static final int MAX_MATRIX_CELLS = 1_000_000;
+    private static final int MAX_SPARSE_EDITS = 64;
 
     public enum Kind { UNCHANGED, REMOVED, ADDED }
 
@@ -63,15 +64,7 @@ public final class TextDiff {
 
         Parts parts = new Parts();
         parts.add(Kind.UNCHANGED, oldTokens, 0, start);
-        int oldLength = oldEnd - start;
-        int newLength = newEnd - start;
-        long cells = (oldLength + 1L) * (newLength + 1L);
-        if (oldLength == 0 || newLength == 0 || cells > MAX_MATRIX_CELLS) {
-            parts.add(Kind.REMOVED, oldTokens, start, oldEnd);
-            parts.add(Kind.ADDED, newTokens, start, newEnd);
-        } else {
-            compareMiddle(oldTokens.subList(start, oldEnd), newTokens.subList(start, newEnd), parts);
-        }
+        compareMiddle(oldTokens.subList(start, oldEnd), newTokens.subList(start, newEnd), parts);
         parts.add(Kind.UNCHANGED, oldTokens, oldEnd, oldTokens.size());
         return parts.finish();
     }
@@ -86,6 +79,21 @@ public final class TextDiff {
     }
 
     private static void compareMiddle(List<String> before, List<String> after, Parts parts) {
+        if (!before.isEmpty() && !after.isEmpty()) {
+            long cells = (before.size() + 1L) * (after.size() + 1L);
+            if (cells <= MAX_MATRIX_CELLS) {
+                compareWithMatrix(before, after, parts);
+                return;
+            }
+            if (compareSparseEdits(before, after, parts)) {
+                return;
+            }
+        }
+        parts.add(Kind.REMOVED, before, 0, before.size());
+        parts.add(Kind.ADDED, after, 0, after.size());
+    }
+
+    private static void compareWithMatrix(List<String> before, List<String> after, Parts parts) {
         int columns = after.size() + 1;
         int[] lengths = new int[(before.size() + 1) * columns];
         for (int i = before.size() - 1; i >= 0; i--) {
@@ -111,6 +119,63 @@ public final class TextDiff {
         }
         parts.add(Kind.REMOVED, before, i, before.size());
         parts.add(Kind.ADDED, after, j, after.size());
+    }
+
+    private static boolean compareSparseEdits(List<String> before, List<String> after, Parts parts) {
+        int oldLength = before.size();
+        int newLength = after.size();
+        if (Math.abs(oldLength - newLength) > MAX_SPARSE_EDITS) {
+            return false;
+        }
+
+        // Myers' diff tracks how far each combination of additions and removals can reach.
+        // Bound the search so extensive rewrites still fall back to a coarse comparison.
+        List<int[]> reaches = new ArrayList<>();
+        reaches.add(new int[]{0}); // The common prefix has already been removed.
+        for (int edits = 1; edits <= MAX_SPARSE_EDITS; edits++) {
+            int[] previous = reaches.get(edits - 1);
+            int[] current = new int[edits + 1];
+            reaches.add(current);
+            for (int removals = 0; removals <= edits; removals++) {
+                int oldEnd = takesAddition(previous, removals) ? previous[removals] : previous[removals - 1] + 1;
+                int newEnd = oldEnd - removals + (edits - removals);
+                while (oldEnd < oldLength && newEnd < newLength && before.get(oldEnd).equals(after.get(newEnd))) {
+                    oldEnd++;
+                    newEnd++;
+                }
+                current[removals] = oldEnd;
+                if (oldEnd == oldLength && newEnd == newLength) {
+                    appendEditPath(before, after, reaches, edits, removals, parts);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean takesAddition(int[] previous, int removals) {
+        return removals == 0 || (removals < previous.length && previous[removals - 1] < previous[removals]);
+    }
+
+    private static void appendEditPath(List<String> before, List<String> after, List<int[]> reaches,
+                                       int edits, int removals, Parts parts) {
+        if (edits == 0) {
+            return;
+        }
+        int[] previous = reaches.get(edits - 1);
+        boolean added = takesAddition(previous, removals);
+        int previousRemovals = added ? removals : removals - 1;
+        int oldEnd = previous[previousRemovals];
+        appendEditPath(before, after, reaches, edits - 1, previousRemovals, parts);
+        if (added) {
+            int previousAdditions = edits - 1 - previousRemovals;
+            int newEnd = oldEnd - previousRemovals + previousAdditions;
+            parts.add(Kind.ADDED, after.get(newEnd));
+        } else {
+            parts.add(Kind.REMOVED, before.get(oldEnd));
+            oldEnd++;
+        }
+        parts.add(Kind.UNCHANGED, before, oldEnd, reaches.get(edits)[removals]);
     }
 
     private static final class Parts {

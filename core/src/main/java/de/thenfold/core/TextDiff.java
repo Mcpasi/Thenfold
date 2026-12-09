@@ -12,7 +12,8 @@ public final class TextDiff {
     private static final String TAGGED_FLAG =
             "\\x{1F3F4}[\\x{E0030}-\\x{E0039}\\x{E0061}-\\x{E007A}]{1,30}+\\x{E007F}";
     private static final String KEYCAP = "[0-9#*]\\uFE0F?\\u20E3";
-    private static final String EMOJI_COMPONENT = "\\p{So}[\\uFE0E\\uFE0F]?[\\x{1F3FB}-\\x{1F3FF}]?";
+    // The left-right arrow in the head-shaking emoji is a math symbol.
+    private static final String EMOJI_COMPONENT = "[\\p{So}\\u2194][\\uFE0E\\uFE0F]?[\\x{1F3FB}-\\x{1F3FF}]?";
     private static final String EMOJI_SEQUENCE = EMOJI_COMPONENT + "(?:\\u200D" + EMOJI_COMPONENT + ")*+";
     private static final String WORD = "(?:(?!" + KEYCAP + ")[\\p{L}\\p{M}\\p{N}_])++";
     private static final Pattern TOKEN = Pattern.compile(

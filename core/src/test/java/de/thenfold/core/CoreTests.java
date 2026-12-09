@@ -88,6 +88,7 @@ public final class CoreTests {
         run("The diff marks changed flag emoji in full", CoreTests::flagDiff);
         run("The diff marks changed subdivision flag emoji in full", CoreTests::subdivisionFlagDiff);
         run("The diff marks the whole emoji when its skin tone changes", CoreTests::skinToneDiff);
+        run("The diff marks a changed horizontal head-shaking emoji in full", CoreTests::horizontalHeadShakeDiff);
         run("The diff marks changed keycap emoji in full", CoreTests::keycapDiff);
         run("A share card can show a single earlier version", CoreTests::shareOneVersion);
         run("A share card includes text, photos, and timestamps from two nonconsecutive versions",
@@ -127,7 +128,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("63 tests passed.");
+        System.out.println("64 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -994,6 +995,12 @@ public final class CoreTests {
         assertEmojiReplacement("👍🏻", "👍🏽");
         assertEmojiReplacement("☝️", "☝🏽");
         assertEmojiReplacement("👩🏻‍💻", "👩🏽‍💻");
+    }
+
+    private static void horizontalHeadShakeDiff() {
+        String headShake = "🙂\u200D\u2194";
+        assertEmojiReplacement(headShake + "\uFE0F", "🙂");
+        assertEmojiReplacement("Plan", "🙂", headShake, "Ende");
     }
 
     private static void keycapDiff() {

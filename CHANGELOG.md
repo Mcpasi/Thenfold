@@ -5,6 +5,7 @@
 ### Fixed
 
 - When you replace a flag emoji such as the flag of Scotland or Wales, the version comparison now highlights both the old and new emoji in full.
+- The version comparison now highlights both emoji in full when you replace the head-shaking emoji (🙂‍↔️) with a smiling face (🙂), or the other way around.
 
 ## 0.0.7-alpha.1
 

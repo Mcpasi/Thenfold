@@ -14,6 +14,7 @@
 - Memory recap previews now show the saved text after leading zero-width spaces in the app and Android notifications.
 - Recap settings now save your last choice if you change the frequency or version filter again before the previous choice finishes saving.
 - Android recap notifications now show a reminder when the preview is empty and the saved version has no photo.
+- Android recap notifications now show a reminder when a saved photo cannot be loaded and there is no entry text to display.
 
 ## 0.0.8-alpha.1
 

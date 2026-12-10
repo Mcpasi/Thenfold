@@ -188,7 +188,7 @@ final class MemoryRecapNotifications {
                                    Bitmap photo) {
         String text = recap.excerpt;
         if (text.isEmpty()) {
-            text = local.getString(recap.revision.hasPhoto() ? R.string.photo_entry : R.string.memory_recap_notification);
+            text = local.getString(photo == null ? R.string.memory_recap_notification : R.string.photo_entry);
         }
         String date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
                 .withLocale(local.getResources().getConfiguration().getLocales().get(0))

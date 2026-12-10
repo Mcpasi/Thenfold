@@ -9,7 +9,13 @@ To see your chronicle as it looked on an earlier date, tap **As of…** and choo
 
 To answer your past self, open **History** and tap **How do I see this today?** on the version you want to revisit. This also works for entries with a single version. Thenfold dates your reflection and links it to that exact version. Tap the reflection count in History to read your replies alongside the original text and photo.
 
-Thenfold keeps entries, reflections, and imported photos in its private app storage. You can open them offline, even after restarting the app. Clearing the app's data or uninstalling it deletes your local archive.
+## Privacy
+
+Thenfold is built to work offline. It stores your entries, every saved version, your reflections, copies of the photos you add, and your settings in private app storage on your device. You can write entries, browse **As of…** views, compare versions, receive memory recaps, create share cards, and import or export local ZIP backups without signing in or connecting to the internet.
+
+You choose where to save a history ZIP and which app receives a shared card. If you pick a cloud file or choose an online destination through Android's file picker or share menu, that service may need an internet connection.
+
+Thenfold opts out of Android's automatic cloud backup. Clearing the app's data or uninstalling it deletes the journal stored in the app.
 
 ## Set up automatic memory recaps
 

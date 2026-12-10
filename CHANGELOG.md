@@ -15,6 +15,7 @@
 - Recap settings now save your last choice if you change the frequency or version filter again before the previous choice finishes saving.
 - Android recap notifications now show a reminder when the preview is empty and the saved version has no photo.
 - Android recap notifications now show a reminder when a saved photo cannot be loaded and there is no entry text to display.
+- Android recap notifications now show a reminder or photo label when the entry text contains only invisible characters such as directional marks and joiners.
 
 ## 0.0.8-alpha.1
 

@@ -19,6 +19,8 @@ import android.provider.Settings;
 import android.util.Log;
 import android.widget.Toast;
 
+import de.thenfold.core.Journal;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -187,7 +189,8 @@ final class MemoryRecapNotifications {
     private static void addPreview(Context local, Notification.Builder notification, MemoryRecapController.Recap recap,
                                    Bitmap photo) {
         String text = recap.excerpt;
-        if (text.isEmpty()) {
+        // Check the saved text because shortening an invisible excerpt can add a visible ellipsis.
+        if (text.isEmpty() || !Journal.hasRevisitText(recap.revision.text())) {
             text = local.getString(photo == null ? R.string.memory_recap_notification : R.string.photo_entry);
         }
         String date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)

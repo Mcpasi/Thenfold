@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.10-alpha.1
+
+### Fixed
+
+- Share cards now show entry text that was hidden by leading blank lines in the preview and shared image.
+
 ## 0.0.9-alpha.1
 
 ### Added

@@ -2,14 +2,14 @@
 set -euo pipefail
 
 usage() {
-    printf 'Run %s with [build|test|check|unsigned] or release KEYSTORE ALIAS.\n' "$0" >&2
+    printf 'Run %s with [build|test|check|android-test-apk|unsigned] or release KEYSTORE ALIAS.\n' "$0" >&2
     exit 2
 }
 
 mode=${1:-check}
 apk_name=thenfold-debug.apk
 case $mode in
-    build|test|check)
+    build|test|check|android-test-apk)
         (( $# <= 1 )) || usage
         ;;
     unsigned)
@@ -123,6 +123,32 @@ build_apk() {
     "$sdk_tools/apksigner" sign "${signer_args[@]}" --v4-signing-enabled false \
         --out "$work/$apk_name" "$work/aligned.apk"
     "$sdk_tools/apksigner" verify "$work/$apk_name"
+
+    if [[ $mode == android-test-apk ]]; then
+        build_android_test_apk "$android_jar" "$sdk_tools" "$min_api" "$target_api" "${signer_args[@]}"
+    fi
+}
+
+build_android_test_apk() {
+    local android_jar=$1 sdk_tools=$2 min_api=$3 target_api=$4
+    shift 4
+    local test_dir="$project/app/src/androidTest"
+    local -a sources
+
+    mkdir "$work/android-tests" "$work/android-test-dex"
+    mapfile -d '' -t sources < <(find "$test_dir/java" -name '*.java' -print0)
+    javac -source 8 -target 8 -bootclasspath "$sdk_tools/core-lambda-stubs.jar:$android_jar" -encoding UTF-8 \
+        -classpath "$work/app.jar:$work/thenfold-core.jar" -d "$work/android-tests" "${sources[@]}"
+    jar --create --file "$work/android-tests.jar" -C "$work/android-tests" .
+    "$sdk_tools/d8" --lib "$android_jar" --classpath "$work/app.jar" --classpath "$work/thenfold-core.jar" \
+        --min-api "$min_api" --thread-count 1 --output "$work/android-test-dex" "$work/android-tests.jar"
+    "$sdk_tools/aapt2" link -I "$android_jar" --manifest "$test_dir/AndroidManifest.xml" \
+        --min-sdk-version "$min_api" --target-sdk-version "$target_api" -o "$work/tests-unsigned.apk"
+    (cd "$work/android-test-dex" && zip -q "$work/tests-unsigned.apk" classes*.dex)
+    "$sdk_tools/zipalign" -f 4 "$work/tests-unsigned.apk" "$work/tests-aligned.apk"
+    "$sdk_tools/apksigner" sign "$@" --v4-signing-enabled false \
+        --out "$work/thenfold-android-tests.apk" "$work/tests-aligned.apk"
+    "$sdk_tools/apksigner" verify "$work/thenfold-android-tests.apk"
 }
 
 run_tests() {
@@ -146,6 +172,10 @@ if [[ $mode == release || $mode == unsigned ]]; then
 fi
 mv -- "$work/$apk_name" "$work/thenfold-core.jar" "$output/"
 printf 'Built APK at %s.\n' "$output/$apk_name"
+if [[ $mode == android-test-apk ]]; then
+    mv -- "$work/thenfold-android-tests.apk" "$output/"
+    printf 'Built Android test APK at %s.\n' "$output/thenfold-android-tests.apk"
+fi
 if [[ $mode == check ]]; then
     run_tests
 fi

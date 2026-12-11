@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="de.thenfold.android.tests">
+    <application />
+    <instrumentation
+        android:name="de.thenfold.android.ShareCardRenderingTests"
+        android:targetPackage="de.thenfold.android" />
+</manifest>

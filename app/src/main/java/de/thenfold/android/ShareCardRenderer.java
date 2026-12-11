@@ -113,13 +113,16 @@ final class ShareCardRenderer {
         boolean shortened = false;
         if (Journal.hasText(revision.text())) {
             String text = revision.text();
-            if (text.length() > MAX_TEXT_LENGTH) {
-                int end = MAX_TEXT_LENGTH;
+            int start = firstNonBlankLine(text);
+            if (text.length() - start > MAX_TEXT_LENGTH) {
+                int end = start + MAX_TEXT_LENGTH;
                 if (Character.isHighSurrogate(text.charAt(end - 1))) {
                     end--;
                 }
-                text = text.substring(0, end) + "…";
+                text = text.substring(start, end) + "…";
                 shortened = true;
+            } else {
+                text = text.substring(start);
             }
             int available = limit - height - CONTENT_GAP;
             body = layout(text, bodyPaint, Math.max(1, available / BODY_SIZE));
@@ -131,6 +134,20 @@ final class ShareCardRenderer {
             height += CONTENT_GAP + body.getHeight();
         }
         return new Panel(version, date, photo, photoWidth, photoHeight, body, height, shortened);
+    }
+
+    private static int firstNonBlankLine(String text) {
+        int start = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char character = text.charAt(i);
+            if (character == '\n') {
+                start = i + 1;
+            } else if (character != '\u0085' && !Character.isWhitespace(character)
+                    && !Character.isSpaceChar(character)) {
+                break;
+            }
+        }
+        return start;
     }
 
     private void drawHeader(Canvas canvas) {

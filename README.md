@@ -55,6 +55,15 @@ To build on Linux, you need JDK 17 or later, Android SDK Platform 36, and Androi
 
 The APK is signed with a local debug key and is available at `build/thenfold-debug.apk`. The `build/thenfold-core.jar` file contains the models, storage, password protection, recap scheduling, and text comparison logic for the JVM. The Android UI, photo picker, and notification delivery live in `app`. The platform-independent Java code and its tests live in `core`. The app version is set in the [Android manifest](app/src/main/AndroidManifest.xml).
 
+To run the share-card rendering test on an Android emulator or test device, build and install both APKs.
+
+```bash
+./build.sh android-test-apk
+adb install -r build/thenfold-debug.apk
+adb install -r build/thenfold-android-tests.apk
+adb shell am instrument -w de.thenfold.android.tests/de.thenfold.android.ShareCardRenderingTests
+```
+
 ## License
 
 Copyright (C) 2026 Pascal Kuster (Mcpasi).

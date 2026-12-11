@@ -1,0 +1,3 @@
+- Added optional daily, weekly, monthly, or random memory recaps in the app and as Android notifications. Choose which saved versions appear and write a reflection from a recap.
+- Fixed previews for entries with unusual whitespace, invisible characters, emoji, or accents.
+- Fixed saving rapid changes to recap settings. Notifications now show a reminder when there is no text or usable photo.

@@ -1,0 +1,35 @@
+Categories:
+  - Writing
+License: GPL-3.0-only
+AuthorName: Pascal Kuster
+SourceCode: https://github.com/Mcpasi/Thenfold
+IssueTracker: https://github.com/Mcpasi/Thenfold/issues
+Changelog: https://github.com/Mcpasi/Thenfold/blob/main/CHANGELOG.md
+
+AutoName: Thenfold
+
+RepoType: git
+Repo: https://github.com/Mcpasi/Thenfold.git
+
+Builds:
+  - versionName: 0.0.9-alpha.1
+    versionCode: 9
+    commit: 6646e594db908269d3da0a310e01d072be69ffa0
+    sudo:
+      - apt-get update
+      - apt-get install -y --no-install-recommends zip
+    init: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+    output: build/thenfold-release-unsigned.apk
+    prebuild:
+      - grep -Fxq '    unsigned)' build.sh || sed -i '/^    if \[\[ \$mode == release
+        \]\]; then$/i\    mv -- "$work/aligned.apk" "$work/$apk_name"\n    return'
+        build.sh
+      - grep -Fxq -e '    unsigned)' -e '    mv -- "$work/aligned.apk" "$work/$apk_name"'
+        build.sh
+    build: if grep -Fxq '    unsigned)' build.sh; then ./build.sh unsigned; else ./build.sh
+      check; mv -- build/thenfold-debug.apk build/thenfold-release-unsigned.apk; fi
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 0.0.9-alpha.1
+CurrentVersionCode: 9

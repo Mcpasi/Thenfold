@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-    printf 'Run %s with [build|test|check] or release KEYSTORE ALIAS.\n' "$0" >&2
+    printf 'Run %s with [build|test|check|unsigned] or release KEYSTORE ALIAS.\n' "$0" >&2
     exit 2
 }
 
@@ -11,6 +11,10 @@ apk_name=thenfold-debug.apk
 case $mode in
     build|test|check)
         (( $# <= 1 )) || usage
+        ;;
+    unsigned)
+        (( $# == 1 )) || usage
+        apk_name=thenfold-release-unsigned.apk
         ;;
     release)
         (( $# == 3 )) || usage
@@ -100,6 +104,11 @@ build_apk() {
     (cd "$work/dex" && zip -q "$work/unsigned.apk" classes*.dex)
     "$sdk_tools/zipalign" -f 4 "$work/unsigned.apk" "$work/aligned.apk"
 
+    if [[ $mode == unsigned ]]; then
+        mv -- "$work/aligned.apk" "$work/$apk_name"
+        return
+    fi
+
     if [[ $mode == release ]]; then
         signer_args=(--ks "$release_keystore" --ks-key-alias "$release_alias" --debuggable-apk-permitted false)
     else
@@ -132,7 +141,7 @@ if [[ $mode == test ]]; then
 fi
 
 build_apk
-if [[ $mode == release ]]; then
+if [[ $mode == release || $mode == unsigned ]]; then
     run_tests
 fi
 mv -- "$work/$apk_name" "$work/thenfold-core.jar" "$output/"

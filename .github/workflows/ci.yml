@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Debug APK and core tests
+    if: github.event.deleted != true
+    runs-on: ubuntu-24.04
+    env:
+      LC_ALL: C.UTF-8
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 17
+        id: java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # GitHub Actions expressions compare strings case-insensitively.
+      - name: Check for main branch
+        id: branch
+        run: |
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            echo 'build_debug_apk=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build debug APK
+        id: build
+        if: steps.branch.outputs.build_debug_apk == 'true'
+        run: ./build.sh build
+
+      - name: Run Java core tests
+        if: ${{ !cancelled() && steps.java.outcome == 'success' }}
+        run: ./build.sh test
+
+      - name: Upload debug APK
+        if: steps.build.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: thenfold-debug
+          path: build/thenfold-debug.apk
+          if-no-files-found: error

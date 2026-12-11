@@ -8,8 +8,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
+import java.nio.charset.CharsetDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -165,15 +167,16 @@ public final class Journal {
 
     /** Returns reflections recorded by the cutoff on versions visible then. Use null for all reflections. */
     public List<Revisit> revisits(UUID entryId, Instant asOf) throws IOException {
-        return revisitsMatching(entryId, through(asOf));
+        return revisitsMatching(entryId, through(asOf), null);
     }
 
     /** Returns reflections recorded through a local date on visible versions. Use a null date for all reflections. */
     public List<Revisit> revisits(UUID entryId, LocalDate date, ZoneId zone) throws IOException {
-        return revisitsMatching(entryId, through(date, zone));
+        return revisitsMatching(entryId, through(date, zone), null);
     }
 
-    private List<Revisit> revisitsMatching(UUID entryId, Predicate<Instant> visible) throws IOException {
+    private List<Revisit> revisitsMatching(UUID entryId, Predicate<Instant> visible, CharsetDecoder strictDecoder)
+            throws IOException {
         Path entry = entries.resolve(entryId.toString());
         Path folder = entry.resolve("revisits");
         if (Files.notExists(folder)) {
@@ -198,7 +201,7 @@ public final class Journal {
                 } catch (IllegalArgumentException invalid) {
                     throw new IOException("Invalid revisit name: " + name, invalid);
                 }
-                Revisit revisit = readRevisit(entryId, revisitId, file);
+                Revisit revisit = readRevisit(entryId, revisitId, file, strictDecoder);
                 if (visible == null || (visible.test(revisit.recordedAt())
                         && Collections.binarySearch(visibleVersions, revisit.revisionNumber()) >= 0)) {
                     revisits.add(revisit);
@@ -259,6 +262,8 @@ public final class Journal {
     }
 
     private List<String> backupFiles() throws IOException {
+        // Backups must reject malformed bytes even if the journal can display the text with replacements.
+        CharsetDecoder strictDecoder = StandardCharsets.UTF_8.newDecoder();
         Set<String> photoKeys = new LinkedHashSet<>();
         List<String> records = new ArrayList<>();
         try (DirectoryStream<Path> folders = Files.newDirectoryStream(entries, Files::isDirectory)) {
@@ -280,7 +285,7 @@ public final class Journal {
                     if (number != ++lastNumber) {
                         throw new IOException("An entry is missing a revision.");
                     }
-                    Revision revision = read(id, number, folder);
+                    Revision revision = read(id, number, folder, strictDecoder);
                     if (revision.hasPhoto()) {
                         photoKeys.add(revision.photoKey());
                     } else if (revision.text().isEmpty()) {
@@ -288,7 +293,7 @@ public final class Journal {
                     }
                     records.add(prefix + number + ".rev");
                 }
-                for (Revisit revisit : revisits(id)) {
+                for (Revisit revisit : revisitsMatching(id, null, strictDecoder)) {
                     if (revisit.revisionNumber() > lastNumber) {
                         throw new IOException("A revisit refers to a missing revision.");
                     }
@@ -379,7 +384,7 @@ public final class Journal {
             Path folder = Files.createDirectories(entry.resolve("revisits"));
             Path file = folder.resolve(revisitId + REVISIT_EXTENSION);
             if (!Files.notExists(file)) {
-                Revisit saved = readRevisit(entryId, revisitId, file);
+                Revisit saved = readRevisit(entryId, revisitId, file, null);
                 if (saved.revisionNumber() != revisionNumber || !saved.text().equals(text)) {
                     throw new IOException("The revisit ID is already in use.");
                 }
@@ -454,6 +459,10 @@ public final class Journal {
     }
 
     private static Revision read(UUID id, int number, Path folder) throws IOException {
+        return read(id, number, folder, null);
+    }
+
+    private static Revision read(UUID id, int number, Path folder, CharsetDecoder strictDecoder) throws IOException {
         byte[] record = Files.readAllBytes(folder.resolve(number + ".rev"));
         try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(record))) {
             Instant date = readRevisionDate(input);
@@ -461,7 +470,7 @@ public final class Journal {
             if (!photo.isEmpty() && !PHOTO_KEY.matcher(photo).matches()) {
                 throw new IOException("Invalid photo key.");
             }
-            return new Revision(id, number, date, readText(input), photo.isEmpty() ? null : photo);
+            return new Revision(id, number, date, readText(input, strictDecoder), photo.isEmpty() ? null : photo);
         }
     }
 
@@ -472,7 +481,8 @@ public final class Journal {
         return Instant.ofEpochMilli(input.readLong());
     }
 
-    private static Revisit readRevisit(UUID entryId, UUID revisitId, Path file) throws IOException {
+    private static Revisit readRevisit(UUID entryId, UUID revisitId, Path file, CharsetDecoder strictDecoder)
+            throws IOException {
         byte[] record = Files.readAllBytes(file);
         try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(record))) {
             int magic = input.readInt();
@@ -481,14 +491,15 @@ public final class Journal {
                 throw new IOException("Invalid revisit format.");
             }
             Instant date = Instant.ofEpochMilli(input.readLong());
-            return new Revisit(revisitId, entryId, number, date, readText(input));
+            return new Revisit(revisitId, entryId, number, date, readText(input, strictDecoder));
         }
     }
 
-    private static String readText(DataInputStream input) throws IOException {
+    private static String readText(DataInputStream input, CharsetDecoder strictDecoder) throws IOException {
         byte[] text = new byte[input.available()];
         input.readFully(text);
-        return new String(text, StandardCharsets.UTF_8);
+        return strictDecoder == null ? new String(text, StandardCharsets.UTF_8)
+                : strictDecoder.decode(ByteBuffer.wrap(text)).toString();
     }
 
     private static void writeRevision(Path folder, Revision revision) throws IOException {

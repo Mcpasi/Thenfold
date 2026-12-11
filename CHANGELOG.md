@@ -7,6 +7,7 @@
 - Share cards now show entry text that was hidden by leading blank lines in the preview and shared image.
 - Thenfold now stops importing or exporting history if a saved version contains neither text nor a photo.
 - History imports and exports now stop if a saved reflection is missing its text.
+- Thenfold now stops importing or exporting history if an entry or reflection contains invalid UTF-8 text.
 
 ## 0.0.9-alpha.1
 

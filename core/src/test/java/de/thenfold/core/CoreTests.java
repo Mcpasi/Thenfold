@@ -124,6 +124,7 @@ public final class CoreTests {
         run("Import detects damaged photos and missing versions", CoreTests::rejectDamagedHistory);
         run("History backups reject versions with neither text nor a photo", CoreTests::rejectEmptyRevision);
         run("History backups reject reflections with missing text", CoreTests::rejectEmptyRevisit);
+        run("History backups reject malformed UTF-8 in versions and reflections", CoreTests::rejectMalformedHistoryText);
         run("Restoring a backup preserves legacy reflections", CoreTests::restoreLegacyRevisit);
         run("Export fails when photos are missing", CoreTests::rejectIncompleteExport);
         run("An empty backup can be imported", CoreTests::importEmptyHistory);
@@ -175,7 +176,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("82 tests passed.");
+        System.out.println("83 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -1016,6 +1017,43 @@ public final class CoreTests {
             assert target.latestEntries().isEmpty();
             assert target.revisits(entry).isEmpty();
             assert Files.notExists(target.photoPath(first));
+        });
+    }
+
+    private static void rejectMalformedHistoryText() throws IOException {
+        withJournal(directory -> {
+            Path sourcePath = directory.resolve("source");
+            Journal source = journal(sourcePath, FIRST_DATE);
+            Journal target = journal(directory.resolve("target"), SECOND_DATE);
+            UUID entry = UUID.randomUUID();
+            UUID revisit = UUID.randomUUID();
+            Revision first = source.save(entry, 0, "Café", photo(FIRST_PHOTO));
+            Revisit reflection = source.saveRevisit(entry, 1, revisit, "A literal replacement character \uFFFD");
+            byte[] complete = backup(source);
+
+            String folder = "entries/" + entry + "/";
+            for (String name : Arrays.asList(folder + "1.rev", folder + "revisits/" + revisit + ".revisit")) {
+                Path file = sourcePath.resolve(name);
+                byte[] record = Files.readAllBytes(file);
+                // Cut off just the last byte of a multibyte character.
+                byte[] truncated = Arrays.copyOf(record, record.length - 1);
+                Files.write(file, truncated);
+                expect(IOException.class, () -> backup(source));
+                assert source.latestEntries().size() == 1 : "The local journal should remain readable.";
+                assert source.revisits(entry).size() == 1 : "Local reflections should remain readable.";
+                Files.write(file, record);
+
+                // Repacking gives the damaged record a valid ZIP checksum.
+                byte[] damaged = rewriteBackupEntry(complete, name, name, truncated);
+                expect(IOException.class, () -> target.importHistory(new ByteArrayInputStream(damaged)));
+                assert target.latestEntries().isEmpty();
+                assert target.revisits(entry).isEmpty();
+                assert Files.notExists(target.photoPath(first));
+            }
+
+            target.importHistory(new ByteArrayInputStream(complete));
+            assertRevision(first, target.history(entry).get(0));
+            assert target.revisits(entry).get(0).text().equals(reflection.text());
         });
     }
 

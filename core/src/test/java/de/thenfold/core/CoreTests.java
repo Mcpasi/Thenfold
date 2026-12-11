@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -129,6 +130,7 @@ public final class CoreTests {
         run("History backups reject versions with only whitespace and no photo",
                 () -> rejectBlankRevisionInBackup(" \t\n\u00A0"));
         run("History backups reject malformed UTF-8 in versions and reflections", CoreTests::rejectMalformedHistoryText);
+        run("History backups reject overlong UTF-8 encodings in photo keys", CoreTests::rejectMalformedPhotoKey);
         run("Restoring a backup preserves legacy entry and reflection text", CoreTests::restoreLegacyText);
         run("Export fails when photos are missing", CoreTests::rejectIncompleteExport);
         run("An empty backup can be imported", CoreTests::importEmptyHistory);
@@ -180,7 +182,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("85 tests passed.");
+        System.out.println("86 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -1062,6 +1064,43 @@ public final class CoreTests {
             target.importHistory(new ByteArrayInputStream(complete));
             assertRevision(first, target.history(entry).get(0));
             assert target.revisits(entry).get(0).text().equals(reflection.text());
+        });
+    }
+
+    private static void rejectMalformedPhotoKey() throws IOException {
+        withJournal(directory -> {
+            Path sourcePath = directory.resolve("source");
+            Journal source = journal(sourcePath, FIRST_DATE);
+            Journal target = journal(directory.resolve("target"), SECOND_DATE);
+            UUID entry = UUID.randomUUID();
+            Revision original = source.save(entry, 0, "At the lake", photo(FIRST_PHOTO));
+            byte[] complete = backup(source);
+
+            String name = "entries/" + entry + "/1.rev";
+            Path file = sourcePath.resolve(name);
+            byte[] record = Files.readAllBytes(file);
+            // After the magic and timestamp, encode the first hex digit in two bytes instead of one.
+            int header = Integer.BYTES + Long.BYTES;
+            int keyStart = header + Short.BYTES;
+            int digit = record[keyStart];
+            byte[] malformed = ByteBuffer.allocate(record.length + 1)
+                    .put(record, 0, header)
+                    .putShort((short) (original.photoKey().length() + 1))
+                    .put((byte) (0xC0 | (digit >> 6)))
+                    .put((byte) (0x80 | (digit & 0x3F)))
+                    .put(record, keyStart + 1, record.length - keyStart - 1)
+                    .array();
+
+            byte[] damaged = rewriteBackupEntry(complete, name, name, malformed);
+            expect(IOException.class, () -> target.importHistory(new ByteArrayInputStream(damaged)));
+            assert target.latestEntries().isEmpty();
+            assert Files.notExists(target.photoPath(original));
+
+            Files.write(file, malformed);
+            expect(IOException.class, () -> backup(source));
+
+            target.importHistory(new ByteArrayInputStream(complete));
+            assertRevision(original, target.history(entry).get(0));
         });
     }
 

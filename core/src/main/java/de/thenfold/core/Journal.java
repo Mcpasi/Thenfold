@@ -471,11 +471,14 @@ public final class Journal {
         byte[] record = Files.readAllBytes(folder.resolve(number + ".rev"));
         try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(record))) {
             Instant date = readRevisionDate(input);
-            String photo = input.readUTF();
+            // Photo keys are ASCII. For backups, reject overlong encodings that readUTF accepts.
+            String photo = strictDecoder == null ? input.readUTF()
+                    : readText(input, input.readUnsignedShort(), strictDecoder);
             if (!photo.isEmpty() && !PHOTO_KEY.matcher(photo).matches()) {
                 throw new IOException("Invalid photo key.");
             }
-            return new Revision(id, number, date, readText(input, strictDecoder), photo.isEmpty() ? null : photo);
+            return new Revision(id, number, date, readText(input, input.available(), strictDecoder),
+                    photo.isEmpty() ? null : photo);
         }
     }
 
@@ -496,12 +499,12 @@ public final class Journal {
                 throw new IOException("Invalid revisit format.");
             }
             Instant date = Instant.ofEpochMilli(input.readLong());
-            return new Revisit(revisitId, entryId, number, date, readText(input, strictDecoder));
+            return new Revisit(revisitId, entryId, number, date, readText(input, input.available(), strictDecoder));
         }
     }
 
-    private static String readText(DataInputStream input, CharsetDecoder strictDecoder) throws IOException {
-        byte[] text = new byte[input.available()];
+    private static String readText(DataInputStream input, int length, CharsetDecoder strictDecoder) throws IOException {
+        byte[] text = new byte[length];
         input.readFully(text);
         return strictDecoder == null ? new String(text, StandardCharsets.UTF_8)
                 : strictDecoder.decode(ByteBuffer.wrap(text)).toString();

@@ -283,6 +283,8 @@ public final class Journal {
                     Revision revision = read(id, number, folder);
                     if (revision.hasPhoto()) {
                         photoKeys.add(revision.photoKey());
+                    } else if (revision.text().isEmpty()) {
+                        throw new IOException("A revision has neither text nor a photo.");
                     }
                     records.add(prefix + number + ".rev");
                 }

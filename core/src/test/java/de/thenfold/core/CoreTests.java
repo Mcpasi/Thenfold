@@ -122,6 +122,7 @@ public final class CoreTests {
         run("A version conflict aborts the entire import", CoreTests::rejectConflictingHistory);
         run("Import rejects invalid and truncated backups", CoreTests::rejectInvalidBackups);
         run("Import detects damaged photos and missing versions", CoreTests::rejectDamagedHistory);
+        run("History backups reject versions with neither text nor a photo", CoreTests::rejectEmptyRevision);
         run("Restoring a backup preserves legacy reflections", CoreTests::restoreLegacyRevisit);
         run("Export fails when photos are missing", CoreTests::rejectIncompleteExport);
         run("An empty backup can be imported", CoreTests::importEmptyHistory);
@@ -173,7 +174,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("80 tests passed.");
+        System.out.println("81 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -961,6 +962,32 @@ public final class CoreTests {
                 assert target.latestEntries().isEmpty();
                 assert Files.notExists(target.photoPath(first));
             }
+        });
+    }
+
+    private static void rejectEmptyRevision() throws IOException {
+        withJournal(directory -> {
+            Path sourcePath = directory.resolve("source");
+            Journal source = journal(sourcePath, FIRST_DATE);
+            UUID entry = UUID.randomUUID();
+            source.save(entry, 0, "A", PhotoEdit.KEEP);
+            Revision latest = source.save(entry, 1, "", photo(FIRST_PHOTO));
+            byte[] complete = backup(source);
+
+            // Remove the first version's only text byte, leaving its header intact.
+            String name = "entries/" + entry + "/1.rev";
+            Path file = sourcePath.resolve(name);
+            byte[] record = Files.readAllBytes(file);
+            byte[] header = Arrays.copyOf(record, record.length - 1);
+            Files.write(file, header);
+            expect(IOException.class, () -> backup(source));
+
+            // Repack the same damaged version with a valid ZIP checksum.
+            byte[] damaged = rewriteBackupEntry(complete, name, name, header);
+            Journal target = journal(directory.resolve("target"), SECOND_DATE);
+            expect(IOException.class, () -> target.importHistory(new ByteArrayInputStream(damaged)));
+            assert target.latestEntries().isEmpty();
+            assert Files.notExists(target.photoPath(latest));
         });
     }
 

@@ -5,6 +5,7 @@
 ### Fixed
 
 - Share cards now show entry text that was hidden by leading blank lines in the preview and shared image.
+- Thenfold now stops importing or exporting history if a saved version contains neither text nor a photo.
 
 ## 0.0.9-alpha.1
 

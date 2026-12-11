@@ -50,6 +50,8 @@ public final class CoreTests {
                 CoreTests::asOfWithMissingVersion);
         run("A truncated version timestamp leaves earlier versions and other entries readable in the as-of view",
                 CoreTests::asOfWithTruncatedTimestamp);
+        run("A truncated reflection timestamp leaves other reflections readable in the as-of view",
+                CoreTests::asOfWithTruncatedRevisitTimestamp);
         run("The as-of date includes the full local day during daylight saving time changes", CoreTests::asOfLocalDay);
         run("The as-of date includes time after a clock rollback across midnight",
                 CoreTests::asOfAfterMidnightRollback);
@@ -186,7 +188,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("88 tests passed.");
+        System.out.println("89 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -447,6 +449,32 @@ public final class CoreTests {
             assert reflections.get(0).id().equals(early.id());
             assertRevision(latest, later.latestEntries().get(0));
             expect(IOException.class, () -> later.history(entry));
+        });
+    }
+
+    private static void asOfWithTruncatedRevisitTimestamp() throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            Journal first = journal(directory, FIRST_DATE);
+            first.save(entry, 0, "At the lake", PhotoEdit.KEEP);
+            Revisit early = first.saveRevisit(entry, 1, UUID.randomUUID(), "A quiet morning");
+            Journal later = journal(directory, SECOND_DATE);
+            Revisit damaged = later.saveRevisit(entry, 1, UUID.randomUUID(), "A second visit");
+            Revisit late = later.saveRevisit(entry, 1, UUID.randomUUID(), "The lake froze over");
+
+            // Keep the signature, version number, and all but the last byte of the timestamp.
+            Path file = directory.resolve("entries/" + entry + "/revisits/" + damaged.id() + ".revisit");
+            Files.write(file, Arrays.copyOf(Files.readAllBytes(file), 2 * Integer.BYTES + Long.BYTES - 1));
+
+            List<Revisit> past = later.revisits(entry, LocalDate.of(2026, 1, 4), ZoneOffset.UTC);
+            assert past.size() == 1;
+            assert past.get(0).id().equals(early.id());
+            List<Revisit> atCutoff = later.revisits(entry, SECOND_DATE);
+            assert atCutoff.size() == 2;
+            assert atCutoff.get(0).id().equals(late.id());
+            assert atCutoff.get(1).id().equals(early.id());
+            expect(IOException.class, () -> later.revisits(entry));
+            expect(IOException.class, () -> backup(later));
         });
     }
 

@@ -202,7 +202,16 @@ public final class Journal {
                 } catch (IllegalArgumentException invalid) {
                     throw new IOException("Invalid revisit name: " + name, invalid);
                 }
-                Revisit revisit = readRevisit(entryId, revisitId, file, strictDecoder);
+                Revisit revisit;
+                try {
+                    revisit = readRevisit(entryId, revisitId, file, strictDecoder);
+                } catch (EOFException truncatedHeader) {
+                    if (visible == null) {
+                        throw truncatedHeader;
+                    }
+                    // Without a complete timestamp, this reflection cannot be placed in the as-of view.
+                    continue;
+                }
                 if (visible == null || (visible.test(revisit.recordedAt())
                         && Collections.binarySearch(visibleVersions, revisit.revisionNumber()) >= 0)) {
                     revisits.add(revisit);

@@ -46,6 +46,8 @@ public final class CoreTests {
                 CoreTests::revisitsAsOf);
         run("Rolling back the clock keeps later versions hidden at the earlier cutoff",
                 CoreTests::asOfAfterClockChange);
+        run("A missing version keeps later edits and their reflections out of the as-of view",
+                CoreTests::asOfWithMissingVersion);
         run("The as-of date includes the full local day during daylight saving time changes", CoreTests::asOfLocalDay);
         run("The as-of date includes time after a clock rollback across midnight",
                 CoreTests::asOfAfterMidnightRollback);
@@ -182,7 +184,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("86 tests passed.");
+        System.out.println("87 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -385,6 +387,33 @@ public final class CoreTests {
             List<Revision> visible = adjusted.history(entry, SECOND_DATE);
             assert visible.size() == 3;
             assertRevision(edited, visible.get(2));
+        });
+    }
+
+    private static void asOfWithMissingVersion() throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            Journal first = journal(directory, FIRST_DATE);
+            Revision original = first.save(entry, 0, "At the lake", photo(FIRST_PHOTO));
+            Revisit early = first.saveRevisit(entry, 1, UUID.randomUUID(), "A quiet morning");
+            journal(directory, SECOND_DATE).save(entry, 1, "New photo", photo(SECOND_PHOTO));
+
+            // After a clock rollback, version 3 still carries the photo from January 5.
+            LocalDate day = LocalDate.of(2026, 1, 4);
+            Journal adjusted = journal(directory, day.atStartOfDay(ZoneOffset.UTC).toInstant());
+            Revision edited = adjusted.save(entry, 2, "New caption", PhotoEdit.KEEP);
+            adjusted.saveRevisit(entry, 3, UUID.randomUUID(), "About the new photo");
+            assertRevision(original, adjusted.latestEntries(day, ZoneOffset.UTC).get(0));
+
+            Files.delete(directory.resolve("entries/" + entry + "/2.rev"));
+            Revision visible = adjusted.latestEntries(day, ZoneOffset.UTC).get(0);
+            assert visible.number() == 1 : "Expected version 1 before the gap but found version " + visible.number();
+            assertRevision(original, visible);
+            assert adjusted.history(entry, day, ZoneOffset.UTC).size() == 1;
+            List<Revisit> reflections = adjusted.revisits(entry, day, ZoneOffset.UTC);
+            assert reflections.size() == 1;
+            assert reflections.get(0).id().equals(early.id());
+            assertRevision(edited, adjusted.latestEntries().get(0));
         });
     }
 

@@ -10,6 +10,7 @@
 - Thenfold now stops importing or exporting history if an entry or reflection contains invalid UTF-8 text.
 - History imports and exports now stop if a reflection or a version without a photo contains only spaces, tabs, or line breaks.
 - Thenfold now rejects photo references with invalid UTF-8 encoding when importing or exporting history.
+- If a saved version is missing, **As of…** now shows only the versions before the gap and their reflections.
 
 ## 0.0.9-alpha.1
 

@@ -428,9 +428,13 @@ public final class Journal {
         if (visible == null) {
             return numbers;
         }
-        // A revision depends on the earlier revisions, even if the device clock went backward.
+        // Every earlier revision must be present and visible, even if the device clock went backward.
         for (int index = 0; index < numbers.size(); index++) {
-            Path file = folder.resolve(numbers.get(index) + ".rev");
+            int number = numbers.get(index);
+            if (number != index + 1) {
+                return numbers.subList(0, index);
+            }
+            Path file = folder.resolve(number + ".rev");
             try (DataInputStream input = new DataInputStream(Files.newInputStream(file))) {
                 if (!visible.test(readRevisionDate(input))) {
                     return numbers.subList(0, index);

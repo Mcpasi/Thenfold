@@ -4,6 +4,7 @@ import java.io.BufferedOutputStream;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.EOFException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -439,6 +440,9 @@ public final class Journal {
                 if (!visible.test(readRevisionDate(input))) {
                     return numbers.subList(0, index);
                 }
+            } catch (EOFException truncatedHeader) {
+                // Treat a revision without a complete timestamp like a missing revision.
+                return numbers.subList(0, index);
             }
         }
         return numbers;

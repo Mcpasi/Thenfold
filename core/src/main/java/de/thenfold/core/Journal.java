@@ -288,7 +288,7 @@ public final class Journal {
                     Revision revision = read(id, number, folder, strictDecoder);
                     if (revision.hasPhoto()) {
                         photoKeys.add(revision.photoKey());
-                    } else if (revision.text().isEmpty()) {
+                    } else if (!hasBackupText(revision.text())) {
                         throw new IOException("A revision has neither text nor a photo.");
                     }
                     records.add(prefix + number + ".rev");
@@ -297,7 +297,7 @@ public final class Journal {
                     if (revisit.revisionNumber() > lastNumber) {
                         throw new IOException("A revisit refers to a missing revision.");
                     }
-                    if (revisit.text().isEmpty()) {
+                    if (!hasBackupText(revisit.text())) {
                         throw new IOException("A revisit has no text.");
                     }
                     records.add(prefix + "revisits/" + revisit.id() + REVISIT_EXTENSION);
@@ -313,6 +313,11 @@ public final class Journal {
         }
         files.addAll(records);
         return files;
+    }
+
+    private static boolean hasBackupText(String text) {
+        // Early releases allowed NEXT LINE on its own and used the same text check for reflections.
+        return hasText(text) || text.indexOf('\u0085') >= 0;
     }
 
     public static boolean hasText(String text) {

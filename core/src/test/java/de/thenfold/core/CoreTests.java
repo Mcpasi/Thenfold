@@ -122,10 +122,14 @@ public final class CoreTests {
         run("A version conflict aborts the entire import", CoreTests::rejectConflictingHistory);
         run("Import rejects invalid and truncated backups", CoreTests::rejectInvalidBackups);
         run("Import detects damaged photos and missing versions", CoreTests::rejectDamagedHistory);
-        run("History backups reject versions with neither text nor a photo", CoreTests::rejectEmptyRevision);
-        run("History backups reject reflections with missing text", CoreTests::rejectEmptyRevisit);
+        run("History backups reject versions with neither text nor a photo", () -> rejectBlankRevisionInBackup(""));
+        run("History backups reject reflections with missing text", () -> rejectBlankRevisitInBackup(""));
+        run("History backups reject reflections containing only whitespace",
+                () -> rejectBlankRevisitInBackup(" \t\n\u00A0"));
+        run("History backups reject versions with only whitespace and no photo",
+                () -> rejectBlankRevisionInBackup(" \t\n\u00A0"));
         run("History backups reject malformed UTF-8 in versions and reflections", CoreTests::rejectMalformedHistoryText);
-        run("Restoring a backup preserves legacy reflections", CoreTests::restoreLegacyRevisit);
+        run("Restoring a backup preserves legacy entry and reflection text", CoreTests::restoreLegacyText);
         run("Export fails when photos are missing", CoreTests::rejectIncompleteExport);
         run("An empty backup can be imported", CoreTests::importEmptyHistory);
         run("The diff marks added and removed words", CoreTests::wordDiff);
@@ -176,7 +180,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("83 tests passed.");
+        System.out.println("85 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -967,56 +971,60 @@ public final class CoreTests {
         });
     }
 
-    private static void rejectEmptyRevision() throws IOException {
+    private static byte[] removeLastByte(Path file) throws IOException {
+        byte[] record = Files.readAllBytes(file);
+        byte[] truncated = Arrays.copyOf(record, record.length - 1);
+        Files.write(file, truncated);
+        return truncated;
+    }
+
+    private static void rejectBlankRevisionInBackup(String whitespace) throws IOException {
         withJournal(directory -> {
             Path sourcePath = directory.resolve("source");
             Journal source = journal(sourcePath, FIRST_DATE);
             UUID entry = UUID.randomUUID();
-            source.save(entry, 0, "A", PhotoEdit.KEEP);
-            Revision latest = source.save(entry, 1, "", photo(FIRST_PHOTO));
+            source.save(entry, 0, whitespace + "A", PhotoEdit.KEEP);
+            Revision latest = source.save(entry, 1, whitespace, photo(FIRST_PHOTO));
             byte[] complete = backup(source);
 
-            // Remove the first version's only text byte, leaving its header intact.
+            // Remove the first version's only visible character, keeping any leading whitespace.
             String name = "entries/" + entry + "/1.rev";
-            Path file = sourcePath.resolve(name);
-            byte[] record = Files.readAllBytes(file);
-            byte[] header = Arrays.copyOf(record, record.length - 1);
-            Files.write(file, header);
+            byte[] truncated = removeLastByte(sourcePath.resolve(name));
             expect(IOException.class, () -> backup(source));
 
             // Repack the same damaged version with a valid ZIP checksum.
-            byte[] damaged = rewriteBackupEntry(complete, name, name, header);
+            byte[] damaged = rewriteBackupEntry(complete, name, name, truncated);
             Journal target = journal(directory.resolve("target"), SECOND_DATE);
             expect(IOException.class, () -> target.importHistory(new ByteArrayInputStream(damaged)));
             assert target.latestEntries().isEmpty();
             assert Files.notExists(target.photoPath(latest));
+
+            target.importHistory(new ByteArrayInputStream(complete));
+            assertRevision(latest, target.history(entry).get(1));
         });
     }
 
-    private static void rejectEmptyRevisit() throws IOException {
+    private static void rejectBlankRevisitInBackup(String whitespace) throws IOException {
         withJournal(directory -> {
             Path sourcePath = directory.resolve("source");
             Journal source = journal(sourcePath, FIRST_DATE);
             UUID entry = UUID.randomUUID();
             UUID revisit = UUID.randomUUID();
             Revision first = source.save(entry, 0, "At the lake", photo(FIRST_PHOTO));
-            source.saveRevisit(entry, 1, revisit, "A");
+            source.saveRevisit(entry, 1, revisit, whitespace + "A");
             byte[] complete = backup(source);
 
-            // Remove the reflection's only text byte, keeping the version and timestamp intact.
+            // Remove the reflection's only visible character, keeping any leading whitespace.
             String name = "entries/" + entry + "/revisits/" + revisit + ".revisit";
-            Path file = sourcePath.resolve(name);
-            byte[] record = Files.readAllBytes(file);
-            byte[] header = Arrays.copyOf(record, record.length - 1);
-            Files.write(file, header);
-            expect(IOException.class, () -> backup(source));
-
-            byte[] damaged = rewriteBackupEntry(complete, name, name, header);
+            byte[] truncated = removeLastByte(sourcePath.resolve(name));
+            byte[] damaged = rewriteBackupEntry(complete, name, name, truncated);
             Journal target = journal(directory.resolve("target"), SECOND_DATE);
             expect(IOException.class, () -> target.importHistory(new ByteArrayInputStream(damaged)));
             assert target.latestEntries().isEmpty();
             assert target.revisits(entry).isEmpty();
             assert Files.notExists(target.photoPath(first));
+
+            expect(IOException.class, () -> backup(source));
         });
     }
 
@@ -1057,25 +1065,23 @@ public final class CoreTests {
         });
     }
 
-    private static void restoreLegacyRevisit() throws IOException {
+    private static void restoreLegacyText() throws IOException {
         withJournal(directory -> {
             Path oldDevice = directory.resolve("old-device");
             Journal source = journal(oldDevice, FIRST_DATE);
             UUID entry = UUID.randomUUID();
             UUID revisit = UUID.randomUUID();
-            source.save(entry, 0, "Vor dem Update", PhotoEdit.KEEP);
-            source.saveRevisit(entry, 1, revisit, "Rückblick");
+            source.save(entry, 0, "\u0085A", PhotoEdit.KEEP);
+            source.saveRevisit(entry, 1, revisit, "\u00ADA");
 
-            // Earlier versions accepted a soft hyphen on its own as reflection text.
-            Path file = oldDevice.resolve("entries/" + entry + "/revisits/" + revisit + ".revisit");
-            byte[] text = "\u00AD".getBytes(StandardCharsets.UTF_8);
-            int headerSize = 2 * Integer.BYTES + Long.BYTES;
-            byte[] record = Arrays.copyOf(Files.readAllBytes(file), headerSize + text.length);
-            System.arraycopy(text, 0, record, headerSize, text.length);
-            Files.write(file, record);
+            // Earlier releases accepted a lone Next Line in an entry and a soft hyphen in a reflection.
+            Path folder = oldDevice.resolve("entries/" + entry);
+            removeLastByte(folder.resolve("1.rev"));
+            removeLastByte(folder.resolve("revisits/" + revisit + ".revisit"));
 
             Journal target = journal(directory.resolve("new-device"), SECOND_DATE);
             target.importHistory(new ByteArrayInputStream(backup(source)));
+            assert target.history(entry).get(0).text().equals("\u0085");
             Revisit restored = target.revisits(entry).get(0);
             assert restored.id().equals(revisit) && restored.revisionNumber() == 1;
             assert restored.text().equals("\u00AD");

@@ -292,6 +292,9 @@ public final class Journal {
                     if (revisit.revisionNumber() > lastNumber) {
                         throw new IOException("A revisit refers to a missing revision.");
                     }
+                    if (revisit.text().isEmpty()) {
+                        throw new IOException("A revisit has no text.");
+                    }
                     records.add(prefix + "revisits/" + revisit.id() + REVISIT_EXTENSION);
                 }
             }

@@ -123,6 +123,7 @@ public final class CoreTests {
         run("Import rejects invalid and truncated backups", CoreTests::rejectInvalidBackups);
         run("Import detects damaged photos and missing versions", CoreTests::rejectDamagedHistory);
         run("History backups reject versions with neither text nor a photo", CoreTests::rejectEmptyRevision);
+        run("History backups reject reflections with missing text", CoreTests::rejectEmptyRevisit);
         run("Restoring a backup preserves legacy reflections", CoreTests::restoreLegacyRevisit);
         run("Export fails when photos are missing", CoreTests::rejectIncompleteExport);
         run("An empty backup can be imported", CoreTests::importEmptyHistory);
@@ -174,7 +175,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("81 tests passed.");
+        System.out.println("82 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -988,6 +989,33 @@ public final class CoreTests {
             expect(IOException.class, () -> target.importHistory(new ByteArrayInputStream(damaged)));
             assert target.latestEntries().isEmpty();
             assert Files.notExists(target.photoPath(latest));
+        });
+    }
+
+    private static void rejectEmptyRevisit() throws IOException {
+        withJournal(directory -> {
+            Path sourcePath = directory.resolve("source");
+            Journal source = journal(sourcePath, FIRST_DATE);
+            UUID entry = UUID.randomUUID();
+            UUID revisit = UUID.randomUUID();
+            Revision first = source.save(entry, 0, "At the lake", photo(FIRST_PHOTO));
+            source.saveRevisit(entry, 1, revisit, "A");
+            byte[] complete = backup(source);
+
+            // Remove the reflection's only text byte, keeping the version and timestamp intact.
+            String name = "entries/" + entry + "/revisits/" + revisit + ".revisit";
+            Path file = sourcePath.resolve(name);
+            byte[] record = Files.readAllBytes(file);
+            byte[] header = Arrays.copyOf(record, record.length - 1);
+            Files.write(file, header);
+            expect(IOException.class, () -> backup(source));
+
+            byte[] damaged = rewriteBackupEntry(complete, name, name, header);
+            Journal target = journal(directory.resolve("target"), SECOND_DATE);
+            expect(IOException.class, () -> target.importHistory(new ByteArrayInputStream(damaged)));
+            assert target.latestEntries().isEmpty();
+            assert target.revisits(entry).isEmpty();
+            assert Files.notExists(target.photoPath(first));
         });
     }
 

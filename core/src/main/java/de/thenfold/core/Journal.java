@@ -449,8 +449,13 @@ public final class Journal {
                 if (!visible.test(readRevisionDate(input))) {
                     return numbers.subList(0, index);
                 }
+                // Check that the entire photo reference is present without reading the entry text.
+                int photoKeyLength = input.readUnsignedShort();
+                if (photoKeyLength > 0) {
+                    input.readFully(new byte[photoKeyLength]);
+                }
             } catch (EOFException truncatedHeader) {
-                // Treat a revision without a complete timestamp like a missing revision.
+                // Treat an incomplete revision header like a missing revision.
                 return numbers.subList(0, index);
             }
         }

@@ -13,6 +13,7 @@
 - If a saved version is missing, **As of…** now shows only the versions before the gap and their reflections.
 - If a saved version has an incomplete timestamp, **As of…** now shows earlier versions and other entries instead of failing to load the chronicle.
 - If a reflection has an incomplete timestamp, **As of…** now skips it so you can still open the entry's history and read the other reflections.
+- An incomplete photo reference no longer prevents **As of…** from loading the chronicle. Earlier versions and their reflections remain available.
 
 ## 0.0.9-alpha.1
 

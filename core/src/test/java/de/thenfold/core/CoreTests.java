@@ -50,6 +50,8 @@ public final class CoreTests {
                 CoreTests::asOfWithMissingVersion);
         run("A truncated version timestamp leaves earlier versions and other entries readable in the as-of view",
                 CoreTests::asOfWithTruncatedTimestamp);
+        run("A truncated photo reference leaves earlier versions and their reflections readable in the as-of view",
+                CoreTests::asOfWithTruncatedPhotoReference);
         run("A truncated reflection timestamp leaves other reflections readable in the as-of view",
                 CoreTests::asOfWithTruncatedRevisitTimestamp);
         run("The as-of date includes the full local day during daylight saving time changes", CoreTests::asOfLocalDay);
@@ -188,7 +190,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("89 tests passed.");
+        System.out.println("90 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -449,6 +451,36 @@ public final class CoreTests {
             assert reflections.get(0).id().equals(early.id());
             assertRevision(latest, later.latestEntries().get(0));
             expect(IOException.class, () -> later.history(entry));
+        });
+    }
+
+    private static void asOfWithTruncatedPhotoReference() throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            Journal first = journal(directory, FIRST_DATE);
+            Revision original = first.save(entry, 0, "At the lake", photo(FIRST_PHOTO));
+            Revisit early = first.saveRevisit(entry, 1, UUID.randomUUID(), "A quiet morning");
+            journal(directory, SECOND_DATE).save(entry, 1, "", photo(SECOND_PHOTO));
+            LocalDate day = SECOND_DATE.atZone(ZoneOffset.UTC).toLocalDate();
+            Instant nextDay = day.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+            Journal later = journal(directory, nextDay);
+            Revision latest = later.save(entry, 2, "New caption", PhotoEdit.KEEP);
+            later.saveRevisit(entry, 3, UUID.randomUUID(), "About the new photo");
+
+            // Version 2 has no text, so its last byte belongs to the photo reference.
+            Path file = directory.resolve("entries/" + entry + "/2.rev");
+            byte[] record = Files.readAllBytes(file);
+            Files.write(file, Arrays.copyOf(record, record.length - 1));
+
+            assertRevision(original, later.latestEntries(day, ZoneOffset.UTC).get(0));
+            assertRevision(original, later.latestEntries(nextDay).get(0));
+            assert later.history(entry, nextDay).size() == 1;
+            List<Revisit> reflections = later.revisits(entry, nextDay);
+            assert reflections.size() == 1;
+            assert reflections.get(0).id().equals(early.id());
+            assertRevision(latest, later.latestEntries().get(0));
+            expect(IOException.class, () -> later.history(entry));
+            expect(IOException.class, () -> backup(later));
         });
     }
 

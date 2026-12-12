@@ -49,12 +49,17 @@ public final class CoreTests {
                 CoreTests::asOfAfterClockChange);
         run("A missing version keeps later edits and their reflections out of the as-of view",
                 CoreTests::asOfWithMissingVersion);
+        run("An invalid version signature leaves earlier versions and other entries readable in the as-of view",
+                () -> asOfWithDamagedRevisionHeader(record -> {
+                    record[0] ^= 1;
+                    return record;
+                }));
         run("A truncated version timestamp leaves earlier versions and other entries readable in the as-of view",
                 CoreTests::asOfWithTruncatedTimestamp);
         run("A truncated photo reference leaves earlier versions and their reflections readable in the as-of view",
-                () -> asOfWithDamagedPhotoReference(record -> Arrays.copyOf(record, record.length - 1)));
+                () -> asOfWithDamagedRevisionHeader(record -> Arrays.copyOf(record, record.length - 1)));
         run("An invalid photo reference leaves earlier versions and their reflections readable in the as-of view",
-                () -> asOfWithDamagedPhotoReference(record -> {
+                () -> asOfWithDamagedRevisionHeader(record -> {
                     record[record.length - 1] = 'x';
                     return record;
                 }));
@@ -196,7 +201,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("91 tests passed.");
+        System.out.println("92 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -460,7 +465,7 @@ public final class CoreTests {
         });
     }
 
-    private static void asOfWithDamagedPhotoReference(UnaryOperator<byte[]> damage) throws IOException {
+    private static void asOfWithDamagedRevisionHeader(UnaryOperator<byte[]> damage) throws IOException {
         withJournal(directory -> {
             UUID entry = UUID.randomUUID();
             Revision other = journal(directory, FIRST_DATE.minusSeconds(1))

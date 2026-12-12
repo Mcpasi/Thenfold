@@ -457,8 +457,8 @@ public final class Journal {
                         return numbers.subList(0, index);
                     }
                 }
-            } catch (EOFException truncatedHeader) {
-                // Treat an incomplete revision header like a missing revision.
+            } catch (EOFException | InvalidRevisionSignatureException invalidHeader) {
+                // Treat a damaged revision header like a missing revision.
                 return numbers.subList(0, index);
             }
         }
@@ -509,7 +509,7 @@ public final class Journal {
 
     private static Instant readRevisionDate(DataInputStream input) throws IOException {
         if (input.readInt() != REVISION_MAGIC) {
-            throw new IOException("Invalid revision format.");
+            throw new InvalidRevisionSignatureException();
         }
         return Instant.ofEpochMilli(input.readLong());
     }
@@ -631,6 +631,12 @@ public final class Journal {
 
     private interface RecordWriter {
         void write(DataOutputStream output) throws IOException;
+    }
+
+    private static final class InvalidRevisionSignatureException extends IOException {
+        private InvalidRevisionSignatureException() {
+            super("Invalid revision format.");
+        }
     }
 
     public static final class ConflictException extends IOException {

@@ -138,6 +138,30 @@ final class HistoryRepairTests {
         assert target.history(OTHER).size() == 1;
     }
 
+    static void damagedVersionName(Path root) throws IOException {
+        Journal source = twoEntries(root);
+        source.save(FIRST, 1, "Second", PhotoEdit.KEEP);
+        source.save(FIRST, 2, "Third", PhotoEdit.KEEP);
+        source.saveRevisit(FIRST, 3, UUID.randomUUID(), "After the gap");
+        Map<String, byte[]> files = unpack(export(source));
+        byte[] second = files.remove(ENTRY + "2.rev");
+        for (String invalid : new String[] {"02.rev", "broken.rev", "2147483648.rev"}) {
+            Journal target = new Journal(root.resolve("target-" + invalid), CLOCK);
+            files.put(ENTRY + invalid, second);
+            byte[] damaged = pack(files);
+            HistoryReport report = rejectedImport(target, damaged);
+            assert report.canRepair() : invalid + " blocked recovery of verified versions.";
+            assert report.status() == HistoryReport.Status.DAMAGED;
+            assert report.versions() == 2 && report.reflections() == 0 && report.excludedFiles() == 3;
+            byte[] repaired = repair(target, damaged, report);
+            assert target.latestEntries().isEmpty();
+            target.importHistory(input(repaired));
+            assert target.history(FIRST).size() == 1 && target.history(FIRST).get(0).text().equals("One");
+            assert target.revisits(FIRST).isEmpty() && target.history(OTHER).size() == 1;
+            files.remove(ENTRY + invalid);
+        }
+    }
+
     static void damagedReflectionName(Path root) throws IOException {
         Journal source = twoEntries(root);
         Journal target = new Journal(root.resolve("target"), CLOCK);
@@ -246,6 +270,11 @@ final class HistoryRepairTests {
         oversized.putInt(central + 24, Integer.MAX_VALUE);
         assertUnsafe(target, oversized.array());
         Map<String, byte[]> files = unpack(complete);
+        for (String invalid : new String[] {"../broken.rev", "subfolder/broken.rev", "broken.txt"}) {
+            files.put(ENTRY + invalid, new byte[0]);
+            assertUnsafe(target, pack(files));
+            files.remove(ENTRY + invalid);
+        }
         String folder = ENTRY + "revisits/";
         for (String invalid : new String[] {"../broken.revisit", "subfolder/broken.revisit", "broken.txt"}) {
             files.put(folder + invalid, new byte[0]);

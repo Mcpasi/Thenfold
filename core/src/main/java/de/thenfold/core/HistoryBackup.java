@@ -27,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.CRC32;
 import java.util.zip.CheckedInputStream;
@@ -48,10 +49,10 @@ final class HistoryBackup implements AutoCloseable {
     private static final Pattern MANIFEST_PATH = Pattern.compile("(?:(?![A-Za-z]:|\\.{1,2}/)[^/\\\\]+/)?" + MANIFEST);
     private static final String UUID_NAME = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
     private static final Pattern RECORD_NAME = Pattern.compile(
-            "entries/" + UUID_NAME + "/(?:[1-9][0-9]{0,9}\\.rev|revisits/" + UUID_NAME + "\\.revisit)"
+            "entries/" + UUID_NAME + "/(?:([1-9][0-9]{0,9})\\.rev|revisits/" + UUID_NAME + "\\.revisit)"
                     + "|photos/[0-9a-f]{64}");
-    private static final Pattern REVISIT_FILE = Pattern.compile(
-            "entries/" + UUID_NAME + "/revisits/[A-Za-z0-9_-]+\\.revisit");
+    private static final Pattern ENTRY_FILE = Pattern.compile(
+            "entries/" + UUID_NAME + "/(?:[A-Za-z0-9_-]+\\.rev|revisits/[A-Za-z0-9_-]+\\.revisit)");
     private static final Pattern DIRECTORY_NAME = Pattern.compile(
             "entries/(?:" + UUID_NAME + "/(?:revisits/)?)?|photos/");
 
@@ -127,7 +128,7 @@ final class HistoryBackup implements AutoCloseable {
     }
 
     private static int index(ZipFile zip, String root, Map<String, ZipEntry> records) throws ZipException {
-        Set<String> misnamedRevisits = new HashSet<>();
+        Set<String> misnamedRecords = new HashSet<>();
         boolean foundManifest = false;
         Enumeration<? extends ZipEntry> entries = zip.entries();
         while (entries.hasMoreElements()) {
@@ -148,9 +149,9 @@ final class HistoryBackup implements AutoCloseable {
             if (entry.isDirectory() && entry.getSize() == 0 && isBackupDirectory(name)) {
                 continue;
             }
-            if (!RECORD_NAME.matcher(name).matches()) {
-                // Count a misnamed reflection, but never extract it or guess its original ID.
-                if (REVISIT_FILE.matcher(name).matches() && misnamedRevisits.add(name)) {
+            if (!isValidRecordName(name)) {
+                // Count a misnamed version or reflection without guessing its number or ID.
+                if (ENTRY_FILE.matcher(name).matches() && misnamedRecords.add(name)) {
                     continue;
                 }
                 throw new ZipException("Unexpected or duplicate file in the history backup.");
@@ -161,15 +162,18 @@ final class HistoryBackup implements AutoCloseable {
             if (name.startsWith("entries/") && entry.getSize() > MAX_IN_MEMORY_BYTES) {
                 throw new ZipException("A history record is too large to read safely.");
             }
-            if (name.endsWith(".rev")) {
-                // A ten-digit number can match the path pattern but exceed the journal's integer range.
-                String number = name.substring(name.lastIndexOf('/') + 1, name.length() - 4);
-                if (Long.parseLong(number) > Integer.MAX_VALUE) {
-                    throw new ZipException("Invalid revision number.");
-                }
-            }
         }
-        return records.size() + misnamedRevisits.size();
+        return records.size() + misnamedRecords.size();
+    }
+
+    private static boolean isValidRecordName(String name) {
+        Matcher record = RECORD_NAME.matcher(name);
+        if (!record.matches()) {
+            return false;
+        }
+        // A ten-digit version number can exceed the journal's integer range.
+        String number = record.group(1);
+        return number == null || Long.parseLong(number) <= Integer.MAX_VALUE;
     }
 
     private void extract(ZipFile zip, String name, ZipEntry entry, HistoryManifest manifest, byte[] buffer)

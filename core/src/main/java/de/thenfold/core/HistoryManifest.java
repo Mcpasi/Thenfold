@@ -37,8 +37,12 @@ final class HistoryManifest {
         }
     }
 
+    boolean hasChecksums() {
+        return !checksums.isEmpty();
+    }
+
     boolean accepts(byte[] checksum) {
-        return checksums.isEmpty() || checksums.contains(ByteBuffer.wrap(checksum));
+        return !hasChecksums() || checksums.contains(ByteBuffer.wrap(checksum));
     }
 
     void write(DataOutputStream output) throws IOException {

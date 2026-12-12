@@ -123,8 +123,9 @@ final class HistoryRecords {
     }
 
     HistoryReport importReport(int expected, int archived, String fingerprint) {
-        // Also count files rejected during extraction and photos with no surviving references.
-        return report(expected - photos.size() - records.size(), expected != archived, fingerprint);
+        // Count missing files when the ZIP is short and rejected extras when it is larger.
+        int omitted = Math.max(expected, archived) - photos.size() - records.size();
+        return report(omitted, archived < expected, fingerprint);
     }
 
     private HistoryReport report(int omitted, boolean incomplete, String fingerprint) {

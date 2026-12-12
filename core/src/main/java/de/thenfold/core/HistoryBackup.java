@@ -104,7 +104,8 @@ final class HistoryBackup implements AutoCloseable {
             try (CheckedInputStream input = checkedInput(zip, header)) {
                 manifest = HistoryManifest.read(input, header);
             }
-            if (entries.size() > manifest.count) {
+            // Only path-bound checksums can distinguish extra files from the original records.
+            if (entries.size() > manifest.count && !manifest.hasChecksums()) {
                 return HistoryReport.unsafe();
             }
             byte[] buffer = new byte[32 * 1024];

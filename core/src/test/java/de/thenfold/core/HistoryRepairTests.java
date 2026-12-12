@@ -117,6 +117,27 @@ final class HistoryRepairTests {
         assert target.history(another).isEmpty() && target.history(OTHER).size() == 1;
     }
 
+    static void extraVersion(Path root) throws IOException {
+        Journal source = twoEntries(root);
+        Journal target = new Journal(root.resolve("target"), CLOCK);
+        Map<String, byte[]> files = unpack(export(source));
+        // Repack the original backup with a valid later version that its manifest does not cover.
+        source.save(FIRST, 1, "Later edit", PhotoEdit.KEEP);
+        String extra = ENTRY + "2.rev";
+        files.put(extra, Files.readAllBytes(root.resolve("source").resolve(extra)));
+        byte[] damaged = pack(files);
+
+        HistoryReport report = rejectedImport(target, damaged);
+        assert report.canRepair() : "An extra version blocked recovery of both verified entries.";
+        assert report.status() == HistoryReport.Status.DAMAGED;
+        assert report.versions() == 2 && report.excludedFiles() == 1;
+        byte[] repaired = repair(target, damaged, report);
+        assert target.latestEntries().isEmpty();
+        target.importHistory(input(repaired));
+        assert target.history(FIRST).size() == 1 && target.history(FIRST).get(0).text().equals("One");
+        assert target.history(OTHER).size() == 1;
+    }
+
     static void legacyReflections(Path root) throws IOException {
         Journal source = twoEntries(root);
         Journal target = new Journal(root.resolve("target"), CLOCK);
@@ -203,7 +224,8 @@ final class HistoryRepairTests {
         Map<String, byte[]> files = unpack(complete);
         byte[] header = files.remove(MANIFEST);
         assertUnsafe(target, pack(files));
-        for (byte[] invalid : new byte[][] {new byte[3], Arrays.copyOf(header, header.length - 1),
+        byte[] emptyManifest = unpack(export(target)).get(MANIFEST);
+        for (byte[] invalid : new byte[][] {new byte[3], Arrays.copyOf(header, header.length - 1), emptyManifest,
                 legacyManifest(-1), legacyManifest(1), ByteBuffer.allocate(8).putInt(99).putInt(2).array()}) {
             files.put(MANIFEST, invalid);
             assertUnsafe(target, pack(files));

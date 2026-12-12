@@ -8,6 +8,10 @@
 - **Repair a copy** saves recoverable memories from a damaged or incomplete backup in a new ZIP. You can review the counts before saving and import the repaired copy separately. The original ZIP and your journal stay unchanged during repair.
 - New history backups include SHA-256 checksums for file contents and paths. Thenfold still imports earlier backups. Update the receiving device before transferring a new backup.
 
+### Fixed
+
+- **Repair a copy** now recovers verified entries from backups with file checksums even when the ZIP contains extra versions, reflections, or photos. The repaired copy omits those extra files.
+
 ## 0.0.10-alpha.1
 
 ### Fixed

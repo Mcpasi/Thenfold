@@ -173,6 +173,8 @@ public final class CoreTests {
                 () -> withJournal(HistoryRepairTests::repairVersion));
         run("Repacked records cannot be moved to another entry without detection",
                 () -> withJournal(HistoryRepairTests::rejectMovedRecord));
+        run("Repair keeps verified entries when a repacked backup contains an extra version",
+                () -> withJournal(HistoryRepairTests::extraVersion));
         run("Older backups still import and damaged reflections can be isolated",
                 () -> withJournal(HistoryRepairTests::legacyReflections));
         run("A broken shared photo excludes only the versions that depend on it",

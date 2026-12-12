@@ -76,6 +76,8 @@ public final class CoreTests {
                     record[0] ^= 1;
                     return record;
                 }));
+        run("An invalid reflection file name leaves other reflections readable in the as-of view",
+                () -> asOfWithDamagedRevisitFile(file -> Files.move(file, file.resolveSibling("invalid.revisit"))));
         run("The as-of date includes the full local day during daylight saving time changes", CoreTests::asOfLocalDay);
         run("The as-of date includes time after a clock rollback across midnight",
                 CoreTests::asOfAfterMidnightRollback);
@@ -212,7 +214,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("94 tests passed.");
+        System.out.println("95 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -511,6 +513,10 @@ public final class CoreTests {
     }
 
     private static void asOfWithDamagedRevisitHeader(UnaryOperator<byte[]> damage) throws IOException {
+        asOfWithDamagedRevisitFile(file -> Files.write(file, damage.apply(Files.readAllBytes(file))));
+    }
+
+    private static void asOfWithDamagedRevisitFile(PathAction damage) throws IOException {
         withJournal(directory -> {
             UUID entry = UUID.randomUUID();
             Journal first = journal(directory, FIRST_DATE);
@@ -521,7 +527,7 @@ public final class CoreTests {
             Revisit late = later.saveRevisit(entry, 1, UUID.randomUUID(), "The lake froze over");
 
             Path file = directory.resolve("entries/" + entry + "/revisits/" + damaged.id() + ".revisit");
-            Files.write(file, damage.apply(Files.readAllBytes(file)));
+            damage.run(file);
 
             List<Revisit> past = later.revisits(entry, LocalDate.of(2026, 1, 4), ZoneOffset.UTC);
             assert past.size() == 1;
@@ -1591,7 +1597,7 @@ public final class CoreTests {
         throw new AssertionError("Expected " + type.getSimpleName());
     }
 
-    private static void withJournal(JournalAction action) throws IOException {
+    private static void withJournal(PathAction action) throws IOException {
         Path directory = Files.createTempDirectory("thenfold-test-");
         try {
             action.run(directory);
@@ -1610,7 +1616,7 @@ public final class CoreTests {
         void run() throws IOException;
     }
 
-    private interface JournalAction {
-        void run(Path directory) throws IOException;
+    private interface PathAction {
+        void run(Path path) throws IOException;
     }
 }

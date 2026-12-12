@@ -200,7 +200,10 @@ public final class Journal {
                         throw new IllegalArgumentException(name);
                     }
                 } catch (IllegalArgumentException invalid) {
-                    throw new IOException("Invalid revisit name: " + name, invalid);
+                    if (visible == null) {
+                        throw new IOException("Invalid revisit name: " + name, invalid);
+                    }
+                    continue;
                 }
                 Revisit revisit;
                 try {

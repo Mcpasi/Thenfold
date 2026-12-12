@@ -205,11 +205,11 @@ public final class Journal {
                 Revisit revisit;
                 try {
                     revisit = readRevisit(entryId, revisitId, file, strictDecoder);
-                } catch (EOFException truncatedHeader) {
+                } catch (EOFException | InvalidRevisitHeaderException invalidHeader) {
                     if (visible == null) {
-                        throw truncatedHeader;
+                        throw invalidHeader;
                     }
-                    // Without a complete timestamp, this reflection cannot be placed in the as-of view.
+                    // A damaged header makes the reflection's version or timestamp unreliable.
                     continue;
                 }
                 if (visible == null || (visible.test(revisit.recordedAt())
@@ -521,7 +521,7 @@ public final class Journal {
             int magic = input.readInt();
             int number = input.readInt();
             if (magic != REVISIT_MAGIC || number <= 0) {
-                throw new IOException("Invalid revisit format.");
+                throw new InvalidRevisitHeaderException();
             }
             Instant date = Instant.ofEpochMilli(input.readLong());
             return new Revisit(revisitId, entryId, number, date, readText(input, input.available(), strictDecoder));
@@ -636,6 +636,12 @@ public final class Journal {
     private static final class InvalidRevisionSignatureException extends IOException {
         private InvalidRevisionSignatureException() {
             super("Invalid revision format.");
+        }
+    }
+
+    private static final class InvalidRevisitHeaderException extends IOException {
+        private InvalidRevisitHeaderException() {
+            super("Invalid revisit format.");
         }
     }
 

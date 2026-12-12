@@ -16,6 +16,7 @@
 - An incomplete photo reference no longer prevents **As of…** from loading the chronicle. Earlier versions and their reflections remain available.
 - A photo reference with invalid characters no longer prevents **As of…** from showing earlier versions, their reflections, and other entries.
 - If a saved version has an invalid file signature, **As of…** now shows earlier versions, their reflections, and other entries.
+- **As of…** now skips reflections with an invalid file signature or version number so you can still open the entry's history and read the other reflections.
 
 ## 0.0.9-alpha.1
 

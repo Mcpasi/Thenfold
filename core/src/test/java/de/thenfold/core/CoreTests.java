@@ -64,7 +64,18 @@ public final class CoreTests {
                     return record;
                 }));
         run("A truncated reflection timestamp leaves other reflections readable in the as-of view",
-                CoreTests::asOfWithTruncatedRevisitTimestamp);
+                () -> asOfWithDamagedRevisitHeader(record ->
+                        Arrays.copyOf(record, 2 * Integer.BYTES + Long.BYTES - 1)));
+        run("A reflection with version number zero leaves other reflections readable in the as-of view",
+                () -> asOfWithDamagedRevisitHeader(record -> {
+                    ByteBuffer.wrap(record).putInt(Integer.BYTES, 0);
+                    return record;
+                }));
+        run("An invalid reflection signature leaves other reflections readable in the as-of view",
+                () -> asOfWithDamagedRevisitHeader(record -> {
+                    record[0] ^= 1;
+                    return record;
+                }));
         run("The as-of date includes the full local day during daylight saving time changes", CoreTests::asOfLocalDay);
         run("The as-of date includes time after a clock rollback across midnight",
                 CoreTests::asOfAfterMidnightRollback);
@@ -201,7 +212,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("92 tests passed.");
+        System.out.println("94 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -499,7 +510,7 @@ public final class CoreTests {
         });
     }
 
-    private static void asOfWithTruncatedRevisitTimestamp() throws IOException {
+    private static void asOfWithDamagedRevisitHeader(UnaryOperator<byte[]> damage) throws IOException {
         withJournal(directory -> {
             UUID entry = UUID.randomUUID();
             Journal first = journal(directory, FIRST_DATE);
@@ -509,9 +520,8 @@ public final class CoreTests {
             Revisit damaged = later.saveRevisit(entry, 1, UUID.randomUUID(), "A second visit");
             Revisit late = later.saveRevisit(entry, 1, UUID.randomUUID(), "The lake froze over");
 
-            // Keep the signature, version number, and all but the last byte of the timestamp.
             Path file = directory.resolve("entries/" + entry + "/revisits/" + damaged.id() + ".revisit");
-            Files.write(file, Arrays.copyOf(Files.readAllBytes(file), 2 * Integer.BYTES + Long.BYTES - 1));
+            Files.write(file, damage.apply(Files.readAllBytes(file)));
 
             List<Revisit> past = later.revisits(entry, LocalDate.of(2026, 1, 4), ZoneOffset.UTC);
             assert past.size() == 1;

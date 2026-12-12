@@ -11,6 +11,7 @@
 ### Fixed
 
 - **Repair a copy** now recovers verified entries from backups with file checksums even when the ZIP contains extra versions, reflections, or photos. The repaired copy omits those extra files.
+- If a reflection file has an invalid ID in a backup with checksums, **Repair a copy** now skips that file and keeps the other verified memories.
 
 ## 0.0.10-alpha.1
 

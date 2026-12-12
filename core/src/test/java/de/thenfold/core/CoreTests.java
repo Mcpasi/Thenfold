@@ -175,6 +175,8 @@ public final class CoreTests {
                 () -> withJournal(HistoryRepairTests::rejectMovedRecord));
         run("Repair keeps verified entries when a repacked backup contains an extra version",
                 () -> withJournal(HistoryRepairTests::extraVersion));
+        run("A damaged reflection filename does not block repair of verified records",
+                () -> withJournal(HistoryRepairTests::damagedReflectionName));
         run("Older backups still import and damaged reflections can be isolated",
                 () -> withJournal(HistoryRepairTests::legacyReflections));
         run("A broken shared photo excludes only the versions that depend on it",

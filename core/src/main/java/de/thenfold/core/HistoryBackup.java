@@ -22,9 +22,11 @@ import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.zip.CRC32;
 import java.util.zip.CheckedInputStream;
@@ -48,6 +50,8 @@ final class HistoryBackup implements AutoCloseable {
     private static final Pattern RECORD_NAME = Pattern.compile(
             "entries/" + UUID_NAME + "/(?:[1-9][0-9]{0,9}\\.rev|revisits/" + UUID_NAME + "\\.revisit)"
                     + "|photos/[0-9a-f]{64}");
+    private static final Pattern REVISIT_FILE = Pattern.compile(
+            "entries/" + UUID_NAME + "/revisits/[A-Za-z0-9_-]+\\.revisit");
     private static final Pattern DIRECTORY_NAME = Pattern.compile(
             "entries/(?:" + UUID_NAME + "/(?:revisits/)?)?|photos/");
 
@@ -99,13 +103,14 @@ final class HistoryBackup implements AutoCloseable {
             }
             String path = relativeName(header);
             String root = path.substring(0, path.length() - MANIFEST.length());
-            Map<String, ZipEntry> entries = index(zip, root);
+            Map<String, ZipEntry> entries = new LinkedHashMap<>();
+            int archived = index(zip, root, entries);
             HistoryManifest manifest;
             try (CheckedInputStream input = checkedInput(zip, header)) {
                 manifest = HistoryManifest.read(input, header);
             }
-            // Only path-bound checksums can distinguish extra files from the original records.
-            if (entries.size() > manifest.count && !manifest.hasChecksums()) {
+            // Only path-bound checksums can verify the remaining records after a rename or addition.
+            if (!manifest.hasChecksums() && (archived > manifest.count || archived != entries.size())) {
                 return HistoryReport.unsafe();
             }
             byte[] buffer = new byte[32 * 1024];
@@ -114,15 +119,15 @@ final class HistoryBackup implements AutoCloseable {
             }
             HistoryRecords records = HistoryRecords.inspect(directory);
             files = records.files();
-            return records.importReport(manifest.count, entries.size(), Sha256.hex(fingerprint));
+            return records.importReport(manifest.count, archived, Sha256.hex(fingerprint));
         } catch (ZipException | EOFException | IllegalArgumentException invalid) {
             // An ambiguous layout, unsupported format or unreadable manifest has no safe repair path.
             return HistoryReport.unsafe();
         }
     }
 
-    private static Map<String, ZipEntry> index(ZipFile zip, String root) throws ZipException {
-        Map<String, ZipEntry> records = new LinkedHashMap<>();
+    private static int index(ZipFile zip, String root, Map<String, ZipEntry> records) throws ZipException {
+        Set<String> misnamedRevisits = new HashSet<>();
         boolean foundManifest = false;
         Enumeration<? extends ZipEntry> entries = zip.entries();
         while (entries.hasMoreElements()) {
@@ -143,7 +148,14 @@ final class HistoryBackup implements AutoCloseable {
             if (entry.isDirectory() && entry.getSize() == 0 && isBackupDirectory(name)) {
                 continue;
             }
-            if (!RECORD_NAME.matcher(name).matches() || records.put(name, entry) != null) {
+            if (!RECORD_NAME.matcher(name).matches()) {
+                // Count a misnamed reflection, but never extract it or guess its original ID.
+                if (REVISIT_FILE.matcher(name).matches() && misnamedRevisits.add(name)) {
+                    continue;
+                }
+                throw new ZipException("Unexpected or duplicate file in the history backup.");
+            }
+            if (records.put(name, entry) != null) {
                 throw new ZipException("Unexpected or duplicate file in the history backup.");
             }
             if (name.startsWith("entries/") && entry.getSize() > MAX_IN_MEMORY_BYTES) {
@@ -157,7 +169,7 @@ final class HistoryBackup implements AutoCloseable {
                 }
             }
         }
-        return records;
+        return records.size() + misnamedRevisits.size();
     }
 
     private void extract(ZipFile zip, String name, ZipEntry entry, HistoryManifest manifest, byte[] buffer)

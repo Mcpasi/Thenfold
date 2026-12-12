@@ -138,6 +138,30 @@ final class HistoryRepairTests {
         assert target.history(OTHER).size() == 1;
     }
 
+    static void damagedReflectionName(Path root) throws IOException {
+        Journal source = twoEntries(root);
+        Journal target = new Journal(root.resolve("target"), CLOCK);
+        Revisit kept = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "Still true");
+        Revisit lost = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "Renamed");
+        Map<String, byte[]> files = unpack(export(source));
+        String folder = ENTRY + "revisits/";
+        files.put(folder + "broken.revisit", files.remove(folder + lost.id() + ".revisit"));
+        byte[] damaged = pack(files);
+
+        HistoryReport report = rejectedImport(target, damaged);
+        assert report.canRepair() : "One invalid reflection filename blocked recovery of verified records.";
+        assert report.versions() == 2 && report.reflections() == 1 && report.excludedFiles() == 1;
+        byte[] repaired = repair(target, damaged, report);
+        assert target.latestEntries().isEmpty();
+        target.importHistory(input(repaired));
+        assert target.history(FIRST).size() == 1 && target.history(OTHER).size() == 1;
+        assert target.revisits(FIRST).size() == 1 && target.revisits(FIRST).get(0).id().equals(kept.id());
+
+        files.put(folder + lost.id() + ".revisit", files.get(folder + "broken.revisit"));
+        HistoryReport extra = rejectedImport(target, pack(files));
+        assert extra.reflections() == 2 && extra.excludedFiles() == 1;
+    }
+
     static void legacyReflections(Path root) throws IOException {
         Journal source = twoEntries(root);
         Journal target = new Journal(root.resolve("target"), CLOCK);
@@ -222,6 +246,12 @@ final class HistoryRepairTests {
         oversized.putInt(central + 24, Integer.MAX_VALUE);
         assertUnsafe(target, oversized.array());
         Map<String, byte[]> files = unpack(complete);
+        String folder = ENTRY + "revisits/";
+        for (String invalid : new String[] {"../broken.revisit", "subfolder/broken.revisit", "broken.txt"}) {
+            files.put(folder + invalid, new byte[0]);
+            assertUnsafe(target, pack(files));
+            files.remove(folder + invalid);
+        }
         byte[] header = files.remove(MANIFEST);
         assertUnsafe(target, pack(files));
         byte[] emptyManifest = unpack(export(target)).get(MANIFEST);
@@ -232,7 +262,7 @@ final class HistoryRepairTests {
         }
         files.put(MANIFEST, legacyManifest(3));
         for (String invalid : new String[] {"../outside.rev", "/outside.rev", "unrelated",
-                "./" + MANIFEST, "./" + ENTRY + "1.rev", ENTRY + "2147483648.rev"}) {
+                "./" + MANIFEST, "./" + ENTRY + "1.rev", ENTRY + "2147483648.rev", folder + "broken.revisit"}) {
             files.put(invalid, files.get(ENTRY + "1.rev"));
             assertUnsafe(target, pack(files));
             files.remove(invalid);

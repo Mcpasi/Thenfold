@@ -12,8 +12,8 @@ RepoType: git
 Repo: https://github.com/Mcpasi/Thenfold.git
 
 Builds:
-  - versionName: 0.0.9-alpha.1
-    versionCode: 9
+  - versionName: 0.0.10-alpha.1
+    versionCode: 10
     commit: 5837ea0bc12dc55a3a98dd285c9915b5fdf0daa9
     sudo:
       - apt-get update
@@ -31,5 +31,5 @@ Builds:
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 0.0.9-alpha.1
-CurrentVersionCode: 9
+CurrentVersion: 0.0.10-alpha.1
+CurrentVersionCode: 10

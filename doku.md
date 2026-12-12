@@ -12,6 +12,12 @@ I will not submit Thenfold to F-Droid again before March 2027 at the earliest.
 
 Only download official APKs from GitHub. Verify the SHA values for the respective versions listed below, and also check the commit associated with the artifact. This section will be updated once F-Droid artifacts become available.
 
+**0.0.10-alpha.1:**
+
+`sha256: 97531af316ad0423a14d0ca8b7a0d25c36b9e16e4031861124015ef4cccec5a1`
+
+`commit: 5ae3061f6117e67201a26062f5372b48d2cf3443`
+
 **0.0.9-alpha.1:**
 
 `sha256: 160dbcbf0ba74713ebddb8fab0590232f975d9dc61f738fac28c0f509562f3b9`

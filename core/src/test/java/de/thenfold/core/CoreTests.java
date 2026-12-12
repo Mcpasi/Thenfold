@@ -27,6 +27,7 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 public final class CoreTests {
+    private static int passed;
     private static final Instant FIRST_DATE = Instant.parse("2026-01-03T08:17:12Z");
     private static final Instant SECOND_DATE = Instant.parse("2026-01-05T13:22:05Z");
     private static final byte[] FIRST_PHOTO = {11, 12, 13, 14};
@@ -166,6 +167,26 @@ public final class CoreTests {
         run("Restoring a backup preserves legacy entry and reflection text", CoreTests::restoreLegacyText);
         run("Export fails when photos are missing", CoreTests::rejectIncompleteExport);
         run("An empty backup can be imported", CoreTests::importEmptyHistory);
+        run("History reports count checked versions, reflections and shared photos",
+                () -> withJournal(HistoryRepairTests::completeReports));
+        run("Repair keeps intact chains and their exact reflections in a separate backup",
+                () -> withJournal(HistoryRepairTests::repairVersion));
+        run("Repacked records cannot be moved to another entry without detection",
+                () -> withJournal(HistoryRepairTests::rejectMovedRecord));
+        run("Older backups still import and damaged reflections can be isolated",
+                () -> withJournal(HistoryRepairTests::legacyReflections));
+        run("A broken shared photo excludes only the versions that depend on it",
+                () -> withJournal(HistoryRepairTests::sharedPhoto));
+        run("A ZIP checksum error leaves other records available for repair",
+                () -> withJournal(HistoryRepairTests::badMemberChecksum));
+        run("Missing files block import but verified records can be saved",
+                () -> withJournal(HistoryRepairTests::incompleteBackup));
+        run("An unsafe archive or an empty recovery never offers repair",
+                () -> withJournal(HistoryRepairTests::unsafeBackups));
+        run("A changed backup and a failed repair write leave the journal intact",
+                () -> withJournal(HistoryRepairTests::failedRepair));
+        run("An incomplete local journal is never exported as a complete backup",
+                () -> withJournal(HistoryRepairTests::damagedExport));
         run("The diff marks added and removed words", CoreTests::wordDiff);
         run("The diff preserves line breaks, whitespace, and Unicode", CoreTests::exactDiff);
         run("The diff handles large edits", CoreTests::largeDiff);
@@ -214,7 +235,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("95 tests passed.");
+        System.out.println(passed + " tests passed.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -1582,6 +1603,7 @@ public final class CoreTests {
         } catch (AssertionError | IOException failure) {
             throw new AssertionError(name, failure);
         }
+        passed++;
         System.out.println("OK  " + name);
     }
 

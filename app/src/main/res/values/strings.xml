@@ -69,11 +69,30 @@
     <string name="history_backup_description">Move all your entries, versions, photos, and reflections to another device with a ZIP file.</string>
     <string name="export_history">Export history</string>
     <string name="import_history">Import history</string>
-    <string name="history_exported">History exported.</string>
-    <string name="history_imported">History imported.</string>
-    <string name="error_export_history">Could not export the history.</string>
-    <string name="error_import_history">Could not import the history backup.</string>
-    <string name="error_history_conflict">The backup contains a different copy of saved data. Import stopped.</string>
+    <string name="history_exported">Your complete history was exported without errors.</string>
+    <string name="history_imported">The complete history in the backup was imported without errors.</string>
+    <string name="history_damaged">Some records are damaged. Nothing was imported. You can save the intact memories in a new ZIP file.</string>
+    <string name="history_incomplete">The backup is incomplete and cannot be imported safely. You can still save the verified records in a new ZIP file.</string>
+    <string name="history_unsafe">Thenfold cannot safely import or repair this file. Your history is unchanged. Try another backup.</string>
+    <string name="history_counts">%1$s · %2$s · %3$s</string>
+    <plurals name="backup_photo_count">
+        <item quantity="one">%d photo</item>
+        <item quantity="other">%d photos</item>
+    </plurals>
+    <plurals name="history_omissions">
+        <item quantity="one">The copy will omit %d file. Your original ZIP and journal will stay unchanged.</item>
+        <item quantity="other">The copy will omit %d files, including any versions after a gap and their reflections. Your original ZIP and journal will stay unchanged.</item>
+    </plurals>
+    <string name="repair_history">Repair a copy</string>
+    <string name="history_repaired">Repaired copy saved. Your original ZIP and journal are unchanged. You can now import the copy.</string>
+    <string name="import_repaired_history">Import repaired copy</string>
+    <string name="error_export_history">Could not save your history. Check the destination and try again.</string>
+    <string name="error_damaged_history_export">Some saved records are damaged or missing. Thenfold stopped the export to avoid an incomplete backup.</string>
+    <string name="error_import_history">Thenfold could not process this backup safely. Check the file and try again.</string>
+    <string name="error_repair_destination">The repair needs a separate file. Select the backup again and save the copy in a new file.</string>
+    <string name="error_repair_changed">The backup has changed since it was checked. Select it again to check the new contents.</string>
+    <string name="error_repair_history">Could not save the repaired copy. Your original ZIP and journal are unchanged.</string>
+    <string name="error_history_conflict">The backup and your journal have different versions of the same record. Nothing was imported.</string>
     <string name="error_document_picker">The file picker is unavailable on this device.</string>
     <string name="about_thenfold">About Thenfold</string>
     <string name="about_developer">Developed by Pascal Kuster (Mcpasi)</string>

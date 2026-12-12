@@ -3,6 +3,7 @@ package de.thenfold.core;
 import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -16,14 +17,20 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.security.DigestInputStream;
+import java.security.DigestOutputStream;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.zip.CRC32;
 import java.util.zip.CheckedInputStream;
 import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
@@ -31,7 +38,10 @@ final class HistoryBackup implements AutoCloseable {
     private static final String MANIFEST = "thenfold-history";
     private static final String FINDER_METADATA = ".DS_Store";
     private static final String APPLEDOUBLE_DIRECTORY = "__MACOSX/";
-    private static final int FORMAT_VERSION = 1;
+    // Text decoding and the manifest's checksum index need several times their raw size on the heap.
+    // Photos are streamed and do not share this limit.
+    private static final long MAX_IN_MEMORY_BYTES = Math.min(Integer.MAX_VALUE - 8L,
+            Runtime.getRuntime().maxMemory() / 16);
     private static final Pattern CURRENT_DIRECTORY_COMPONENTS = Pattern.compile("(^|/)(?:\\./)+");
     private static final Pattern MANIFEST_PATH = Pattern.compile("(?:(?![A-Za-z]:|\\.{1,2}/)[^/\\\\]+/)?" + MANIFEST);
     private static final String UUID_NAME = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
@@ -41,7 +51,8 @@ final class HistoryBackup implements AutoCloseable {
     private static final Pattern DIRECTORY_NAME = Pattern.compile(
             "entries/(?:" + UUID_NAME + "/(?:revisits/)?)?|photos/");
 
-    final Path directory;
+    private final Path directory;
+    private List<String> files;
 
     HistoryBackup(Path journalDirectory) throws IOException {
         directory = Files.createTempDirectory(journalDirectory, "history-import-");
@@ -55,76 +66,128 @@ final class HistoryBackup implements AutoCloseable {
             }
         })) {
             zip.setLevel(Deflater.BEST_SPEED);
+            HistoryManifest manifest = new HistoryManifest(files.size());
             for (String name : files) {
                 zip.putNextEntry(new ZipEntry(name));
-                Files.copy(journalDirectory.resolve(name), zip);
+                MessageDigest digest = HistoryManifest.startChecksum(name);
+                Files.copy(journalDirectory.resolve(name), new DigestOutputStream(zip, digest));
                 zip.closeEntry();
+                manifest.add(digest.digest());
             }
             // The manifest marks the end of a complete export.
             zip.putNextEntry(new ZipEntry(MANIFEST));
-            DataOutputStream manifest = new DataOutputStream(zip);
-            manifest.writeInt(FORMAT_VERSION);
-            manifest.writeInt(files.size());
+            manifest.write(new DataOutputStream(zip));
             zip.closeEntry();
         }
     }
 
-    int unpack(InputStream source) throws IOException {
+    HistoryReport inspect(InputStream source) throws IOException {
         Path archive = directory.resolve("backup.zip");
-        Files.copy(source, archive);
+        MessageDigest fingerprint = Sha256.newDigest();
+        Files.copy(new DigestInputStream(source, fingerprint), archive);
+        Files.createDirectory(directory.resolve("entries"));
+        Files.createDirectory(directory.resolve("photos"));
 
-        int records = 0;
-        // Opening the ZIP from disk also checks for its central directory at the end of the file.
-        // Backup paths are ASCII. Preserve unmarked name bytes for matching the optional outer folder.
-        // ZipFile honors the UTF-8 flag when it is present.
+        // ZipFile checks the central directory and can read the next record even if one is damaged.
+        // Preserve unmarked name bytes for matching the optional outer folder in legacy ZIPs.
         try (ZipFile zip = new ZipFile(archive.toFile(), StandardCharsets.ISO_8859_1)) {
-            ZipEntry manifest = zip.stream()
+            ZipEntry header = zip.stream()
                     .filter(entry -> MANIFEST_PATH.matcher(relativeName(entry)).matches())
                     .findFirst().orElse(null);
-            if (manifest == null || manifest.getSize() != 2 * Integer.BYTES) {
-                throw new IOException("The Thenfold history backup manifest is missing or invalid.");
+            if (header == null || header.getSize() > MAX_IN_MEMORY_BYTES) {
+                return HistoryReport.unsafe();
             }
-            String manifestPath = relativeName(manifest);
-            String root = manifestPath.substring(0, manifestPath.length() - MANIFEST.length());
-            int expected = readManifest(zip, manifest, root);
+            String path = relativeName(header);
+            String root = path.substring(0, path.length() - MANIFEST.length());
+            Map<String, ZipEntry> entries = index(zip, root);
+            HistoryManifest manifest;
+            try (CheckedInputStream input = checkedInput(zip, header)) {
+                manifest = HistoryManifest.read(input, header);
+            }
+            if (entries.size() > manifest.count) {
+                return HistoryReport.unsafe();
+            }
+            byte[] buffer = new byte[32 * 1024];
+            for (Map.Entry<String, ZipEntry> record : entries.entrySet()) {
+                extract(zip, record.getKey(), record.getValue(), manifest, buffer);
+            }
+            HistoryRecords records = HistoryRecords.inspect(directory);
+            files = records.files();
+            return records.importReport(manifest.count, entries.size(), Sha256.hex(fingerprint));
+        } catch (ZipException | EOFException | IllegalArgumentException invalid) {
+            // An ambiguous layout, unsupported format or unreadable manifest has no safe repair path.
+            return HistoryReport.unsafe();
+        }
+    }
 
-            Enumeration<? extends ZipEntry> entries = zip.entries();
-            while (entries.hasMoreElements()) {
-                ZipEntry entry = entries.nextElement();
-                String name = relativeName(entry);
-                if (isMacMetadata(entry, name, root)) {
-                    continue;
-                }
-                if (name.startsWith(root)) {
-                    name = name.substring(root.length());
-                } else if (!name.isEmpty()) {
-                    throw new IOException("A file is outside the history backup folder.");
-                }
-                if (MANIFEST.equals(name)) {
-                    continue;
-                }
-                if (entry.isDirectory() && entry.getSize() == 0 && isBackupDirectory(name)) {
-                    continue;
-                }
-                if (!RECORD_NAME.matcher(name).matches()) {
-                    throw new IOException("Unexpected file in the history backup.");
-                }
-                Path file = directory.resolve(name);
-                Files.createDirectories(file.getParent());
-                try (CheckedInputStream input = checkedInput(zip, entry)) {
-                    if (Files.copy(input, file) != entry.getSize()
-                            || input.getChecksum().getValue() != entry.getCrc()) {
-                        throw new IOException("A file in the history backup is damaged.");
-                    }
-                }
-                records++;
+    private static Map<String, ZipEntry> index(ZipFile zip, String root) throws ZipException {
+        Map<String, ZipEntry> records = new LinkedHashMap<>();
+        boolean foundManifest = false;
+        Enumeration<? extends ZipEntry> entries = zip.entries();
+        while (entries.hasMoreElements()) {
+            ZipEntry entry = entries.nextElement();
+            String name = relativeName(entry);
+            if (isMacMetadata(entry, name, root)) {
+                continue;
             }
-            if (records != expected) {
-                throw new IOException("The history backup has an unexpected number of files.");
+            if (name.startsWith(root)) {
+                name = name.substring(root.length());
+            } else if (!name.isEmpty()) {
+                throw new ZipException("A file is outside the history backup folder.");
+            }
+            if (MANIFEST.equals(name) && !foundManifest) {
+                foundManifest = true;
+                continue;
+            }
+            if (entry.isDirectory() && entry.getSize() == 0 && isBackupDirectory(name)) {
+                continue;
+            }
+            if (!RECORD_NAME.matcher(name).matches() || records.put(name, entry) != null) {
+                throw new ZipException("Unexpected or duplicate file in the history backup.");
+            }
+            if (name.startsWith("entries/") && entry.getSize() > MAX_IN_MEMORY_BYTES) {
+                throw new ZipException("A history record is too large to read safely.");
+            }
+            if (name.endsWith(".rev")) {
+                // A ten-digit number can match the path pattern but exceed the journal's integer range.
+                String number = name.substring(name.lastIndexOf('/') + 1, name.length() - 4);
+                if (Long.parseLong(number) > Integer.MAX_VALUE) {
+                    throw new ZipException("Invalid revision number.");
+                }
             }
         }
-        Files.delete(archive);
         return records;
+    }
+
+    private void extract(ZipFile zip, String name, ZipEntry entry, HistoryManifest manifest, byte[] buffer)
+            throws IOException {
+        Path file = directory.resolve(name);
+        Files.createDirectories(file.getParent());
+        MessageDigest digest = HistoryManifest.startChecksum(name);
+        try (CheckedInputStream input = checkedInput(zip, entry);
+             OutputStream output = Files.newOutputStream(file, StandardOpenOption.CREATE_NEW)) {
+            long remaining = entry.getSize();
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                remaining -= read;
+                if (remaining < 0) {
+                    break;
+                }
+                digest.update(buffer, 0, read);
+                output.write(buffer, 0, read);
+            }
+            if (remaining == 0 && input.getChecksum().getValue() == entry.getCrc()
+                    && manifest.accepts(digest.digest())) {
+                return;
+            }
+        } catch (ZipException | EOFException damaged) {
+            // A bad member is isolated. Other I/O errors, such as a full disk, must abort the check.
+        }
+        Files.deleteIfExists(file);
+    }
+
+    void writeRepairedCopy(OutputStream destination) throws IOException {
+        write(directory, files, destination);
     }
 
     private static String relativeName(ZipEntry entry) {
@@ -175,32 +238,15 @@ final class HistoryBackup implements AutoCloseable {
         return isBackupDirectory(folder);
     }
 
-    private static int readManifest(ZipFile zip, ZipEntry entry, String root) throws IOException {
-        try (CheckedInputStream checked = checkedInput(zip, entry)) {
-            DataInputStream input = new DataInputStream(checked);
-            if (input.readInt() != FORMAT_VERSION) {
-                throw new IOException("Unsupported history backup version.");
-            }
-            int count = input.readInt();
-            long files = zip.stream()
-                    .filter(file -> !file.isDirectory() && !isMacMetadata(file, relativeName(file), root))
-                    .count();
-            if (count != files - 1 || input.read() != -1 || checked.getChecksum().getValue() != entry.getCrc()) {
-                throw new IOException("The history backup manifest is damaged.");
-            }
-            return count;
-        }
-    }
-
     private static CheckedInputStream checkedInput(ZipFile zip, ZipEntry entry) throws IOException {
         InputStream input = zip.getInputStream(entry);
         if (input == null) {
-            throw new IOException("A file in the history backup is missing.");
+            throw new ZipException("A file in the history backup is missing.");
         }
         return new CheckedInputStream(input, new CRC32());
     }
 
-    void mergeInto(Path journalDirectory, List<String> files) throws IOException {
+    void mergeInto(Path journalDirectory) throws IOException {
         List<String> additions = new ArrayList<>();
         for (String name : files) {
             Path target = journalDirectory.resolve(name);

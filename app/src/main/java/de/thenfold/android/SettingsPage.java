@@ -21,11 +21,11 @@ final class SettingsPage extends ScrollView {
     private final Button changePassword;
     private final Button disablePassword;
     private final MemoryRecapSettings recapSettings;
+    private final HistoryBackupSettings backupSettings;
 
     SettingsPage(JournalUi ui, AppAccess access, AppLanguage selected, Consumer<AppLanguage> onChange,
                  MemoryRecapController recaps, Consumer<MemoryRecapSchedule.Frequency> changeRecapFrequency,
-                 Runnable allowRecapNotifications,
-                 Runnable exportHistory, Runnable importHistory, Runnable openGitHubProject) {
+                 Runnable allowRecapNotifications, HistoryBackupSettings backupSettings, Runnable openGitHubProject) {
         super(ui.context);
         setFillViewport(true);
         LinearLayout content = ui.contentColumn();
@@ -55,16 +55,8 @@ final class SettingsPage extends ScrollView {
         ui.addWeighted(passwordActions, disablePassword, 8);
         ui.add(content, passwordActions, 12);
 
-        ui.add(content, ui.heading(ui.string(R.string.history_backup), 23), 24);
-        ui.add(content, ui.text(ui.string(R.string.history_backup_description), 14, ui.muted), 4);
-        LinearLayout backupActions = ui.row();
-        Button export = ui.button(R.string.export_history, false, exportHistory);
-        Button importFile = ui.button(R.string.import_history, false, importHistory);
-        export.setSingleLine(false);
-        importFile.setSingleLine(false);
-        ui.addWeighted(backupActions, export, 0);
-        ui.addWeighted(backupActions, importFile, 8);
-        ui.add(content, backupActions, 12);
+        this.backupSettings = backupSettings;
+        ui.add(content, backupSettings, 24);
 
         ui.add(content, ui.heading(ui.string(R.string.about_thenfold), 23), 24);
         ui.add(content, ui.text(ui.string(R.string.about_developer), 16, ui.ink), 4);
@@ -74,7 +66,7 @@ final class SettingsPage extends ScrollView {
         github.setSingleLine(false);
         ui.addCompact(aboutActions, github, 0);
         ui.add(content, aboutActions, 12);
-        actions = new Button[] {row, enablePassword, changePassword, disablePassword, export, importFile, github};
+        actions = new Button[] {row, enablePassword, changePassword, disablePassword, github};
         setPasswordEnabled(access.needsSecureWindow());
     }
 
@@ -85,12 +77,13 @@ final class SettingsPage extends ScrollView {
         disablePassword.setVisibility(enabled ? VISIBLE : GONE);
     }
 
-    void setBusy(boolean busy) {
+    void refresh(boolean busy, HistoryTransfer result) {
         for (Button action : actions) {
             action.setEnabled(!busy);
             action.setAlpha(busy ? .52f : 1f);
         }
         recapSettings.refresh(busy);
+        backupSettings.refresh(busy, result);
     }
 
     private static void chooseLanguage(JournalUi ui, AppLanguage selected, Consumer<AppLanguage> onChange) {

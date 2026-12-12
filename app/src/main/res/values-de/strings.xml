@@ -66,11 +66,30 @@
     <string name="history_backup_description">Übertrage alle Einträge, Versionen, Fotos und Rückblicke mit einer ZIP-Datei auf ein anderes Gerät.</string>
     <string name="export_history">Verlauf exportieren</string>
     <string name="import_history">Verlauf importieren</string>
-    <string name="history_exported">Der Verlauf wurde exportiert.</string>
-    <string name="history_imported">Der Verlauf wurde importiert.</string>
-    <string name="error_export_history">Der Verlauf konnte nicht exportiert werden.</string>
-    <string name="error_import_history">Die Verlaufssicherung konnte nicht importiert werden.</string>
-    <string name="error_history_conflict">Daten in der Sicherung weichen vom gespeicherten Verlauf ab. Der Import wurde abgebrochen.</string>
+    <string name="history_exported">Der vollständige Verlauf wurde fehlerfrei exportiert.</string>
+    <string name="history_imported">Der gesamte Verlauf aus der Sicherung wurde fehlerfrei importiert.</string>
+    <string name="history_damaged">Einige Datensätze sind beschädigt. Es wurde nichts importiert. Du kannst die intakten Erinnerungen in einer neuen ZIP-Datei sichern.</string>
+    <string name="history_incomplete">Die Sicherung ist unvollständig. Ein sicherer Import ist nicht möglich. Du kannst die geprüften Daten in einer neuen ZIP-Datei sichern.</string>
+    <string name="history_unsafe">Diese Datei lässt sich weder sicher importieren noch reparieren. Dein Verlauf ist unverändert. Versuche es mit einer anderen Sicherung.</string>
+    <string name="history_counts">%1$s · %2$s · %3$s</string>
+    <plurals name="backup_photo_count">
+        <item quantity="one">%d Foto</item>
+        <item quantity="other">%d Fotos</item>
+    </plurals>
+    <plurals name="history_omissions">
+        <item quantity="one">In der Kopie fehlt %d Datei. Die ursprüngliche ZIP-Datei und dein Verlauf bleiben unverändert.</item>
+        <item quantity="other">In der Kopie fehlen %d Dateien. Dazu zählen auch Versionen nach einer Lücke und die zugehörigen Rückblicke. Die ursprüngliche ZIP-Datei und dein Verlauf bleiben unverändert.</item>
+    </plurals>
+    <string name="repair_history">Kopie reparieren</string>
+    <string name="history_repaired">Die reparierte Kopie wurde gespeichert. Die ursprüngliche ZIP-Datei und dein Verlauf sind unverändert. Du kannst die Kopie jetzt importieren.</string>
+    <string name="import_repaired_history">Reparierte Kopie importieren</string>
+    <string name="error_export_history">Der Verlauf konnte nicht gespeichert werden. Prüfe den Speicherort und versuche es erneut.</string>
+    <string name="error_damaged_history_export">Gespeicherte Daten sind beschädigt oder fehlen. Thenfold hat den Export abgebrochen, um eine unvollständige Sicherung zu vermeiden.</string>
+    <string name="error_import_history">Die Sicherung konnte nicht sicher verarbeitet werden. Prüfe die Datei und versuche es erneut.</string>
+    <string name="error_repair_destination">Die Reparatur braucht eine eigene Datei. Wähle die Sicherung erneut aus und speichere die Kopie in einer neuen Datei.</string>
+    <string name="error_repair_changed">Die Sicherung hat sich seit der Prüfung geändert. Wähle sie erneut aus, um den neuen Inhalt zu prüfen.</string>
+    <string name="error_repair_history">Die reparierte Kopie konnte nicht gespeichert werden. Die ursprüngliche ZIP-Datei und dein Verlauf sind unverändert.</string>
+    <string name="error_history_conflict">Die Sicherung und dein Verlauf enthalten unterschiedliche Fassungen desselben Datensatzes. Es wurde nichts importiert.</string>
     <string name="error_document_picker">Die Dateiauswahl ist auf diesem Gerät nicht verfügbar.</string>
     <string name="about_thenfold">Über Thenfold</string>
     <string name="about_developer">Entwickelt von Pascal Kuster (Mcpasi)</string>

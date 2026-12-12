@@ -17,7 +17,6 @@ import de.thenfold.core.TextDiff;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -67,6 +66,7 @@ final class JournalSession {
     ShareCard shareCard;
     ShareCardRenderer.Preview sharePreview;
     Uri sharedImage;
+    HistoryTransfer historyTransfer;
     boolean ready;
     boolean busy;
     int message;
@@ -289,51 +289,63 @@ final class JournalSession {
 
     void openSettings() {
         if (!busy && page == Page.CHRONICLE) {
+            historyTransfer = null;
             page = Page.SETTINGS;
             changed();
         }
     }
 
     void exportHistory(Uri uri) {
-        historyWork(() -> {
-            try (OutputStream output = context.getContentResolver().openOutputStream(uri)) {
-                if (output == null) {
-                    throw new IOException("Could not open the backup destination.");
-                }
-                journal().exportHistory(output);
-            }
-            return null;
-        }, ignored -> message = R.string.history_exported, R.string.error_export_history);
+        historyWork(() -> HistoryTransfer.exportTo(context, journal(), uri), R.string.error_export_history);
     }
 
     void importHistory(Uri uri) {
-        LocalDate date = asOfDate;
-        ZoneId zone = asOfZone;
-        historyWork(() -> {
-            try (InputStream input = context.getContentResolver().openInputStream(uri)) {
-                if (input == null) {
-                    throw new IOException("Could not open the backup file.");
-                }
-                journal().importHistory(input);
-            }
-            return journal().latestEntries(date, zone);
-        }, entries -> {
-            chronicle = entries;
-            ready = true;
-            message = R.string.history_imported;
-        }, R.string.error_import_history);
+        historyWork(() -> HistoryTransfer.importFrom(context, journal(), uri), R.string.error_import_history);
     }
 
-    private <T> void historyWork(JournalWork<T> task, Consumer<T> success, int errorMessage) {
+    void repairHistory(Uri source, String fingerprint, Uri destination) {
+        historyWork(() -> HistoryTransfer.repair(context, journal(), source, fingerprint, destination),
+                R.string.error_repair_history);
+    }
+
+    private void historyWork(JournalWork<HistoryTransfer> task, int errorMessage) {
         if (page != Page.SETTINGS) {
             return;
         }
         if (!ready && busy) {
             // The picker can return while a recreated activity is loading the chronicle.
-            pendingHistoryTransfer = () -> work(task, success, errorMessage);
+            pendingHistoryTransfer = () -> historyWork(task, errorMessage);
             return;
         }
-        work(task, success, errorMessage);
+        if (busy) {
+            return;
+        }
+        historyTransfer = null;
+        LocalDate date = asOfDate;
+        ZoneId zone = asOfZone;
+        work(() -> {
+            HistoryTransfer result = task.run();
+            if (result.message != R.string.history_imported) {
+                return () -> historyTransfer = result;
+            }
+            List<Revision> entries;
+            try {
+                entries = journal().latestEntries(date, zone);
+            } catch (IOException | RuntimeException error) {
+                // A display error after a committed import must not be reported as a failed import.
+                Log.w("Thenfold", "Could not reload the chronicle after import", error);
+                return () -> {
+                    historyTransfer = result;
+                    ready = false;
+                    message = R.string.error_loading;
+                };
+            }
+            return () -> {
+                historyTransfer = result;
+                chronicle = entries;
+                ready = true;
+            };
+        }, Runnable::run, () -> historyTransfer = HistoryTransfer.failure(errorMessage));
     }
 
     void openEntry(Revision revision) {
@@ -663,6 +675,10 @@ final class JournalSession {
     }
 
     private <T> void work(JournalWork<T> task, Consumer<T> success, int errorMessage) {
+        work(task, success, () -> message = errorMessage);
+    }
+
+    private <T> void work(JournalWork<T> task, Consumer<T> success, Runnable failure) {
         if (busy) {
             return;
         }
@@ -677,10 +693,8 @@ final class JournalSession {
                 main.post(() -> finishWork(() -> {
                     if (error instanceof Journal.ConflictException) {
                         message = R.string.error_conflict;
-                    } else if (error instanceof Journal.HistoryConflictException) {
-                        message = R.string.error_history_conflict;
                     } else {
-                        message = errorMessage;
+                        failure.run();
                     }
                 }));
             }

@@ -39,9 +39,23 @@ Open an entry or its **History** and tap **Share**. Choose one saved version or 
 
 ## Back up or move your history
 
-On your old device, open **Settings** → **Export history** and save the ZIP file somewhere you can access from your new device. The backup includes every saved entry, all versions and their photos, and all reflections. On your new device, open **Settings** → **Import history** and choose the ZIP file.
+Open **Settings** → **Export history** and choose where to save the ZIP file. Thenfold checks every saved version, photo, and reflection before writing the backup. If it finds damaged or missing records, it stops the export. After a successful export, Settings shows how many versions, reflections, and photos the ZIP contains.
 
-Import adds missing records and skips identical copies. If the same record differs between the backup and the device, Thenfold stops the import and keeps the existing history.
+On the receiving device, open **Settings** → **Import history** and choose the ZIP. Thenfold checks a private copy before adding anything to your journal. A complete backup adds missing records and skips identical copies. If the same record differs between the backup and your journal, the entire import stops and your history stays unchanged.
+
+New backups include a SHA-256 checksum for each file and its path. This helps detect accidental changes even if the ZIP was unpacked and repacked. Thenfold can still read older backups using their original checks. Update Thenfold on the receiving device before importing a new backup, as older releases cannot read the new format.
+
+### Recover memories from a damaged backup
+
+If a backup is damaged or incomplete, nothing is imported. When Thenfold can recover part of the history, Settings shows how many versions, reflections, and photos it can keep and how many files the copy will omit.
+
+1. Tap **Repair a copy** and choose a new ZIP file. Thenfold checks that the original file has not changed since you selected it.
+2. Keep the original ZIP. The repair writes a separate backup and leaves your journal untouched.
+3. To add the recovered memories to your journal, tap **Import repaired copy**. You can also select the new ZIP later with **Import history**. The usual checks for damaged or conflicting records still apply.
+
+For each entry, the copy keeps consecutive versions starting at version 1. It stops at the first missing or damaged version, including a version whose photo is missing or damaged. It keeps the photos and intact reflections linked to the retained versions. Other entries are checked independently.
+
+If the file cannot be processed safely and no versions can be verified, Thenfold offers no repair. Try another backup.
 
 ## Building and testing
 
@@ -55,13 +69,14 @@ To build on Linux, you need JDK 17 or later, Android SDK Platform 36, and Androi
 
 The APK is signed with a local debug key and is available at `build/thenfold-debug.apk`. The `build/thenfold-core.jar` file contains the models, storage, password protection, recap scheduling, and text comparison logic for the JVM. The Android UI, photo picker, and notification delivery live in `app`. The platform-independent Java code and its tests live in `core`. The app version is set in the [Android manifest](app/src/main/AndroidManifest.xml).
 
-To run the share-card rendering test on an Android emulator or test device, build and install both APKs.
+To test share-card rendering and the history backup controls on an Android emulator or test device, build and install both APKs.
 
 ```bash
 ./build.sh android-test-apk
 adb install -r build/thenfold-debug.apk
 adb install -r build/thenfold-android-tests.apk
 adb shell am instrument -w de.thenfold.android.tests/de.thenfold.android.ShareCardRenderingTests
+adb shell am instrument -w de.thenfold.android.tests/de.thenfold.android.HistoryTransferTests
 ```
 
 ## License

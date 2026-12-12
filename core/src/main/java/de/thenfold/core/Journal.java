@@ -21,7 +21,6 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -30,11 +29,9 @@ import java.time.ZonedDateTime;
 import java.time.zone.ZoneOffsetTransition;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Random;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -42,7 +39,7 @@ import java.util.regex.Pattern;
 public final class Journal {
     private static final int REVISION_MAGIC = 0x54464c44;
     private static final int REVISIT_MAGIC = 0x54465256;
-    private static final String REVISIT_EXTENSION = ".revisit";
+    static final String REVISIT_EXTENSION = ".revisit";
     private static final Pattern PHOTO_KEY = Pattern.compile("[0-9a-f]{64}");
     private static final Object WRITE_LOCK = new Object();
 
@@ -168,16 +165,15 @@ public final class Journal {
 
     /** Returns reflections recorded by the cutoff on versions visible then. Use null for all reflections. */
     public List<Revisit> revisits(UUID entryId, Instant asOf) throws IOException {
-        return revisitsMatching(entryId, through(asOf), null);
+        return revisitsMatching(entryId, through(asOf));
     }
 
     /** Returns reflections recorded through a local date on visible versions. Use a null date for all reflections. */
     public List<Revisit> revisits(UUID entryId, LocalDate date, ZoneId zone) throws IOException {
-        return revisitsMatching(entryId, through(date, zone), null);
+        return revisitsMatching(entryId, through(date, zone));
     }
 
-    private List<Revisit> revisitsMatching(UUID entryId, Predicate<Instant> visible, CharsetDecoder strictDecoder)
-            throws IOException {
+    private List<Revisit> revisitsMatching(UUID entryId, Predicate<Instant> visible) throws IOException {
         Path entry = entries.resolve(entryId.toString());
         Path folder = entry.resolve("revisits");
         if (Files.notExists(folder)) {
@@ -192,22 +188,18 @@ public final class Journal {
         List<Revisit> revisits = new ArrayList<>();
         try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, "*" + REVISIT_EXTENSION)) {
             for (Path file : files) {
-                String name = file.getFileName().toString();
                 UUID revisitId;
                 try {
-                    revisitId = UUID.fromString(name.substring(0, name.length() - REVISIT_EXTENSION.length()));
-                    if (!name.equals(revisitId + REVISIT_EXTENSION)) {
-                        throw new IllegalArgumentException(name);
-                    }
-                } catch (IllegalArgumentException invalid) {
+                    revisitId = revisitId(file);
+                } catch (InvalidRecordException invalid) {
                     if (visible == null) {
-                        throw new IOException("Invalid revisit name: " + name, invalid);
+                        throw invalid;
                     }
                     continue;
                 }
                 Revisit revisit;
                 try {
-                    revisit = readRevisit(entryId, revisitId, file, strictDecoder);
+                    revisit = readRevisit(entryId, revisitId, file, null);
                 } catch (EOFException | InvalidRevisitHeaderException invalidHeader) {
                     if (visible == null) {
                         throw invalidHeader;
@@ -223,6 +215,19 @@ public final class Journal {
         }
         revisits.sort(Revisit.NEWEST_FIRST);
         return Collections.unmodifiableList(revisits);
+    }
+
+    static UUID revisitId(Path file) throws InvalidRecordException {
+        String name = file.getFileName().toString();
+        try {
+            UUID id = UUID.fromString(name.substring(0, name.length() - REVISIT_EXTENSION.length()));
+            if (name.equals(id + REVISIT_EXTENSION)) {
+                return id;
+            }
+        } catch (IllegalArgumentException malformed) {
+            // Reject malformed and noncanonical names alike.
+        }
+        throw new InvalidRecordException("Invalid revisit name: " + name);
     }
 
     private static Predicate<Instant> through(Instant asOf) {
@@ -251,86 +256,54 @@ public final class Journal {
         return revision.hasPhoto() ? photos.resolve(revision.photoKey()) : null;
     }
 
-    /** Writes all saved revisions, revisits, and their photos. The caller owns the stream. */
-    public void exportHistory(OutputStream destination) throws IOException {
-        withWriteLock(() -> {
-            HistoryBackup.write(directory, backupFiles(), destination);
-            return null;
+    /** Writes the complete history only after checking all dependencies. The caller owns the stream. */
+    public HistoryReport exportHistory(OutputStream destination) throws IOException {
+        return withWriteLock(() -> {
+            HistoryRecords records = HistoryRecords.inspect(directory);
+            HistoryReport report = records.exportReport();
+            requireComplete(report);
+            HistoryBackup.write(directory, records.files(), destination);
+            return report;
         });
     }
 
-    /** Adds missing records from a backup. A conflicting record aborts the import. The caller owns the stream. */
-    public void importHistory(InputStream source) throws IOException {
+    /** Checks a private copy without merging anything. The caller owns the stream. */
+    public HistoryReport inspectHistory(InputStream source) throws IOException {
         try (HistoryBackup backup = new HistoryBackup(directory)) {
-            int archivedFiles = backup.unpack(source);
-            List<String> files = new Journal(backup.directory, clock).backupFiles();
-            if (files.size() != archivedFiles) {
-                throw new IOException("The backup contains unreferenced files.");
-            }
+            return backup.inspect(source);
+        }
+    }
+
+    /** Adds missing records from a complete backup. A conflict aborts the import. */
+    public HistoryReport importHistory(InputStream source) throws IOException {
+        try (HistoryBackup backup = new HistoryBackup(directory)) {
+            HistoryReport report = backup.inspect(source);
+            requireComplete(report);
             withWriteLock(() -> {
-                backup.mergeInto(directory, files);
+                backup.mergeInto(directory);
                 return null;
             });
+            return report;
         }
     }
 
-    private List<String> backupFiles() throws IOException {
-        // Backups must reject malformed bytes even if the journal can display the text with replacements.
-        CharsetDecoder strictDecoder = StandardCharsets.UTF_8.newDecoder();
-        Set<String> photoKeys = new LinkedHashSet<>();
-        List<String> records = new ArrayList<>();
-        try (DirectoryStream<Path> folders = Files.newDirectoryStream(entries, Files::isDirectory)) {
-            for (Path folder : folders) {
-                String name = folder.getFileName().toString();
-                UUID id;
-                try {
-                    id = UUID.fromString(name);
-                } catch (IllegalArgumentException unknownFolder) {
-                    continue;
-                }
-                if (!name.equals(id.toString())) {
-                    continue;
-                }
-
-                String prefix = "entries/" + name + "/";
-                int lastNumber = 0;
-                for (int number : numbers(folder)) {
-                    if (number != ++lastNumber) {
-                        throw new IOException("An entry is missing a revision.");
-                    }
-                    Revision revision = read(id, number, folder, strictDecoder);
-                    if (revision.hasPhoto()) {
-                        photoKeys.add(revision.photoKey());
-                    } else if (!hasBackupText(revision.text())) {
-                        throw new IOException("A revision has neither text nor a photo.");
-                    }
-                    records.add(prefix + number + ".rev");
-                }
-                for (Revisit revisit : revisitsMatching(id, null, strictDecoder)) {
-                    if (revisit.revisionNumber() > lastNumber) {
-                        throw new IOException("A revisit refers to a missing revision.");
-                    }
-                    if (!hasBackupText(revisit.text())) {
-                        throw new IOException("A revisit has no text.");
-                    }
-                    records.add(prefix + "revisits/" + revisit.id() + REVISIT_EXTENSION);
-                }
+    /** Rechecks the selected backup and writes only its intact records to a new, separate stream. */
+    public HistoryReport repairHistory(InputStream source, String fingerprint, OutputStream destination)
+            throws IOException {
+        try (HistoryBackup backup = new HistoryBackup(directory)) {
+            HistoryReport report = backup.inspect(source);
+            if (!report.canRepair() || !report.fingerprint().equals(fingerprint)) {
+                throw new InvalidHistoryException(report);
             }
+            backup.writeRepairedCopy(destination);
+            return report;
         }
-
-        // Install photos before any revision that uses them. Within each entry, install revisions before revisits.
-        List<String> files = new ArrayList<>();
-        for (String key : photoKeys) {
-            verifyPhoto(key);
-            files.add("photos/" + key);
-        }
-        files.addAll(records);
-        return files;
     }
 
-    private static boolean hasBackupText(String text) {
-        // Early releases allowed NEXT LINE on its own and used the same text check for reflections.
-        return hasText(text) || text.indexOf('\u0085') >= 0;
+    private static void requireComplete(HistoryReport report) throws InvalidHistoryException {
+        if (report.status() != HistoryReport.Status.COMPLETE) {
+            throw new InvalidHistoryException(report);
+        }
     }
 
     public static boolean hasText(String text) {
@@ -468,7 +441,7 @@ public final class Journal {
         return numbers;
     }
 
-    private static List<Integer> numbers(Path folder) throws IOException {
+    static List<Integer> numbers(Path folder) throws IOException {
         List<Integer> numbers = new ArrayList<>();
         if (Files.notExists(folder)) {
             return numbers;
@@ -495,7 +468,7 @@ public final class Journal {
         return read(id, number, folder, null);
     }
 
-    private static Revision read(UUID id, int number, Path folder, CharsetDecoder strictDecoder) throws IOException {
+    static Revision read(UUID id, int number, Path folder, CharsetDecoder strictDecoder) throws IOException {
         byte[] record = Files.readAllBytes(folder.resolve(number + ".rev"));
         try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(record))) {
             Instant date = readRevisionDate(input);
@@ -503,7 +476,7 @@ public final class Journal {
             String photo = strictDecoder == null ? input.readUTF()
                     : readText(input, input.readUnsignedShort(), strictDecoder);
             if (!photo.isEmpty() && !PHOTO_KEY.matcher(photo).matches()) {
-                throw new IOException("Invalid photo key.");
+                throw new InvalidRecordException("Invalid photo key.");
             }
             return new Revision(id, number, date, readText(input, input.available(), strictDecoder),
                     photo.isEmpty() ? null : photo);
@@ -517,7 +490,7 @@ public final class Journal {
         return Instant.ofEpochMilli(input.readLong());
     }
 
-    private static Revisit readRevisit(UUID entryId, UUID revisitId, Path file, CharsetDecoder strictDecoder)
+    static Revisit readRevisit(UUID entryId, UUID revisitId, Path file, CharsetDecoder strictDecoder)
             throws IOException {
         byte[] record = Files.readAllBytes(file);
         try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(record))) {
@@ -563,7 +536,7 @@ public final class Journal {
     }
 
     private String storePhoto(InputStream input) throws IOException {
-        MessageDigest digest = sha256();
+        MessageDigest digest = Sha256.newDigest();
         Path pending = Files.createTempFile(photos, "photo-", ".pending");
         try {
             try (FileOutputStream output = new FileOutputStream(pending.toFile())) {
@@ -579,52 +552,14 @@ public final class Journal {
             if (Files.size(pending) == 0) {
                 throw new IOException("The photo is empty.");
             }
-            String key = photoKey(digest);
+            String key = Sha256.hex(digest);
             Path photo = photos.resolve(key);
-            if (Files.notExists(photo) || !key.equals(storedPhotoKey(photo))) {
+            if (Files.notExists(photo) || !key.equals(Sha256.of(photo))) {
                 Files.move(pending, photo, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             }
             return key;
         } finally {
             Files.deleteIfExists(pending);
-        }
-    }
-
-    private void verifyPhoto(String key) throws IOException {
-        Path photo = photos.resolve(key);
-        if (Files.size(photo) == 0) {
-            throw new IOException("A photo is empty.");
-        }
-        if (!key.equals(storedPhotoKey(photo))) {
-            throw new IOException("A photo does not match its stored key.");
-        }
-    }
-
-    private static String storedPhotoKey(Path photo) throws IOException {
-        MessageDigest digest = sha256();
-        try (DigestInputStream input = new DigestInputStream(Files.newInputStream(photo), digest)) {
-            byte[] buffer = new byte[64 * 1024];
-            while (input.read(buffer) != -1) {
-                // Reading the bytes updates the digest.
-            }
-        }
-        return photoKey(digest);
-    }
-
-    private static String photoKey(MessageDigest digest) {
-        StringBuilder key = new StringBuilder(64);
-        for (byte value : digest.digest()) {
-            key.append(Character.forDigit((value & 0xf0) >>> 4, 16));
-            key.append(Character.forDigit(value & 0x0f, 16));
-        }
-        return key.toString();
-    }
-
-    private static MessageDigest sha256() {
-        try {
-            return MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException unavailable) {
-            throw new IllegalStateException(unavailable);
         }
     }
 
@@ -636,13 +571,19 @@ public final class Journal {
         void write(DataOutputStream output) throws IOException;
     }
 
-    private static final class InvalidRevisionSignatureException extends IOException {
+    static class InvalidRecordException extends IOException {
+        private InvalidRecordException(String message) {
+            super(message);
+        }
+    }
+
+    private static final class InvalidRevisionSignatureException extends InvalidRecordException {
         private InvalidRevisionSignatureException() {
             super("Invalid revision format.");
         }
     }
 
-    private static final class InvalidRevisitHeaderException extends IOException {
+    private static final class InvalidRevisitHeaderException extends InvalidRecordException {
         private InvalidRevisitHeaderException() {
             super("Invalid revisit format.");
         }
@@ -651,6 +592,19 @@ public final class Journal {
     public static final class ConflictException extends IOException {
         private ConflictException() {
             super("The entry was changed after this revision.");
+        }
+    }
+
+    public static final class InvalidHistoryException extends IOException {
+        private final HistoryReport report;
+
+        private InvalidHistoryException(HistoryReport report) {
+            super("The history did not pass validation.");
+            this.report = report;
+        }
+
+        public HistoryReport report() {
+            return report;
         }
     }
 

@@ -52,6 +52,9 @@ public final class MainActivity extends Activity {
     private static final int EXPORT_HISTORY = 2;
     private static final int IMPORT_HISTORY = 3;
     private static final int RECAP_NOTIFICATIONS = 4;
+    private static final int REPAIR_HISTORY = 5;
+    private static final String REPAIR_SOURCE = "repair_source";
+    private static final String REPAIR_FINGERPRINT = "repair_fingerprint";
     private static final String JOURNAL_STATE = "journal_state";
     private static final String PICKER_REQUEST = "picker_request";
     private static final String PICKER_URI = "picker_uri";
@@ -68,6 +71,8 @@ public final class MainActivity extends Activity {
     private Bundle savedJournalState;
     private int pendingPickerRequest;
     private Uri pendingPickerUri;
+    private Uri repairSource;
+    private String repairFingerprint;
     private UUID pendingRecapRequest;
     private LinearLayout shell;
     private FrameLayout body;
@@ -123,6 +128,8 @@ public final class MainActivity extends Activity {
             }
             pendingPickerRequest = state.getInt(PICKER_REQUEST);
             pendingPickerUri = state.getParcelable(PICKER_URI);
+            repairSource = state.getParcelable(REPAIR_SOURCE);
+            repairFingerprint = state.getString(REPAIR_FINGERPRINT);
             String recap = state.getString(RECAP_REQUEST);
             pendingRecapRequest = recap == null ? null : UUID.fromString(recap);
         } else {
@@ -154,6 +161,10 @@ public final class MainActivity extends Activity {
         if (pendingPickerUri != null) {
             state.putInt(PICKER_REQUEST, pendingPickerRequest);
             state.putParcelable(PICKER_URI, pendingPickerUri);
+        }
+        if (repairSource != null) {
+            state.putParcelable(REPAIR_SOURCE, repairSource);
+            state.putString(REPAIR_FINGERPRINT, repairFingerprint);
         }
         if (pendingRecapRequest != null) {
             state.putString(RECAP_REQUEST, pendingRecapRequest.toString());
@@ -223,9 +234,14 @@ public final class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+            if (requestCode == REPAIR_HISTORY) {
+                repairSource = null;
+                repairFingerprint = null;
+            }
             return;
         }
-        if (requestCode == PICK_PHOTO || requestCode == EXPORT_HISTORY || requestCode == IMPORT_HISTORY) {
+        if (requestCode == PICK_PHOTO || requestCode == EXPORT_HISTORY || requestCode == IMPORT_HISTORY
+                || requestCode == REPAIR_HISTORY) {
             pendingPickerRequest = requestCode;
             pendingPickerUri = data.getData();
             deliverPickerResult();
@@ -248,6 +264,11 @@ public final class MainActivity extends Activity {
                 break;
             case IMPORT_HISTORY:
                 session.importHistory(uri);
+                break;
+            case REPAIR_HISTORY:
+                session.repairHistory(repairSource, repairFingerprint, uri);
+                repairSource = null;
+                repairFingerprint = null;
                 break;
         }
     }
@@ -362,7 +383,7 @@ public final class MainActivity extends Activity {
             revisitPage.setSaving(session.busy);
         }
         if (settingsPage != null) {
-            settingsPage.setBusy(session.busy);
+            settingsPage.refresh(session.busy, session.historyTransfer);
             settingsPage.setPasswordEnabled(secureWindow);
         }
         if (sharePage != null) {
@@ -491,7 +512,9 @@ public final class MainActivity extends Activity {
                     selection.save(this);
                     recreate();
                 }, recaps, this::changeRecapFrequency, () -> MemoryRecapNotifications.enable(this, RECAP_NOTIFICATIONS),
-                        this::chooseHistoryExport, this::chooseHistoryImport, this::openGitHubProject);
+                        new HistoryBackupSettings(ui, this::chooseHistoryExport, this::chooseHistoryImport,
+                                this::chooseHistoryRepair, () -> session.importHistory(session.historyTransfer.savedCopy)),
+                        this::openGitHubProject);
                 return settingsPage;
             case CHRONICLE:
             default:
@@ -706,11 +729,25 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseHistoryExport() {
+        createHistoryFile("Thenfold-History.zip", EXPORT_HISTORY);
+    }
+
+    private void chooseHistoryRepair() {
+        HistoryTransfer result = session.historyTransfer;
+        if (session.busy || result == null || result.repairSource == null) {
+            return;
+        }
+        repairSource = result.repairSource;
+        repairFingerprint = result.report.fingerprint();
+        createHistoryFile("Thenfold-History-repaired.zip", REPAIR_HISTORY);
+    }
+
+    private void createHistoryFile(String name, int request) {
         Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("application/zip")
-                .putExtra(Intent.EXTRA_TITLE, "Thenfold-History.zip");
-        chooseHistoryFile(create, EXPORT_HISTORY);
+                .putExtra(Intent.EXTRA_TITLE, name);
+        chooseHistoryFile(create, request);
     }
 
     private void chooseHistoryImport() {

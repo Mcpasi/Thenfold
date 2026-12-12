@@ -179,6 +179,8 @@ public final class CoreTests {
                 () -> withJournal(HistoryRepairTests::damagedVersionName));
         run("A damaged reflection filename does not block repair of verified records",
                 () -> withJournal(HistoryRepairTests::damagedReflectionName));
+        run("A truncated photo filename leaves earlier versions and other photos available for repair",
+                () -> withJournal(HistoryRepairTests::damagedPhotoName));
         run("Older backups still import and damaged reflections can be isolated",
                 () -> withJournal(HistoryRepairTests::legacyReflections));
         run("A broken shared photo excludes only the versions that depend on it",

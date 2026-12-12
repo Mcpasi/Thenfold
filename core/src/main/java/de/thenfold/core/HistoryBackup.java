@@ -51,8 +51,9 @@ final class HistoryBackup implements AutoCloseable {
     private static final Pattern RECORD_NAME = Pattern.compile(
             "entries/" + UUID_NAME + "/(?:([1-9][0-9]{0,9})\\.rev|revisits/" + UUID_NAME + "\\.revisit)"
                     + "|photos/[0-9a-f]{64}");
-    private static final Pattern ENTRY_FILE = Pattern.compile(
-            "entries/" + UUID_NAME + "/(?:[A-Za-z0-9_-]+\\.rev|revisits/[A-Za-z0-9_-]+\\.revisit)");
+    private static final Pattern RECORD_CANDIDATE = Pattern.compile(
+            "entries/" + UUID_NAME + "/(?:[A-Za-z0-9_-]+\\.rev|revisits/[A-Za-z0-9_-]+\\.revisit)"
+                    + "|photos/[A-Za-z0-9_-]+");
     private static final Pattern DIRECTORY_NAME = Pattern.compile(
             "entries/(?:" + UUID_NAME + "/(?:revisits/)?)?|photos/");
 
@@ -150,8 +151,8 @@ final class HistoryBackup implements AutoCloseable {
                 continue;
             }
             if (!isValidRecordName(name)) {
-                // Count a misnamed version or reflection without guessing its number or ID.
-                if (ENTRY_FILE.matcher(name).matches() && misnamedRecords.add(name)) {
+                // Count misnamed records without extracting them or guessing their original names.
+                if (RECORD_CANDIDATE.matcher(name).matches() && misnamedRecords.add(name)) {
                     continue;
                 }
                 throw new ZipException("Unexpected or duplicate file in the history backup.");

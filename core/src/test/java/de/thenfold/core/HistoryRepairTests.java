@@ -186,6 +186,39 @@ final class HistoryRepairTests {
         assert extra.reflections() == 2 && extra.excludedFiles() == 1;
     }
 
+    static void damagedPhotoName(Path root) throws IOException {
+        Journal source = new Journal(root.resolve("source"), CLOCK);
+        Journal target = new Journal(root.resolve("target"), CLOCK);
+        source.save(FIRST, 0, "Before the photo", PhotoEdit.KEEP);
+        Revision lost = source.save(FIRST, 1, "With photo", PhotoEdit.replace(input(new byte[] {8, 9})));
+        source.saveRevisit(FIRST, 2, UUID.randomUUID(), "On the missing photo");
+        source.save(FIRST, 2, "After the gap", PhotoEdit.REMOVE);
+        Revision kept = source.save(OTHER, 0, "", PhotoEdit.replace(input(PHOTO)));
+        Map<String, byte[]> files = unpack(export(source));
+        String name = "photos/" + lost.photoKey();
+        String truncated = name.substring(0, name.length() - 1);
+        files.put(truncated, files.remove(name));
+        byte[] damaged = pack(files);
+
+        HistoryReport report = rejectedImport(target, damaged);
+        assert report.canRepair() : "One truncated photo filename blocked recovery of verified records.";
+        assert report.status() == HistoryReport.Status.DAMAGED;
+        assert report.versions() == 2 && report.photos() == 1 && report.reflections() == 0;
+        assert report.excludedFiles() == 4;
+        byte[] repaired = repair(target, damaged, report);
+        assert target.latestEntries().isEmpty();
+        target.importHistory(input(repaired));
+        assert target.history(FIRST).size() == 1 && target.history(FIRST).get(0).text().equals("Before the photo");
+        assert target.revisits(FIRST).isEmpty() && Files.notExists(target.photoPath(lost));
+        assert target.history(OTHER).size() == 1 && Arrays.equals(Files.readAllBytes(target.photoPath(kept)), PHOTO);
+
+        files.put(name, files.get(truncated));
+        HistoryReport extra = rejectedImport(target, pack(files));
+        assert extra.photos() == 2 && extra.excludedFiles() == 1;
+        files.put("./" + truncated, files.get(truncated));
+        assertUnsafe(target, pack(files));
+    }
+
     static void legacyReflections(Path root) throws IOException {
         Journal source = twoEntries(root);
         Journal target = new Journal(root.resolve("target"), CLOCK);
@@ -281,6 +314,11 @@ final class HistoryRepairTests {
             assertUnsafe(target, pack(files));
             files.remove(folder + invalid);
         }
+        for (String invalid : new String[] {"photos/../broken", "photos/subfolder/broken", "photos/broken.txt"}) {
+            files.put(invalid, new byte[0]);
+            assertUnsafe(target, pack(files));
+            files.remove(invalid);
+        }
         byte[] header = files.remove(MANIFEST);
         assertUnsafe(target, pack(files));
         byte[] emptyManifest = unpack(export(target)).get(MANIFEST);
@@ -291,7 +329,8 @@ final class HistoryRepairTests {
         }
         files.put(MANIFEST, legacyManifest(3));
         for (String invalid : new String[] {"../outside.rev", "/outside.rev", "unrelated",
-                "./" + MANIFEST, "./" + ENTRY + "1.rev", ENTRY + "2147483648.rev", folder + "broken.revisit"}) {
+                "./" + MANIFEST, "./" + ENTRY + "1.rev", ENTRY + "2147483648.rev", folder + "broken.revisit",
+                "photos/broken"}) {
             files.put(invalid, files.get(ENTRY + "1.rev"));
             assertUnsafe(target, pack(files));
             files.remove(invalid);

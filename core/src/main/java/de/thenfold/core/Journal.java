@@ -449,10 +449,13 @@ public final class Journal {
                 if (!visible.test(readRevisionDate(input))) {
                     return numbers.subList(0, index);
                 }
-                // Check that the entire photo reference is present without reading the entry text.
+                // Validate the photo reference without reading the entry text.
                 int photoKeyLength = input.readUnsignedShort();
                 if (photoKeyLength > 0) {
-                    input.readFully(new byte[photoKeyLength]);
+                    String photoKey = readText(input, photoKeyLength, null);
+                    if (!PHOTO_KEY.matcher(photoKey).matches()) {
+                        return numbers.subList(0, index);
+                    }
                 }
             } catch (EOFException truncatedHeader) {
                 // Treat an incomplete revision header like a missing revision.

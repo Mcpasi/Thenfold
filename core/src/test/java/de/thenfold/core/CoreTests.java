@@ -19,6 +19,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -51,7 +52,12 @@ public final class CoreTests {
         run("A truncated version timestamp leaves earlier versions and other entries readable in the as-of view",
                 CoreTests::asOfWithTruncatedTimestamp);
         run("A truncated photo reference leaves earlier versions and their reflections readable in the as-of view",
-                CoreTests::asOfWithTruncatedPhotoReference);
+                () -> asOfWithDamagedPhotoReference(record -> Arrays.copyOf(record, record.length - 1)));
+        run("An invalid photo reference leaves earlier versions and their reflections readable in the as-of view",
+                () -> asOfWithDamagedPhotoReference(record -> {
+                    record[record.length - 1] = 'x';
+                    return record;
+                }));
         run("A truncated reflection timestamp leaves other reflections readable in the as-of view",
                 CoreTests::asOfWithTruncatedRevisitTimestamp);
         run("The as-of date includes the full local day during daylight saving time changes", CoreTests::asOfLocalDay);
@@ -190,7 +196,7 @@ public final class CoreTests {
                 () -> withJournal(AppLockTests::keepsActivePasswordOnWriteFailure));
         run("History backups preserve the password of the device that imports them",
                 () -> withJournal(AppLockTests::keepsProtectionLocalWhenMovingHistory));
-        System.out.println("90 tests passed.");
+        System.out.println("91 tests passed.");
     }
 
     private static void reopenJournal() throws IOException {
@@ -454,9 +460,11 @@ public final class CoreTests {
         });
     }
 
-    private static void asOfWithTruncatedPhotoReference() throws IOException {
+    private static void asOfWithDamagedPhotoReference(UnaryOperator<byte[]> damage) throws IOException {
         withJournal(directory -> {
             UUID entry = UUID.randomUUID();
+            Revision other = journal(directory, FIRST_DATE.minusSeconds(1))
+                    .save(UUID.randomUUID(), 0, "Another entry", PhotoEdit.KEEP);
             Journal first = journal(directory, FIRST_DATE);
             Revision original = first.save(entry, 0, "At the lake", photo(FIRST_PHOTO));
             Revisit early = first.saveRevisit(entry, 1, UUID.randomUUID(), "A quiet morning");
@@ -469,10 +477,12 @@ public final class CoreTests {
 
             // Version 2 has no text, so its last byte belongs to the photo reference.
             Path file = directory.resolve("entries/" + entry + "/2.rev");
-            byte[] record = Files.readAllBytes(file);
-            Files.write(file, Arrays.copyOf(record, record.length - 1));
+            Files.write(file, damage.apply(Files.readAllBytes(file)));
 
-            assertRevision(original, later.latestEntries(day, ZoneOffset.UTC).get(0));
+            List<Revision> past = later.latestEntries(day, ZoneOffset.UTC);
+            assert past.size() == 2;
+            assertRevision(original, past.get(0));
+            assertRevision(other, past.get(1));
             assertRevision(original, later.latestEntries(nextDay).get(0));
             assert later.history(entry, nextDay).size() == 1;
             List<Revisit> reflections = later.revisits(entry, nextDay);

@@ -14,7 +14,7 @@ Repo: https://github.com/Mcpasi/Thenfold.git
 Builds:
   - versionName: 0.0.10-alpha.1
     versionCode: 10
-    commit: 5837ea0bc12dc55a3a98dd285c9915b5fdf0daa9
+    commit: 28224fe0320de5b08b4247a6c16bb6fbf82f4243
     sudo:
       - apt-get update
       - apt-get install -y --no-install-recommends zip

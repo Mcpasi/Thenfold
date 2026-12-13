@@ -189,6 +189,10 @@ public final class CoreTests {
                 () -> withJournal(HistoryRepairTests::renamedEntriesAfterRestart));
         run("Export and import repair keep only records under the correctly named entries folder",
                 () -> withJournal(HistoryRepairTests::miscapitalizedEntriesFolder));
+        run("Renaming the entire photos folder still allows export repair before and after a restart",
+                () -> withJournal(HistoryRepairTests::renamedPhotosFolder));
+        run("Export and import repair isolate photos in a miscapitalized photos folder",
+                () -> withJournal(HistoryRepairTests::miscapitalizedPhotosFolder));
         run("A truncated photo filename leaves earlier versions and other photos available for repair",
                 () -> withJournal(HistoryRepairTests::damagedPhotoName));
         run("Older backups still import and damaged reflections can be isolated",

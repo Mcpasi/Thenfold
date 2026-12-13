@@ -19,6 +19,7 @@
 - Export now flags version and reflection files with extensions such as `.REV` or `.Revisit` that it previously skipped without warning. When importing a backup with checksums, **Repair a copy** now skips those files and keeps the other verified records.
 - Export now warns you if a reflection folder is named `Revisits` instead of `revisits`. **Repair a copy** skips the reflections in that folder and keeps the other verified records, both during export and when importing a backup with checksums.
 - Export no longer reports a complete backup when entries are stored under `Entries` instead of `entries`. During export or when importing a backup with checksums, **Repair a copy** skips the misnamed folder and keeps the other verified entries and reflections.
+- If a photo folder is named `Photos` instead of `photos`, **Repair a copy** now keeps earlier versions and other verified entries during export and when importing a backup with checksums. Export also counts the misplaced photos and checks them for changes before saving the copy.
 
 ## 0.0.10-alpha.1
 

@@ -27,6 +27,7 @@ final class HistoryRecords {
     private final Set<String> photos = new LinkedHashSet<>();
     private final Set<String> badPhotos = new HashSet<>();
     private final List<String> records = new ArrayList<>();
+    private Path photoFolder;
     private int versions;
 
     private HistoryRecords(Path directory) {
@@ -35,24 +36,36 @@ final class HistoryRecords {
 
     static HistoryRecords inspect(Path directory) throws IOException {
         HistoryRecords result = new HistoryRecords(directory);
-        boolean found = false;
-        try (DirectoryStream<Path> roots = Files.newDirectoryStream(directory,
-                path -> candidateName(path).equals("entries"))) {
-            for (Path entries : roots) {
-                result.checkEntries(entries);
-                found = true;
+        List<Path> entryFolders = new ArrayList<>();
+        try (DirectoryStream<Path> roots = Files.newDirectoryStream(directory)) {
+            for (Path folder : roots) {
+                String name = candidateName(folder);
+                if (!name.equals("entries") && !name.equals("photos")) {
+                    continue;
+                }
+                if (Files.isSymbolicLink(folder)) {
+                    throw new IOException("Unexpected link in the journal.");
+                }
+                if (name.equals("entries")) {
+                    entryFolders.add(folder);
+                } else if (folder.getFileName().toString().equals("photos")) {
+                    result.photoFolder = folder;
+                } else {
+                    // Misplaced photos count as omissions but cannot satisfy a version's photo reference.
+                    collectPhotos(folder, result.candidates);
+                }
             }
         }
-        if (!found) {
+        if (entryFolders.isEmpty()) {
             throw new IOException("Missing entries folder in the journal.");
+        }
+        for (Path entries : entryFolders) {
+            result.checkEntries(entries);
         }
         return result;
     }
 
     private void checkEntries(Path entries) throws IOException {
-        if (Files.isSymbolicLink(entries)) {
-            throw new IOException("Unexpected link in the journal.");
-        }
         boolean canonical = entries.getFileName().toString().equals("entries");
         try (DirectoryStream<Path> folders = Files.newDirectoryStream(entries, Files::isDirectory)) {
             for (Path folder : folders) {
@@ -163,10 +176,10 @@ final class HistoryRecords {
         if (photos.contains(name)) {
             return true;
         }
-        if (badPhotos.contains(key)) {
+        if (photoFolder == null || badPhotos.contains(key)) {
             return false;
         }
-        Path file = directory.resolve(name);
+        Path file = photoFolder.resolve(key);
         if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) == 0 || !key.equals(Sha256.of(file))) {
             badPhotos.add(key);
             return false;
@@ -195,15 +208,21 @@ final class HistoryRecords {
 
         // A broken version can leave photos that no retained version references.
         List<Path> files = new ArrayList<>(candidates);
-        try (DirectoryStream<Path> images = Files.newDirectoryStream(directory.resolve("photos"))) {
+        if (photoFolder != null) {
+            collectPhotos(photoFolder, files);
+        }
+        omitted = files.size() - records.size() - photos.size();
+        return report(omitted, false, fingerprint(files));
+    }
+
+    private static void collectPhotos(Path folder, List<Path> files) throws IOException {
+        try (DirectoryStream<Path> images = Files.newDirectoryStream(folder)) {
             for (Path image : images) {
-                if (HistoryBackup.isRecordCandidate("photos/" + image.getFileName())) {
+                if (HistoryBackup.isRecordCandidate(folder.getFileName() + "/" + image.getFileName())) {
                     files.add(image);
                 }
             }
         }
-        omitted = files.size() - records.size() - photos.size();
-        return report(omitted, false, fingerprint(files));
     }
 
     private String fingerprint(List<Path> files) throws IOException {

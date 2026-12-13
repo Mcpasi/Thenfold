@@ -339,6 +339,61 @@ final class HistoryRepairTests {
         assertUnsafe(target, pack(files));
     }
 
+    static void miscapitalizedPhotosFolder(Path root) throws IOException {
+        Journal source = new Journal(root.resolve("source"), CLOCK);
+        source.save(FIRST, 0, "Before the photo", PhotoEdit.KEEP);
+        Revision lost = source.save(FIRST, 1, "With photo", PhotoEdit.replace(input(new byte[] {8, 9})));
+        source.saveRevisit(FIRST, 2, UUID.randomUUID(), "On the misplaced photo");
+        Revision kept = source.save(OTHER, 0, "", PhotoEdit.replace(input(PHOTO)));
+        Revisit reflection = source.saveRevisit(OTHER, 1, UUID.randomUUID(), "Still here");
+        Map<String, byte[]> files = unpack(export(source));
+
+        Path misplaced = Files.createDirectory(root.resolve("source/Photos")).resolve(lost.photoKey());
+        Files.move(source.photoPath(lost), misplaced);
+        files.put("Photos/", new byte[0]);
+        files.put("Photos/" + lost.photoKey(), files.remove("photos/" + lost.photoKey()));
+        byte[] damaged = pack(files);
+
+        Journal target = new Journal(root.resolve("target"), CLOCK);
+        HistoryReport local = rejectedExport(source);
+        HistoryReport archived = rejectedImport(target, damaged);
+        for (HistoryReport report : Arrays.asList(archived, local)) {
+            assert report.status() == HistoryReport.Status.DAMAGED && report.canRepair()
+                    : "Expected repair for both sources, got export " + local.status() + " with "
+                    + local.excludedFiles() + " exclusions and import " + archived.status() + ".";
+            assert report.excludedFiles() == 3 : "Count the misplaced photo, its version and its reflection.";
+            assert report.versions() == 2 && report.photos() == 1 && report.reflections() == 1;
+        }
+        for (byte[] copy : new byte[][] {repairedExport(source, local), repair(target, damaged, archived)}) {
+            Journal restored = new Journal(Files.createTempDirectory(root, "restored-"), CLOCK);
+            restored.importHistory(input(copy));
+            assert restored.history(FIRST).size() == 1 && restored.revisits(FIRST).isEmpty();
+            assert Files.notExists(restored.photoPath(lost));
+            assert restored.history(OTHER).size() == 1;
+            assert Arrays.equals(Files.readAllBytes(restored.photoPath(kept)), PHOTO);
+            assert restored.revisits(OTHER).size() == 1 && restored.revisits(OTHER).get(0).id().equals(reflection.id());
+        }
+        Files.write(misplaced, new byte[] {9, 8});
+        rejectExportRepair(source, local.fingerprint());
+        files.put(MANIFEST, legacyManifest(7));
+        assertUnsafe(target, pack(files));
+    }
+
+    static void renamedPhotosFolder(Path root) throws IOException {
+        Journal source = twoEntries(root);
+        source.save(FIRST, 1, "With photo", PhotoEdit.replace(input(PHOTO)));
+        Path journal = root.resolve("source");
+        Files.move(journal.resolve("photos"), journal.resolve("PHOTOS"));
+
+        HistoryReport before = rejectedExport(source);
+        assert before.canRepair() && before.versions() == 2 && before.excludedFiles() == 2;
+        assert Files.notExists(journal.resolve("photos")) : "Inspection recreated the missing photos folder.";
+        Journal reopened = new Journal(journal, CLOCK);
+        HistoryReport after = rejectedExport(reopened);
+        assert after.canRepair() && after.excludedFiles() == 2;
+        assert before.fingerprint().equals(after.fingerprint());
+    }
+
     static void damagedPhotoName(Path root) throws IOException {
         Journal source = new Journal(root.resolve("source"), CLOCK);
         Journal target = new Journal(root.resolve("target"), CLOCK);

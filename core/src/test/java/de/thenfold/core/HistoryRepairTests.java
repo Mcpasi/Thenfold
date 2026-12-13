@@ -356,6 +356,44 @@ final class HistoryRepairTests {
         assertUnsafe(target, pack(files));
     }
 
+    static void recordsWithoutEntryFolder(Path root) throws IOException {
+        Journal source = twoEntries(root);
+        source.save(FIRST, 1, "Last edit", PhotoEdit.KEEP);
+        Revisit kept = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "Still here");
+        Revisit moved = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "Misplaced");
+        Map<String, byte[]> files = unpack(export(source));
+
+        Path journal = root.resolve("source");
+        for (String path : new String[] {ENTRY + "2.rev", ENTRY + "revisits/" + moved.id() + ".revisit"}) {
+            Path file = journal.resolve(path);
+            String misplaced = "entries/" + file.getFileName();
+            Files.move(file, journal.resolve(misplaced));
+            files.put(misplaced, files.remove(path));
+        }
+        byte[] damaged = pack(files);
+
+        Journal target = new Journal(root.resolve("target"), CLOCK);
+        HistoryReport local = source.inspectExport();
+        HistoryReport archived = rejectedImport(target, damaged);
+        assert local.canRepair() && archived.canRepair()
+                : "Expected repair for both sources, got export " + local.status() + " and import " + archived.status();
+        for (HistoryReport report : Arrays.asList(rejectedExport(source), archived)) {
+            assert report.status() == HistoryReport.Status.DAMAGED && report.excludedFiles() == 2;
+            assert report.versions() == 2 && report.reflections() == 1;
+        }
+        for (byte[] copy : new byte[][] {repairedExport(source, local), repair(target, damaged, archived)}) {
+            Journal restored = new Journal(Files.createTempDirectory(root, "restored-"), CLOCK);
+            restored.importHistory(input(copy));
+            assert restored.history(FIRST).size() == 1 && restored.history(FIRST).get(0).text().equals("One");
+            assert restored.history(OTHER).size() == 1;
+            assert restored.revisits(FIRST).size() == 1 && restored.revisits(FIRST).get(0).id().equals(kept.id());
+        }
+        Files.write(journal.resolve("entries/2.rev"), new byte[] {1});
+        rejectExportRepair(source, local.fingerprint());
+        files.put(MANIFEST, legacyManifest(files.size() - 1));
+        assertUnsafe(target, pack(files));
+    }
+
     static void renamedEntriesAfterRestart(Path root) throws IOException {
         twoEntries(root);
         Path journal = root.resolve("source");

@@ -67,12 +67,17 @@ final class HistoryRecords {
 
     private void checkEntries(Path entries) throws IOException {
         boolean canonical = entries.getFileName().toString().equals("entries");
-        try (DirectoryStream<Path> folders = Files.newDirectoryStream(entries, Files::isDirectory)) {
-            for (Path folder : folders) {
-                if (Files.isSymbolicLink(folder)) {
-                    throw new IOException("Unexpected link in the journal.");
+        try (DirectoryStream<Path> children = Files.newDirectoryStream(entries)) {
+            for (Path child : children) {
+                if (Files.isDirectory(child)) {
+                    if (Files.isSymbolicLink(child)) {
+                        throw new IOException("Unexpected link in the journal.");
+                    }
+                    checkEntry(child, canonical ? entryId(child) : null);
+                } else if (hasRecordExtension(candidateName(child))) {
+                    // Without an entry folder we cannot tell which entry owns the record.
+                    candidates.add(child);
                 }
-                checkEntry(folder, canonical ? entryId(folder) : null);
             }
         }
     }
@@ -93,7 +98,7 @@ final class HistoryRecords {
     }
 
     private static boolean hasRecordExtension(String name) {
-        // Count both file types in either folder, but only read them in their own folder.
+        // Count misplaced versions and reflections, but only read them at their expected paths.
         return name.endsWith(".rev") || name.endsWith(Journal.REVISIT_EXTENSION);
     }
 

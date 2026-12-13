@@ -175,6 +175,8 @@ public final class CoreTests {
                 () -> withJournal(HistoryRepairTests::rejectMovedRecord));
         run("Repair keeps verified entries when a repacked backup contains an extra version",
                 () -> withJournal(HistoryRepairTests::extraVersion));
+        run("A truncated entry folder ID leaves other entries and their reflections available for repair",
+                () -> withJournal(HistoryRepairTests::damagedEntryFolder));
         run("An invalid version filename stops only the affected entry at the gap",
                 () -> withJournal(HistoryRepairTests::damagedVersionName));
         run("A damaged reflection filename does not block repair of verified records",

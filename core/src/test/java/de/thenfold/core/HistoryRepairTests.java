@@ -138,6 +138,38 @@ final class HistoryRepairTests {
         assert target.history(OTHER).size() == 1;
     }
 
+    static void damagedEntryFolder(Path root) throws IOException {
+        Journal source = twoEntries(root);
+        Journal target = new Journal(root.resolve("target"), CLOCK);
+        Revisit lost = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "In the renamed folder");
+        Revisit kept = source.saveRevisit(OTHER, 1, UUID.randomUUID(), "Still here");
+        Map<String, byte[]> files = unpack(export(source));
+        String truncated = "entries/" + FIRST.toString().substring(1) + "/";
+        String reflection = "revisits/" + lost.id() + ".revisit";
+        files.put(truncated + "1.rev", files.remove(ENTRY + "1.rev"));
+        files.put(truncated + reflection, files.remove(ENTRY + reflection));
+        byte[] damaged = pack(files);
+
+        HistoryReport report = rejectedImport(target, damaged);
+        assert report.canRepair() : "One truncated entry folder ID blocked recovery of the other entry.";
+        assert report.status() == HistoryReport.Status.DAMAGED;
+        assert report.versions() == 1 && report.reflections() == 1 && report.excludedFiles() == 2;
+        byte[] repaired = repair(target, damaged, report);
+        assert target.latestEntries().isEmpty();
+        target.importHistory(input(repaired));
+        assert target.history(FIRST).isEmpty() && target.revisits(FIRST).isEmpty();
+        assert target.history(OTHER).size() == 1 && target.history(OTHER).get(0).text().equals("Other");
+        assert target.revisits(OTHER).size() == 1 && target.revisits(OTHER).get(0).id().equals(kept.id());
+
+        // ZIP tools may also write explicit directory entries when repacking the same files.
+        files.put(truncated, new byte[0]);
+        files.put(truncated + "revisits/", new byte[0]);
+        HistoryReport repacked = rejectedImport(target, pack(files));
+        assert repacked.canRepair() && repacked.excludedFiles() == 2;
+        files.put("./" + truncated + "1.rev", files.get(truncated + "1.rev"));
+        assertUnsafe(target, pack(files));
+    }
+
     static void damagedVersionName(Path root) throws IOException {
         Journal source = twoEntries(root);
         source.save(FIRST, 1, "Second", PhotoEdit.KEEP);
@@ -303,6 +335,11 @@ final class HistoryRepairTests {
         oversized.putInt(central + 24, Integer.MAX_VALUE);
         assertUnsafe(target, oversized.array());
         Map<String, byte[]> files = unpack(complete);
+        for (String invalid : new String[] {"entries/../1.rev", "entries/broken/", "entries/broken/notes.txt"}) {
+            files.put(invalid, new byte[0]);
+            assertUnsafe(target, pack(files));
+            files.remove(invalid);
+        }
         for (String invalid : new String[] {"../broken.rev", "subfolder/broken.rev", "broken.txt"}) {
             files.put(ENTRY + invalid, new byte[0]);
             assertUnsafe(target, pack(files));
@@ -328,7 +365,7 @@ final class HistoryRepairTests {
             assertUnsafe(target, pack(files));
         }
         files.put(MANIFEST, legacyManifest(3));
-        for (String invalid : new String[] {"../outside.rev", "/outside.rev", "unrelated",
+        for (String invalid : new String[] {"../outside.rev", "/outside.rev", "unrelated", "entries/broken/1.rev",
                 "./" + MANIFEST, "./" + ENTRY + "1.rev", ENTRY + "2147483648.rev", folder + "broken.revisit",
                 "photos/broken"}) {
             files.put(invalid, files.get(ENTRY + "1.rev"));

@@ -14,6 +14,7 @@
 - If a reflection file has an invalid ID in a backup with checksums, **Repair a copy** now skips that file and keeps the other verified memories.
 - If a version file has an invalid number in a backup with checksums, **Repair a copy** now keeps earlier versions of that entry and other verified entries.
 - In backups with checksums, a damaged photo filename no longer prevents **Repair a copy** from recovering earlier versions and other verified entries.
+- If an entry folder has an invalid ID in a backup with checksums, **Repair a copy** now skips that folder and recovers the other verified entries and their reflections.
 
 ## 0.0.10-alpha.1
 

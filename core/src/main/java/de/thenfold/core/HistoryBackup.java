@@ -26,7 +26,9 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableSet;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.CRC32;
@@ -51,9 +53,10 @@ final class HistoryBackup implements AutoCloseable {
     private static final Pattern RECORD_NAME = Pattern.compile(
             "entries/" + UUID_NAME + "/(?:([1-9][0-9]{0,9})\\.rev|revisits/" + UUID_NAME + "\\.revisit)"
                     + "|photos/[0-9a-f]{64}");
+    private static final String NAME_PART = "[A-Za-z0-9_-]+";
     private static final Pattern RECORD_CANDIDATE = Pattern.compile(
-            "entries/" + UUID_NAME + "/(?:[A-Za-z0-9_-]+\\.rev|revisits/[A-Za-z0-9_-]+\\.revisit)"
-                    + "|photos/[A-Za-z0-9_-]+");
+            "entries/" + NAME_PART + "/(?:" + NAME_PART + "\\.rev|revisits/" + NAME_PART + "\\.revisit)"
+                    + "|photos/" + NAME_PART);
     private static final Pattern DIRECTORY_NAME = Pattern.compile(
             "entries/(?:" + UUID_NAME + "/(?:revisits/)?)?|photos/");
 
@@ -129,7 +132,8 @@ final class HistoryBackup implements AutoCloseable {
     }
 
     private static int index(ZipFile zip, String root, Map<String, ZipEntry> records) throws ZipException {
-        Set<String> misnamedRecords = new HashSet<>();
+        NavigableSet<String> misnamedRecords = new TreeSet<>();
+        Set<String> unknownDirectories = new HashSet<>();
         boolean foundManifest = false;
         Enumeration<? extends ZipEntry> entries = zip.entries();
         while (entries.hasMoreElements()) {
@@ -147,7 +151,10 @@ final class HistoryBackup implements AutoCloseable {
                 foundManifest = true;
                 continue;
             }
-            if (entry.isDirectory() && entry.getSize() == 0 && isBackupDirectory(name)) {
+            if (entry.isDirectory() && entry.getSize() == 0) {
+                if (!isBackupDirectory(name)) {
+                    unknownDirectories.add(name);
+                }
                 continue;
             }
             if (!isValidRecordName(name)) {
@@ -162,6 +169,14 @@ final class HistoryBackup implements AutoCloseable {
             }
             if (name.startsWith("entries/") && entry.getSize() > MAX_IN_MEMORY_BYTES) {
                 throw new ZipException("A history record is too large to read safely.");
+            }
+        }
+        // Repacked ZIPs can list a damaged entry folder before or after its files.
+        // Only allow it if a skipped record actually has that directory prefix.
+        for (String folder : unknownDirectories) {
+            String first = misnamedRecords.ceiling(folder);
+            if (first == null || !first.startsWith(folder)) {
+                throw new ZipException("Unexpected directory in the history backup.");
             }
         }
         return records.size() + misnamedRecords.size();

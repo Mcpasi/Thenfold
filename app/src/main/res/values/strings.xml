@@ -70,6 +70,8 @@
     <string name="export_history">Export history</string>
     <string name="import_history">Import history</string>
     <string name="history_exported">Your complete history was exported without errors.</string>
+    <string name="history_export_damaged">Some records in your journal are damaged or missing. You can save the following memories in a new ZIP file.</string>
+    <string name="history_export_repaired">Repaired copy saved. It contains only the verified memories. Your journal is unchanged.</string>
     <string name="history_imported">The complete history in the backup was imported without errors.</string>
     <string name="history_damaged">Some records are damaged. Nothing was imported. You can save the intact memories in a new ZIP file.</string>
     <string name="history_incomplete">The backup is incomplete and cannot be imported safely. You can still save the verified records in a new ZIP file.</string>
@@ -80,14 +82,17 @@
         <item quantity="other">%d photos</item>
     </plurals>
     <plurals name="history_omissions">
-        <item quantity="one">The copy will omit %d file. Your original ZIP and journal will stay unchanged.</item>
-        <item quantity="other">The copy will omit %d files, including any versions after a gap and their reflections. Your original ZIP and journal will stay unchanged.</item>
+        <item quantity="one">The copy will omit %d file. The original data will stay unchanged.</item>
+        <item quantity="other">The copy will omit %d files, including any versions after a gap and their reflections. The original data will stay unchanged.</item>
     </plurals>
     <string name="repair_history">Repair a copy</string>
     <string name="history_repaired">Repaired copy saved. Your original ZIP and journal are unchanged. You can now import the copy.</string>
     <string name="import_repaired_history">Import repaired copy</string>
+    <string name="error_check_history">Could not check your journal. Try exporting again.</string>
     <string name="error_export_history">Could not save your history. Check the destination and try again.</string>
-    <string name="error_damaged_history_export">Some saved records are damaged or missing. Thenfold stopped the export to avoid an incomplete backup.</string>
+    <string name="error_damaged_history_export">Thenfold could not verify any saved versions. No backup was created. Your journal is unchanged.</string>
+    <string name="error_export_changed">Your journal has changed since it was checked. Tap Export history again to review the new contents.</string>
+    <string name="error_repair_export">Could not save the repaired copy. Your journal is unchanged. Check the destination and try again.</string>
     <string name="error_import_history">Thenfold could not process this backup safely. Check the file and try again.</string>
     <string name="error_repair_destination">The repair needs a separate file. Select the backup again and save the copy in a new file.</string>
     <string name="error_repair_changed">The backup has changed since it was checked. Select it again to check the new contents.</string>

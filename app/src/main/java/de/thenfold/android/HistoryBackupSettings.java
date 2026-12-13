@@ -71,7 +71,7 @@ final class HistoryBackupSettings extends LinearLayout {
         }
 
         HistoryReport report = result.report;
-        boolean repairable = result.repairSource != null;
+        boolean repairable = result.repair != null;
         int surface = report == null ? ui.color(R.color.removed_surface)
                 : repairable ? ui.accentLight : ui.color(R.color.added_surface);
         feedback.setBackground(ui.shape(surface, 14));

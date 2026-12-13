@@ -40,12 +40,12 @@ public final class HistoryReport {
         return photos;
     }
 
-    /** Includes omitted dependencies and files missing from the backup. */
+    /** Includes omitted dependencies and any files counted in the manifest but missing from the ZIP. */
     public int excludedFiles() {
         return excludedFiles;
     }
 
-    /** An incomplete archive can still contain independently verifiable records. */
+    /** A damaged journal or incomplete archive can still contain independently verifiable records. */
     public boolean canRepair() {
         return status != Status.COMPLETE && versions > 0 && fingerprint != null;
     }

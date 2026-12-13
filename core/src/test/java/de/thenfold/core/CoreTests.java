@@ -165,7 +165,7 @@ public final class CoreTests {
         run("History backups reject malformed UTF-8 in versions and reflections", CoreTests::rejectMalformedHistoryText);
         run("History backups reject overlong UTF-8 encodings in photo keys", CoreTests::rejectMalformedPhotoKey);
         run("Restoring a backup preserves legacy entry and reflection text", CoreTests::restoreLegacyText);
-        run("Export fails when photos are missing", CoreTests::rejectIncompleteExport);
+        run("A complete export requires every referenced photo", CoreTests::rejectIncompleteExport);
         run("An empty backup can be imported", CoreTests::importEmptyHistory);
         run("History reports count checked versions, reflections and shared photos",
                 () -> withJournal(HistoryRepairTests::completeReports));
@@ -197,6 +197,18 @@ public final class CoreTests {
                 () -> withJournal(HistoryRepairTests::failedRepair));
         run("An incomplete local journal is never exported as a complete backup",
                 () -> withJournal(HistoryRepairTests::damagedExport));
+        run("Export repair preserves intact versions, shared photos and their reflections in a new backup",
+                () -> withJournal(HistoryRepairTests::repairExport));
+        run("Export repair isolates invalid local filenames and entry folders",
+                () -> withJournal(HistoryRepairTests::misnamedExportRecords));
+        run("A missing version or photo stops only the affected local version chain",
+                () -> withJournal(HistoryRepairTests::incompleteExport));
+        run("A journal without verified versions cannot be exported as a repaired copy",
+                () -> withJournal(HistoryRepairTests::unsafeExport));
+        run("Export repair detects renamed entries and changed photos even when the counts match",
+                () -> withJournal(HistoryRepairTests::exportFingerprint));
+        run("Export repair rejects changed records and leaves the journal intact after a write failure",
+                () -> withJournal(HistoryRepairTests::failedExportRepair));
         run("The diff marks added and removed words", CoreTests::wordDiff);
         run("The diff preserves line breaks, whitespace, and Unicode", CoreTests::exactDiff);
         run("The diff handles large edits", CoreTests::largeDiff);

@@ -256,12 +256,30 @@ public final class Journal {
         return revision.hasPhoto() ? photos.resolve(revision.photoKey()) : null;
     }
 
+    /** Checks the journal before the user chooses a destination for a full or repaired backup. */
+    public HistoryReport inspectExport() throws IOException {
+        return withWriteLock(() -> HistoryRecords.inspect(directory).exportReport());
+    }
+
     /** Writes the complete history only after checking all dependencies. The caller owns the stream. */
     public HistoryReport exportHistory(OutputStream destination) throws IOException {
+        return writeHistory(destination, null, false);
+    }
+
+    /** Saves the verified part of the reviewed journal without changing any local records. */
+    public HistoryReport repairExport(String fingerprint, OutputStream destination) throws IOException {
+        return writeHistory(destination, fingerprint, true);
+    }
+
+    private HistoryReport writeHistory(OutputStream destination, String fingerprint, boolean repair) throws IOException {
         return withWriteLock(() -> {
             HistoryRecords records = HistoryRecords.inspect(directory);
             HistoryReport report = records.exportReport();
-            requireComplete(report);
+            if (repair) {
+                requireRepairable(report, fingerprint);
+            } else {
+                requireComplete(report);
+            }
             HistoryBackup.write(directory, records.files(), destination);
             return report;
         });
@@ -292,11 +310,15 @@ public final class Journal {
             throws IOException {
         try (HistoryBackup backup = new HistoryBackup(directory)) {
             HistoryReport report = backup.inspect(source);
-            if (!report.canRepair() || !report.fingerprint().equals(fingerprint)) {
-                throw new InvalidHistoryException(report);
-            }
+            requireRepairable(report, fingerprint);
             backup.writeRepairedCopy(destination);
             return report;
+        }
+    }
+
+    private static void requireRepairable(HistoryReport report, String fingerprint) throws InvalidHistoryException {
+        if (!report.canRepair() || !report.fingerprint().equals(fingerprint)) {
+            throw new InvalidHistoryException(report);
         }
     }
 
@@ -441,27 +463,31 @@ public final class Journal {
         return numbers;
     }
 
-    static List<Integer> numbers(Path folder) throws IOException {
+    private static List<Integer> numbers(Path folder) throws IOException {
         List<Integer> numbers = new ArrayList<>();
         if (Files.notExists(folder)) {
             return numbers;
         }
         try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, "*.rev")) {
             for (Path file : files) {
-                String name = file.getFileName().toString();
-                try {
-                    int number = Integer.parseInt(name.substring(0, name.length() - 4));
-                    if (number <= 0 || !name.equals(number + ".rev")) {
-                        throw new NumberFormatException(name);
-                    }
-                    numbers.add(number);
-                } catch (NumberFormatException invalid) {
-                    throw new IOException("Invalid revision name: " + name, invalid);
-                }
+                numbers.add(revisionNumber(file));
             }
         }
         Collections.sort(numbers);
         return numbers;
+    }
+
+    static int revisionNumber(Path file) throws InvalidRecordException {
+        String name = file.getFileName().toString();
+        try {
+            int number = Integer.parseInt(name.substring(0, name.length() - 4));
+            if (number > 0 && name.equals(number + ".rev")) {
+                return number;
+            }
+        } catch (NumberFormatException malformed) {
+            // Reject malformed and noncanonical names alike.
+        }
+        throw new InvalidRecordException("Invalid revision name: " + name);
     }
 
     private static Revision read(UUID id, int number, Path folder) throws IOException {

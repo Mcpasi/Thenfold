@@ -6,6 +6,7 @@
 
 - History imports and exports now show the result in Settings, including counts of verified versions, reflections, and photos. Thenfold tells you when it finds damage or cannot safely process a backup.
 - **Repair a copy** saves recoverable memories from a damaged or incomplete backup in a new ZIP. You can review the counts before saving and import the repaired copy separately. The original ZIP and your journal stay unchanged during repair.
+- **Export history** now offers **Repair a copy** when records in your journal are damaged or missing. Review what can be saved and what will be left out, then save the verified memories in a new ZIP. Thenfold checks for changes before saving and leaves your journal untouched.
 - New history backups include SHA-256 checksums for file contents and paths. Thenfold still imports earlier backups. Update the receiving device before transferring a new backup.
 
 ### Fixed

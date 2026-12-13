@@ -45,7 +45,7 @@ final class HistoryBackup implements AutoCloseable {
     private static final String APPLEDOUBLE_DIRECTORY = "__MACOSX/";
     // Text decoding and the manifest's checksum index need several times their raw size on the heap.
     // Photos are streamed and do not share this limit.
-    private static final long MAX_IN_MEMORY_BYTES = Math.min(Integer.MAX_VALUE - 8L,
+    static final long MAX_IN_MEMORY_BYTES = Math.min(Integer.MAX_VALUE - 8L,
             Runtime.getRuntime().maxMemory() / 16);
     private static final Pattern CURRENT_DIRECTORY_COMPONENTS = Pattern.compile("(^|/)(?:\\./)+");
     private static final Pattern MANIFEST_PATH = Pattern.compile("(?:(?![A-Za-z]:|\\.{1,2}/)[^/\\\\]+/)?" + MANIFEST);
@@ -159,7 +159,7 @@ final class HistoryBackup implements AutoCloseable {
             }
             if (!isValidRecordName(name)) {
                 // Count misnamed records without extracting them or guessing their original names.
-                if (RECORD_CANDIDATE.matcher(name).matches() && misnamedRecords.add(name)) {
+                if (isRecordCandidate(name) && misnamedRecords.add(name)) {
                     continue;
                 }
                 throw new ZipException("Unexpected or duplicate file in the history backup.");
@@ -180,6 +180,10 @@ final class HistoryBackup implements AutoCloseable {
             }
         }
         return records.size() + misnamedRecords.size();
+    }
+
+    static boolean isRecordCandidate(String name) {
+        return RECORD_CANDIDATE.matcher(name).matches();
     }
 
     private static boolean isValidRecordName(String name) {

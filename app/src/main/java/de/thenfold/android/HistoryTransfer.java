@@ -17,13 +17,24 @@ import java.util.Objects;
 final class HistoryTransfer {
     final int message;
     final HistoryReport report;
-    final Uri repairSource;
+    final Repair repair;
     final Uri savedCopy;
 
-    private HistoryTransfer(int message, HistoryReport report, Uri repairSource, Uri savedCopy) {
+    static final class Repair {
+        // A local export reads the journal directly, without a source document.
+        final Uri source;
+        final String fingerprint;
+
+        Repair(Uri source, String fingerprint) {
+            this.source = source;
+            this.fingerprint = fingerprint;
+        }
+    }
+
+    private HistoryTransfer(int message, HistoryReport report, Repair repair, Uri savedCopy) {
         this.message = message;
         this.report = report;
-        this.repairSource = repairSource;
+        this.repair = repair;
         this.savedCopy = savedCopy;
     }
 
@@ -31,11 +42,18 @@ final class HistoryTransfer {
         return new HistoryTransfer(message, null, null, null);
     }
 
+    static HistoryTransfer damagedExport(HistoryReport report) {
+        if (!report.canRepair()) {
+            return failure(R.string.error_damaged_history_export);
+        }
+        return new HistoryTransfer(R.string.history_export_damaged, report, new Repair(null, report.fingerprint()), null);
+    }
+
     static HistoryTransfer exportTo(Context context, Journal journal, Uri destination) throws IOException {
         try (OutputStream output = openOutput(context.getContentResolver(), destination)) {
             return new HistoryTransfer(R.string.history_exported, journal.exportHistory(output), null, null);
         } catch (Journal.InvalidHistoryException damaged) {
-            return failure(R.string.error_damaged_history_export);
+            return damagedExport(damaged.report());
         }
     }
 
@@ -49,25 +67,31 @@ final class HistoryTransfer {
             }
             int message = report.status() == HistoryReport.Status.DAMAGED
                     ? R.string.history_damaged : R.string.history_incomplete;
-            return new HistoryTransfer(message, report, source, null);
+            return new HistoryTransfer(message, report, new Repair(source, report.fingerprint()), null);
         } catch (Journal.HistoryConflictException conflict) {
             return failure(R.string.error_history_conflict);
         }
     }
 
-    static HistoryTransfer repair(Context context, Journal journal, Uri source, String fingerprint, Uri destination)
+    static HistoryTransfer repair(Context context, Journal journal, Repair request, Uri destination)
             throws IOException {
         // Reject aliases of the original document before ever opening an output stream.
-        if (source == null || fingerprint == null || sameDocument(context, source, destination)) {
+        if (request == null || request.fingerprint == null
+                || (request.source != null && sameDocument(context, request.source, destination))) {
             return failure(R.string.error_repair_destination);
         }
         ContentResolver resolver = context.getContentResolver();
-        try (InputStream input = openInput(resolver, source);
-             OutputStream output = openOutput(resolver, destination)) {
-            HistoryReport report = journal.repairHistory(input, fingerprint, output);
-            return new HistoryTransfer(R.string.history_repaired, report, null, destination);
+        try (OutputStream output = openOutput(resolver, destination)) {
+            if (request.source == null) {
+                HistoryReport report = journal.repairExport(request.fingerprint, output);
+                return new HistoryTransfer(R.string.history_export_repaired, report, null, null);
+            }
+            try (InputStream input = openInput(resolver, request.source)) {
+                HistoryReport report = journal.repairHistory(input, request.fingerprint, output);
+                return new HistoryTransfer(R.string.history_repaired, report, null, destination);
+            }
         } catch (Journal.InvalidHistoryException changed) {
-            return failure(R.string.error_repair_changed);
+            return failure(request.source == null ? R.string.error_export_changed : R.string.error_repair_changed);
         }
     }
 
@@ -85,11 +109,37 @@ final class HistoryTransfer {
         return input;
     }
 
-    private static OutputStream openOutput(ContentResolver resolver, Uri destination) throws IOException {
-        OutputStream output = resolver.openOutputStream(destination);
-        if (output == null) {
-            throw new IOException("Could not open the backup destination.");
-        }
-        return output;
+    private static OutputStream openOutput(ContentResolver resolver, Uri destination) {
+        // Opening a document can truncate it. Wait until the core has rechecked the source.
+        return new OutputStream() {
+            private OutputStream output;
+
+            private OutputStream stream() throws IOException {
+                if (output == null) {
+                    output = resolver.openOutputStream(destination);
+                    if (output == null) {
+                        throw new IOException("Could not open the backup destination.");
+                    }
+                }
+                return output;
+            }
+
+            @Override
+            public void write(int value) throws IOException {
+                stream().write(value);
+            }
+
+            @Override
+            public void write(byte[] bytes, int offset, int length) throws IOException {
+                stream().write(bytes, offset, length);
+            }
+
+            @Override
+            public void close() throws IOException {
+                if (output != null) {
+                    output.close();
+                }
+            }
+        };
     }
 }

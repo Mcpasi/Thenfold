@@ -70,10 +70,9 @@ public final class HistoryTransferTests extends Instrumentation {
             byte[] before = Files.readAllBytes(archive);
             HistoryTransfer damaged = HistoryTransfer.importFrom(context, target, original);
             checkMessage(damaged, R.string.history_damaged);
-            String fingerprint = damaged.report.fingerprint();
-            checkMessage(HistoryTransfer.repair(context, target, original, fingerprint, original),
+            checkMessage(HistoryTransfer.repair(context, target, damaged.repair, original),
                     R.string.error_repair_destination);
-            HistoryTransfer saved = HistoryTransfer.repair(context, target, original, fingerprint, copy);
+            HistoryTransfer saved = HistoryTransfer.repair(context, target, damaged.repair, copy);
             checkMessage(saved, R.string.history_repaired);
             if (!Arrays.equals(before, Files.readAllBytes(archive)) || !target.latestEntries().isEmpty()) {
                 throw new AssertionError("Repair changed the original backup or the local journal.");
@@ -87,19 +86,62 @@ public final class HistoryTransferTests extends Instrumentation {
             HistoryTransfer blocked = HistoryTransfer.importFrom(context, target, unreadable);
             checkMessage(blocked, R.string.history_unsafe);
 
+            Path folder = source.resolve("entries/" + id);
+            Path badVersion = Files.write(folder.resolve("2.rev"), new byte[] {1});
+            HistoryTransfer local = HistoryTransfer.damagedExport(journal.inspectExport());
+            checkMessage(local, R.string.history_export_damaged);
+            if (local.repair == null || local.repair.source != null || local.report.versions() != 1
+                    || local.report.excludedFiles() != 1) {
+                throw new AssertionError("The export preview did not describe the recoverable history.");
+            }
+            checkMessage(HistoryTransfer.exportTo(context, journal, original), R.string.history_export_damaged);
+            Files.write(badVersion, new byte[] {2});
+            HistoryTransfer changed = HistoryTransfer.repair(context, journal, local.repair, original);
+            checkMessage(changed, R.string.error_export_changed);
+            if (!Arrays.equals(before, Files.readAllBytes(archive))) {
+                throw new AssertionError("A rejected export truncated the selected document.");
+            }
+
+            Uri repairedExport = Uri.fromFile(directory.resolve("repaired-export.zip").toFile());
+            HistoryTransfer reviewed = HistoryTransfer.damagedExport(journal.inspectExport());
+            HistoryTransfer exportedCopy = HistoryTransfer.repair(context, journal, reviewed.repair, repairedExport);
+            checkMessage(exportedCopy, R.string.history_export_repaired);
+            Journal restored = new Journal(directory.resolve("restored"), Clock.systemUTC());
+            checkMessage(HistoryTransfer.importFrom(context, restored, repairedExport), R.string.history_imported);
+            if (restored.history(id).size() != 1 || !Arrays.equals(new byte[] {2}, Files.readAllBytes(badVersion))) {
+                throw new AssertionError("Export repair lost the intact version or changed the source journal.");
+            }
+            Files.write(folder.resolve("1.rev"), new byte[0]);
+            HistoryTransfer unsafeExport = HistoryTransfer.damagedExport(journal.inspectExport());
+            checkMessage(unsafeExport, R.string.error_damaged_history_export);
+
             FutureTask<Void> actions = new FutureTask<>(() -> {
                 for (Locale locale : new Locale[] {Locale.ENGLISH, Locale.GERMAN}) {
                     Configuration config = new Configuration(context.getResources().getConfiguration());
                     config.setLocale(locale);
                     JournalUi ui = new JournalUi(context.createConfigurationContext(config));
                     HistoryBackupSettings settings = new HistoryBackupSettings(ui, () -> {}, () -> {}, () -> {}, () -> {});
-                    for (HistoryTransfer result : Arrays.asList(exported, incomplete, damaged, saved, imported, blocked)) {
+                    for (HistoryTransfer result : Arrays.asList(exported, incomplete, damaged, saved, imported, blocked,
+                            local, changed, exportedCopy, unsafeExport)) {
                         settings.refresh(false, result);
                         boolean repair = visible(settings, ui.string(R.string.repair_history));
                         boolean importCopy = visible(settings, ui.string(R.string.import_repaired_history));
-                        if (repair != (result == damaged || result == incomplete) || importCopy != (result == saved)
+                        if (repair != (result == damaged || result == incomplete || result == local)
+                                || importCopy != (result == saved)
                                 || !visible(settings, ui.string(result.message))) {
                             throw new AssertionError("Unexpected history feedback or action in " + locale);
+                        }
+                        if (result == local) {
+                            String omitted = settings.getResources().getQuantityString(R.plurals.history_omissions, 1, 1);
+                            String photos = settings.getResources().getQuantityString(R.plurals.backup_photo_count, 0, 0);
+                            String counts = ui.string(R.string.history_counts, ui.versions(1), ui.revisitCount(0), photos);
+                            if (!visible(settings, omitted) || !visible(settings, counts)) {
+                                throw new AssertionError("Missing export repair counts in " + locale);
+                            }
+                            settings.refresh(true, local);
+                            if (visible(settings, ui.string(R.string.repair_history))) {
+                                throw new AssertionError("Repair was enabled while saving the copy.");
+                            }
                         }
                     }
                 }

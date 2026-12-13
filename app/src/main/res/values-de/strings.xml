@@ -67,6 +67,8 @@
     <string name="export_history">Verlauf exportieren</string>
     <string name="import_history">Verlauf importieren</string>
     <string name="history_exported">Der vollständige Verlauf wurde fehlerfrei exportiert.</string>
+    <string name="history_export_damaged">Einige Daten in deinem Verlauf sind beschädigt oder fehlen. Du kannst die folgenden Erinnerungen in einer neuen ZIP-Datei sichern.</string>
+    <string name="history_export_repaired">Die reparierte Kopie wurde gespeichert. Sie enthält nur die geprüften Erinnerungen. Dein Verlauf ist unverändert.</string>
     <string name="history_imported">Der gesamte Verlauf aus der Sicherung wurde fehlerfrei importiert.</string>
     <string name="history_damaged">Einige Datensätze sind beschädigt. Es wurde nichts importiert. Du kannst die intakten Erinnerungen in einer neuen ZIP-Datei sichern.</string>
     <string name="history_incomplete">Die Sicherung ist unvollständig. Ein sicherer Import ist nicht möglich. Du kannst die geprüften Daten in einer neuen ZIP-Datei sichern.</string>
@@ -77,14 +79,17 @@
         <item quantity="other">%d Fotos</item>
     </plurals>
     <plurals name="history_omissions">
-        <item quantity="one">In der Kopie fehlt %d Datei. Die ursprüngliche ZIP-Datei und dein Verlauf bleiben unverändert.</item>
-        <item quantity="other">In der Kopie fehlen %d Dateien. Dazu zählen auch Versionen nach einer Lücke und die zugehörigen Rückblicke. Die ursprüngliche ZIP-Datei und dein Verlauf bleiben unverändert.</item>
+        <item quantity="one">In der Kopie fehlt %d Datei. Die ursprünglichen Daten bleiben unverändert.</item>
+        <item quantity="other">In der Kopie fehlen %d Dateien. Dazu zählen auch Versionen nach einer Lücke und die zugehörigen Rückblicke. Die ursprünglichen Daten bleiben unverändert.</item>
     </plurals>
     <string name="repair_history">Kopie reparieren</string>
     <string name="history_repaired">Die reparierte Kopie wurde gespeichert. Die ursprüngliche ZIP-Datei und dein Verlauf sind unverändert. Du kannst die Kopie jetzt importieren.</string>
     <string name="import_repaired_history">Reparierte Kopie importieren</string>
+    <string name="error_check_history">Der Verlauf konnte nicht geprüft werden. Versuche den Export erneut.</string>
     <string name="error_export_history">Der Verlauf konnte nicht gespeichert werden. Prüfe den Speicherort und versuche es erneut.</string>
-    <string name="error_damaged_history_export">Gespeicherte Daten sind beschädigt oder fehlen. Thenfold hat den Export abgebrochen, um eine unvollständige Sicherung zu vermeiden.</string>
+    <string name="error_damaged_history_export">Thenfold konnte keine gespeicherte Version bestätigen. Es wurde keine Sicherung erstellt. Dein Verlauf ist unverändert.</string>
+    <string name="error_export_changed">Dein Verlauf hat sich seit der Prüfung geändert. Tippe erneut auf „Verlauf exportieren“, um den aktuellen Stand zu prüfen.</string>
+    <string name="error_repair_export">Die reparierte Kopie konnte nicht gespeichert werden. Dein Verlauf ist unverändert. Prüfe den Speicherort und versuche es erneut.</string>
     <string name="error_import_history">Die Sicherung konnte nicht sicher verarbeitet werden. Prüfe die Datei und versuche es erneut.</string>
     <string name="error_repair_destination">Die Reparatur braucht eine eigene Datei. Wähle die Sicherung erneut aus und speichere die Kopie in einer neuen Datei.</string>
     <string name="error_repair_changed">Die Sicherung hat sich seit der Prüfung geändert. Wähle sie erneut aus, um den neuen Inhalt zu prüfen.</string>

@@ -14,6 +14,7 @@ import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -46,11 +47,12 @@ final class HistoryRepairTests {
         assert target.latestEntries().isEmpty() : "Inspection imported a record.";
         rejectRepair(target, bytes, checked.fingerprint());
         HistoryReport imported = target.importHistory(input(bytes));
-        for (HistoryReport report : Arrays.asList(exported, checked, imported)) {
+        for (HistoryReport report : Arrays.asList(source.inspectExport(), exported, checked, imported)) {
             assert report.status() == HistoryReport.Status.COMPLETE;
             assert report.versions() == 2 && report.reflections() == 1 && report.photos() == 1;
             assert report.excludedFiles() == 0 && !report.canRepair();
         }
+        rejectExportRepair(source, source.inspectExport().fingerprint());
     }
 
     static void repairVersion(Path root) throws IOException {
@@ -391,14 +393,8 @@ final class HistoryRepairTests {
         byte[] changed = pack(files);
         assert target.inspectHistory(input(changed)).canRepair();
         rejectRepair(target, changed, report.fingerprint());
-        OutputStream failing = new OutputStream() {
-            @Override
-            public void write(int value) throws IOException {
-                throw new IOException("Destination full.");
-            }
-        };
         try {
-            target.repairHistory(input(original), report.fingerprint(), failing);
+            target.repairHistory(input(original), report.fingerprint(), fullDestination());
             throw new AssertionError("The failed repair was reported as successful.");
         } catch (IOException expected) {
             assert expected.getMessage().equals("Destination full.");
@@ -410,16 +406,191 @@ final class HistoryRepairTests {
 
     static void damagedExport(Path root) throws IOException {
         Journal journal = twoEntries(root);
-        Files.write(root.resolve("source").resolve(ENTRY + "1.rev"), new byte[] {0});
+        Path broken = Files.write(root.resolve("source").resolve(ENTRY + "1.rev"), new byte[] {0});
+        HistoryReport report = rejectedExport(journal);
+        assert report.status() == HistoryReport.Status.DAMAGED && report.canRepair();
+        assert report.versions() == 1 && report.excludedFiles() == 1;
+        Journal target = new Journal(root.resolve("target"), CLOCK);
+        target.importHistory(input(repairedExport(journal, report)));
+        assert target.history(FIRST).isEmpty() && target.history(OTHER).get(0).text().equals("Other");
+        assert Arrays.equals(Files.readAllBytes(broken), new byte[] {0});
+    }
+
+    static void repairExport(Path root) throws IOException {
+        Journal source = new Journal(root.resolve("source"), CLOCK);
+        Revision first = source.save(FIRST, 0, "One", PhotoEdit.replace(input(PHOTO)));
+        Revisit kept = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "Still true");
+        Revision lost = source.save(FIRST, 1, "Two", PhotoEdit.replace(input(new byte[] {8, 9})));
+        source.save(FIRST, 2, "Three", PhotoEdit.REMOVE);
+        source.saveRevisit(FIRST, 2, UUID.randomUUID(), "On the damaged photo");
+        source.saveRevisit(FIRST, 3, UUID.randomUUID(), "After the gap");
+        source.save(OTHER, 0, "", PhotoEdit.replace(input(PHOTO)));
+        Revisit broken = source.saveRevisit(OTHER, 1, UUID.randomUUID(), "Broken");
+        Path reflection = root.resolve("source/entries/" + OTHER + "/revisits/" + broken.id() + ".revisit");
+        Files.write(reflection, new byte[3]);
+        Files.write(source.photoPath(lost), new byte[] {9, 8});
+
+        HistoryReport report = rejectedExport(source);
+        assert report.versions() == 2 && report.reflections() == 1 && report.photos() == 1;
+        assert report.excludedFiles() == 6 : "Count each omitted version, reflection and photo once.";
+        byte[] copy = repairedExport(source, report);
+        Map<String, byte[]> files = unpack(copy);
+        assert files.size() == 5 && !files.containsKey("photos/" + lost.photoKey());
+        assert ByteBuffer.wrap(files.get(MANIFEST)).getInt() == 2 : "The copy needs path-bound checksums.";
+        Journal target = new Journal(root.resolve("target"), CLOCK);
+        HistoryReport imported = target.importHistory(input(copy));
+        assert imported.status() == HistoryReport.Status.COMPLETE && imported.excludedFiles() == 0;
+        assert target.history(FIRST).size() == 1 && target.history(OTHER).size() == 1;
+        assert target.history(FIRST).get(0).recordedAt().equals(first.recordedAt());
+        assert Arrays.equals(PHOTO, Files.readAllBytes(target.photoPath(first)));
+        assert target.revisits(FIRST).size() == 1 && target.revisits(FIRST).get(0).id().equals(kept.id());
+        assert target.revisits(OTHER).isEmpty() && Files.notExists(target.photoPath(lost));
+        assert source.history(FIRST).size() == 3 && source.revisits(FIRST).size() == 3;
+        assert Arrays.equals(Files.readAllBytes(source.photoPath(lost)), new byte[] {9, 8});
+        assert Files.size(reflection) == 3;
+        assertClean(root.resolve("source"));
+    }
+
+    static void misnamedExportRecords(Path root) throws IOException {
+        Journal source = twoEntries(root);
+        source.save(FIRST, 1, "Two", PhotoEdit.KEEP);
+        source.save(FIRST, 2, "Three", PhotoEdit.KEEP);
+        Revisit lost = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "Renamed");
+        source.saveRevisit(OTHER, 1, UUID.randomUUID(), "In the renamed folder");
+        Path folder = root.resolve("source").resolve(ENTRY);
+        Files.move(folder.resolve("2.rev"), folder.resolve("02.rev"));
+        Files.move(folder.resolve("revisits/" + lost.id() + ".revisit"), folder.resolve("revisits/broken.revisit"));
+        Files.move(folder.resolveSibling(OTHER.toString()), folder.resolveSibling("broken"));
+
+        HistoryReport report = rejectedExport(source);
+        assert report.versions() == 1 && report.reflections() == 0 && report.excludedFiles() == 5;
+        Journal target = new Journal(root.resolve("target"), CLOCK);
+        target.importHistory(input(repairedExport(source, report)));
+        assert target.history(FIRST).size() == 1 && target.revisits(FIRST).isEmpty();
+        assert target.history(OTHER).isEmpty() && Files.exists(folder.resolve("02.rev"));
+    }
+
+    static void incompleteExport(Path root) throws IOException {
+        Journal source = twoEntries(root);
+        source.save(FIRST, 1, "Two", PhotoEdit.KEEP);
+        source.save(FIRST, 2, "After the gap", PhotoEdit.KEEP);
+        source.saveRevisit(FIRST, 3, UUID.randomUUID(), "Later");
+        Revision lost = source.save(OTHER, 1, "", PhotoEdit.replace(input(PHOTO)));
+        Files.delete(root.resolve("source").resolve(ENTRY + "2.rev"));
+        Files.delete(source.photoPath(lost));
+
+        HistoryReport report = rejectedExport(source);
+        assert report.versions() == 2 && report.reflections() == 0 && report.photos() == 0;
+        Journal target = new Journal(root.resolve("target"), CLOCK);
+        target.importHistory(input(repairedExport(source, report)));
+        assert target.history(FIRST).size() == 1 && target.history(OTHER).size() == 1;
+        assert target.revisits(FIRST).isEmpty() && Files.notExists(target.photoPath(lost));
+    }
+
+    static void unsafeExport(Path root) throws IOException {
+        Journal source = new Journal(root.resolve("source"), CLOCK);
+        assert source.inspectExport().status() == HistoryReport.Status.COMPLETE;
+        rejectExportRepair(source, null);
+        source.save(FIRST, 0, "One", PhotoEdit.KEEP);
+        Files.write(root.resolve("source").resolve(ENTRY + "1.rev"), new byte[0]);
+        HistoryReport report = rejectedExport(source);
+        assert report.status() == HistoryReport.Status.UNSAFE && !report.canRepair();
+        rejectExportRepair(source, report.fingerprint());
+    }
+
+    static void exportFingerprint(Path root) throws IOException {
+        Journal source = twoEntries(root);
+        Revision lost = source.save(FIRST, 1, "With photo", PhotoEdit.replace(input(PHOTO)));
+        Path photo = source.photoPath(lost);
+        Files.write(photo, new byte[] {1, 2});
+        HistoryReport reviewed = rejectedExport(source);
+        assert reviewed.versions() == 2 && reviewed.photos() == 0 && reviewed.excludedFiles() == 2;
+
+        Path entry = root.resolve("source/entries/" + OTHER);
+        Path moved = Files.move(entry, entry.resolveSibling(UUID.randomUUID().toString()));
+        assert source.inspectExport().versions() == reviewed.versions();
+        rejectExportRepair(source, reviewed.fingerprint());
+        Files.move(moved, entry);
+        Files.write(photo, new byte[] {2, 1});
+        assert source.inspectExport().excludedFiles() == reviewed.excludedFiles();
+        rejectExportRepair(source, reviewed.fingerprint());
+
+        // Restoring the same paths and bytes is sufficient, regardless of modification times.
+        Files.write(photo, new byte[] {1, 2});
+        Files.write(photo.resolveSibling("photo-extra.pending"), new byte[] {1});
+        assert source.inspectExport().fingerprint().equals(reviewed.fingerprint());
+        assert source.inspectHistory(input(repairedExport(source, reviewed))).versions() == 2;
+    }
+
+    static void failedExportRepair(Path root) throws IOException {
+        Journal source = twoEntries(root);
+        Path broken = root.resolve("source").resolve(ENTRY + "1.rev");
+        byte[] original = Files.readAllBytes(broken);
+        Files.write(broken, new byte[] {1});
+        String fingerprint = rejectedExport(source).fingerprint();
+        rejectExportRepair(source, null);
+        Files.write(broken, new byte[] {2});
+        rejectExportRepair(source, fingerprint);
+        Files.write(broken, new byte[] {1});
+        Path intact = root.resolve("source/entries/" + OTHER + "/1.rev");
+        byte[] edited = Files.readAllBytes(intact);
+        edited[edited.length - 1] = 's';
+        Files.write(intact, edited);
+        rejectExportRepair(source, fingerprint);
+
+        HistoryReport current = source.inspectExport();
+        try {
+            source.repairExport(current.fingerprint(), fullDestination());
+            throw new AssertionError("A failed export repair was reported as successful.");
+        } catch (IOException expected) {
+            assert expected.getMessage().equals("Destination full.");
+        }
+        assert Arrays.equals(edited, Files.readAllBytes(intact));
+        assert Arrays.equals(new byte[] {1}, Files.readAllBytes(broken));
+        assert source.inspectHistory(input(repairedExport(source, current))).status() == HistoryReport.Status.COMPLETE;
+        Files.write(broken, original);
+        rejectExportRepair(source, current.fingerprint());
+        assert source.inspectExport().status() == HistoryReport.Status.COMPLETE;
+    }
+
+    private static OutputStream fullDestination() {
+        return new OutputStream() {
+            @Override
+            public void write(int value) throws IOException {
+                throw new IOException("Destination full.");
+            }
+        };
+    }
+
+    private static HistoryReport rejectedExport(Journal journal) throws IOException {
+        HistoryReport checked = journal.inspectExport();
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try {
             journal.exportHistory(output);
-            throw new AssertionError("Export accepted a broken version header.");
+            throw new AssertionError("A damaged journal was exported as complete.");
         } catch (Journal.InvalidHistoryException damaged) {
-            assert damaged.report().status() == HistoryReport.Status.DAMAGED;
-            assert damaged.report().versions() == 1 && !damaged.report().canRepair();
+            assert output.size() == 0 : "A partial export was written.";
+            assert checked.status() == damaged.report().status();
+            assert Objects.equals(checked.fingerprint(), damaged.report().fingerprint());
+            return damaged.report();
         }
-        assert output.size() == 0 : "A partial export was written.";
+    }
+
+    private static void rejectExportRepair(Journal source, String fingerprint) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try {
+            source.repairExport(fingerprint, output);
+            throw new AssertionError("An ineligible export repair succeeded.");
+        } catch (Journal.InvalidHistoryException expected) {
+            assert output.size() == 0 : "An ineligible export repair wrote data.";
+        }
+    }
+
+    private static byte[] repairedExport(Journal source, HistoryReport report) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        HistoryReport saved = source.repairExport(report.fingerprint(), output);
+        assert report.fingerprint().equals(saved.fingerprint());
+        return output.toByteArray();
     }
 
     private static Journal twoEntries(Path root) throws IOException {

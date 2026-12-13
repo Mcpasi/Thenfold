@@ -39,23 +39,24 @@ Open an entry or its **History** and tap **Share**. Choose one saved version or 
 
 ## Back up or move your history
 
-Open **Settings** → **Export history** and choose where to save the ZIP file. Thenfold checks every saved version, photo, and reflection before writing the backup. If it finds damaged or missing records, it stops the export. After a successful export, Settings shows how many versions, reflections, and photos the ZIP contains.
+Open **Settings** → **Export history**. Thenfold checks your saved versions, photos, and reflections before asking where to save the ZIP. After a successful export, Settings shows how many versions, reflections, and photos the ZIP contains.
 
 On the receiving device, open **Settings** → **Import history** and choose the ZIP. Thenfold checks a private copy before adding anything to your journal. A complete backup adds missing records and skips identical copies. If the same record differs between the backup and your journal, the entire import stops and your history stays unchanged.
 
 New backups include a SHA-256 checksum for each file and its path. This helps detect accidental changes even if the ZIP was unpacked and repacked. Thenfold can still read older backups using their original checks. Update Thenfold on the receiving device before importing a new backup, as older releases cannot read the new format.
 
-### Recover memories from a damaged backup
+### Recover memories during export or import
 
-If a backup is damaged or incomplete, nothing is imported. When Thenfold can recover part of the history, Settings shows how many versions, reflections, and photos it can keep and how many files the copy will omit.
+If Thenfold finds damaged or missing records, it stops the export or import. When it can recover part of the history, Settings shows how many versions, reflections, and photos it can keep and how many files the copy will omit.
 
-1. Tap **Repair a copy** and choose a new ZIP file. Thenfold checks that the original file has not changed since you selected it.
-2. Keep the original ZIP. The repair writes a separate backup and leaves your journal untouched.
-3. To add the recovered memories to your journal, tap **Import repaired copy**. You can also select the new ZIP later with **Import history**. The usual checks for damaged or conflicting records still apply.
+Tap **Repair a copy** and choose where to save a new ZIP. Thenfold checks that the source has not changed since you reviewed the counts. The repair leaves your journal and any original ZIP untouched.
+
+- **During export**, if the journal has changed, tap **Export history** again to review the updated counts. Once you have saved the copy, use **Import history** on another device to restore the recovered memories.
+- **During import**, tap **Import repaired copy** to add the recovered memories, or choose the new ZIP later with **Import history**. The usual checks for damaged or conflicting records still apply.
 
 For each entry, the copy keeps consecutive versions starting at version 1. It stops at the first missing or damaged version, including a version whose photo is missing or damaged. It keeps the photos and intact reflections linked to the retained versions. Other entries are checked independently.
 
-If the file cannot be processed safely and no versions can be verified, Thenfold offers no repair. Try another backup.
+If Thenfold cannot safely check the source or verify even one version, it offers no repair. Try another backup if you have one.
 
 ## Building and testing
 

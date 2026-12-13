@@ -8,6 +8,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
+import de.thenfold.core.HistoryReport;
 import de.thenfold.core.Journal;
 import de.thenfold.core.PhotoEdit;
 import de.thenfold.core.Revisit;
@@ -67,6 +68,7 @@ final class JournalSession {
     ShareCardRenderer.Preview sharePreview;
     Uri sharedImage;
     HistoryTransfer historyTransfer;
+    boolean chooseExportFile;
     boolean ready;
     boolean busy;
     int message;
@@ -295,6 +297,20 @@ final class JournalSession {
         }
     }
 
+    void checkExport() {
+        if (busy || page != Page.SETTINGS) {
+            return;
+        }
+        historyTransfer = null;
+        work(() -> journal().inspectExport(), report -> {
+            if (report.status() == HistoryReport.Status.COMPLETE) {
+                chooseExportFile = true;
+            } else {
+                historyTransfer = HistoryTransfer.damagedExport(report);
+            }
+        }, () -> historyTransfer = HistoryTransfer.failure(R.string.error_check_history));
+    }
+
     void exportHistory(Uri uri) {
         historyWork(() -> HistoryTransfer.exportTo(context, journal(), uri), R.string.error_export_history);
     }
@@ -303,9 +319,9 @@ final class JournalSession {
         historyWork(() -> HistoryTransfer.importFrom(context, journal(), uri), R.string.error_import_history);
     }
 
-    void repairHistory(Uri source, String fingerprint, Uri destination) {
-        historyWork(() -> HistoryTransfer.repair(context, journal(), source, fingerprint, destination),
-                R.string.error_repair_history);
+    void repairHistory(HistoryTransfer.Repair request, Uri destination) {
+        historyWork(() -> HistoryTransfer.repair(context, journal(), request, destination),
+                request.source == null ? R.string.error_repair_export : R.string.error_repair_history);
     }
 
     private void historyWork(JournalWork<HistoryTransfer> task, int errorMessage) {

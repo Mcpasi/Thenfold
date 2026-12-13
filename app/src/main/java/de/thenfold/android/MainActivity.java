@@ -71,8 +71,7 @@ public final class MainActivity extends Activity {
     private Bundle savedJournalState;
     private int pendingPickerRequest;
     private Uri pendingPickerUri;
-    private Uri repairSource;
-    private String repairFingerprint;
+    private HistoryTransfer.Repair pendingRepair;
     private UUID pendingRecapRequest;
     private LinearLayout shell;
     private FrameLayout body;
@@ -128,8 +127,10 @@ public final class MainActivity extends Activity {
             }
             pendingPickerRequest = state.getInt(PICKER_REQUEST);
             pendingPickerUri = state.getParcelable(PICKER_URI);
-            repairSource = state.getParcelable(REPAIR_SOURCE);
-            repairFingerprint = state.getString(REPAIR_FINGERPRINT);
+            String fingerprint = state.getString(REPAIR_FINGERPRINT);
+            if (fingerprint != null) {
+                pendingRepair = new HistoryTransfer.Repair(state.getParcelable(REPAIR_SOURCE), fingerprint);
+            }
             String recap = state.getString(RECAP_REQUEST);
             pendingRecapRequest = recap == null ? null : UUID.fromString(recap);
         } else {
@@ -162,9 +163,9 @@ public final class MainActivity extends Activity {
             state.putInt(PICKER_REQUEST, pendingPickerRequest);
             state.putParcelable(PICKER_URI, pendingPickerUri);
         }
-        if (repairSource != null) {
-            state.putParcelable(REPAIR_SOURCE, repairSource);
-            state.putString(REPAIR_FINGERPRINT, repairFingerprint);
+        if (pendingRepair != null) {
+            state.putParcelable(REPAIR_SOURCE, pendingRepair.source);
+            state.putString(REPAIR_FINGERPRINT, pendingRepair.fingerprint);
         }
         if (pendingRecapRequest != null) {
             state.putString(RECAP_REQUEST, pendingRecapRequest.toString());
@@ -235,8 +236,7 @@ public final class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (resultCode != RESULT_OK || data == null || data.getData() == null) {
             if (requestCode == REPAIR_HISTORY) {
-                repairSource = null;
-                repairFingerprint = null;
+                pendingRepair = null;
             }
             return;
         }
@@ -266,9 +266,10 @@ public final class MainActivity extends Activity {
                 session.importHistory(uri);
                 break;
             case REPAIR_HISTORY:
-                session.repairHistory(repairSource, repairFingerprint, uri);
-                repairSource = null;
-                repairFingerprint = null;
+                if (pendingRepair != null) {
+                    session.repairHistory(pendingRepair, uri);
+                    pendingRepair = null;
+                }
                 break;
         }
     }
@@ -385,6 +386,10 @@ public final class MainActivity extends Activity {
         if (settingsPage != null) {
             settingsPage.refresh(session.busy, session.historyTransfer);
             settingsPage.setPasswordEnabled(secureWindow);
+            if (session.chooseExportFile) {
+                session.chooseExportFile = false;
+                createHistoryFile("Thenfold-History.zip", EXPORT_HISTORY);
+            }
         }
         if (sharePage != null) {
             sharePage.update(session.sharePreview, session.busy);
@@ -512,7 +517,7 @@ public final class MainActivity extends Activity {
                     selection.save(this);
                     recreate();
                 }, recaps, this::changeRecapFrequency, () -> MemoryRecapNotifications.enable(this, RECAP_NOTIFICATIONS),
-                        new HistoryBackupSettings(ui, this::chooseHistoryExport, this::chooseHistoryImport,
+                        new HistoryBackupSettings(ui, session::checkExport, this::chooseHistoryImport,
                                 this::chooseHistoryRepair, () -> session.importHistory(session.historyTransfer.savedCopy)),
                         this::openGitHubProject);
                 return settingsPage;
@@ -728,17 +733,12 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void chooseHistoryExport() {
-        createHistoryFile("Thenfold-History.zip", EXPORT_HISTORY);
-    }
-
     private void chooseHistoryRepair() {
         HistoryTransfer result = session.historyTransfer;
-        if (session.busy || result == null || result.repairSource == null) {
+        if (session.busy || result == null || result.repair == null) {
             return;
         }
-        repairSource = result.repairSource;
-        repairFingerprint = result.report.fingerprint();
+        pendingRepair = result.repair;
         createHistoryFile("Thenfold-History-repaired.zip", REPAIR_HISTORY);
     }
 

@@ -7,8 +7,11 @@ import java.nio.charset.CharsetDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -17,36 +20,59 @@ import java.util.UUID;
 
 /** Selects complete version chains and their dependencies without modifying any records. */
 final class HistoryRecords {
+    private final Path directory;
     private final CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder();
+    private final List<Path> candidates = new ArrayList<>();
     private final Set<String> photos = new LinkedHashSet<>();
     private final Set<String> badPhotos = new HashSet<>();
     private final List<String> records = new ArrayList<>();
     private int versions;
-    private int excluded;
+
+    private HistoryRecords(Path directory) {
+        this.directory = directory;
+    }
 
     static HistoryRecords inspect(Path directory) throws IOException {
-        HistoryRecords result = new HistoryRecords();
+        HistoryRecords result = new HistoryRecords(directory);
         try (DirectoryStream<Path> folders = Files.newDirectoryStream(directory.resolve("entries"), Files::isDirectory)) {
             for (Path folder : folders) {
-                String name = folder.getFileName().toString();
-                UUID id;
-                try {
-                    id = UUID.fromString(name);
-                } catch (IllegalArgumentException unknownFolder) {
-                    continue;
+                if (Files.isSymbolicLink(folder)) {
+                    throw new IOException("Unexpected link in the journal.");
                 }
-                if (name.equals(id.toString())) {
-                    result.checkEntry(id, folder, directory.resolve("photos"));
-                }
+                result.checkEntry(folder);
             }
         }
         return result;
     }
 
-    private void checkEntry(UUID id, Path folder, Path photoDirectory) throws IOException {
+    private static UUID entryId(Path folder) {
+        String name = folder.getFileName().toString();
+        try {
+            UUID id = UUID.fromString(name);
+            return name.equals(id.toString()) ? id : null;
+        } catch (IllegalArgumentException malformed) {
+            return null;
+        }
+    }
+
+    private void checkEntry(Path folder) throws IOException {
+        UUID id = entryId(folder);
+        List<Integer> numbers = new ArrayList<>();
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, "*.rev")) {
+            for (Path file : files) {
+                candidates.add(file);
+                if (id != null && readableRecord(file)) {
+                    try {
+                        numbers.add(Journal.revisionNumber(file));
+                    } catch (Journal.InvalidRecordException malformed) {
+                        // Count the file, but never guess its version number.
+                    }
+                }
+            }
+        }
+        Collections.sort(numbers);
         String prefix = "entries/" + id + "/";
         int last = 0;
-        List<Integer> numbers = Journal.numbers(folder);
         for (int number : numbers) {
             // Never renumber a later version or attach a reflection across a gap.
             if (number != last + 1) {
@@ -58,30 +84,34 @@ final class HistoryRecords {
             } catch (EOFException | CharacterCodingException | Journal.InvalidRecordException damaged) {
                 break;
             }
-            if (revision.hasPhoto() ? !checkPhoto(photoDirectory, revision.photoKey()) : !hasText(revision.text())) {
+            if (revision.hasPhoto() ? !checkPhoto(revision.photoKey()) : !hasText(revision.text())) {
                 break;
             }
             records.add(prefix + number + ".rev");
             last = number;
         }
         versions += last;
-        excluded += numbers.size() - last;
 
         Path folderRevisits = folder.resolve("revisits");
-        if (Files.notExists(folderRevisits)) {
+        if (Files.notExists(folderRevisits, LinkOption.NOFOLLOW_LINKS)) {
             return;
+        }
+        if (Files.isSymbolicLink(folderRevisits)) {
+            throw new IOException("Unexpected link in the journal.");
         }
         try (DirectoryStream<Path> files = Files.newDirectoryStream(folderRevisits, "*" + Journal.REVISIT_EXTENSION)) {
             for (Path file : files) {
+                candidates.add(file);
+                if (last == 0 || !readableRecord(file)) {
+                    continue;
+                }
                 Revisit revisit;
                 try {
                     revisit = Journal.readRevisit(id, Journal.revisitId(file), file, decoder);
                 } catch (EOFException | CharacterCodingException | Journal.InvalidRecordException damaged) {
-                    excluded++;
                     continue;
                 }
                 if (revisit.revisionNumber() > last || !hasText(revisit.text())) {
-                    excluded++;
                     continue;
                 }
                 records.add(prefix + "revisits/" + file.getFileName());
@@ -89,7 +119,11 @@ final class HistoryRecords {
         }
     }
 
-    private boolean checkPhoto(Path folder, String key) throws IOException {
+    private static boolean readableRecord(Path file) throws IOException {
+        return Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && Files.size(file) <= HistoryBackup.MAX_IN_MEMORY_BYTES;
+    }
+
+    private boolean checkPhoto(String key) throws IOException {
         String name = "photos/" + key;
         if (photos.contains(name)) {
             return true;
@@ -97,8 +131,8 @@ final class HistoryRecords {
         if (badPhotos.contains(key)) {
             return false;
         }
-        Path file = folder.resolve(key);
-        if (Files.notExists(file) || Files.size(file) == 0 || !key.equals(Sha256.of(file))) {
+        Path file = directory.resolve(name);
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) == 0 || !key.equals(Sha256.of(file))) {
             badPhotos.add(key);
             return false;
         }
@@ -118,8 +152,41 @@ final class HistoryRecords {
         return files;
     }
 
-    HistoryReport exportReport() {
-        return report(excluded, false, null);
+    HistoryReport exportReport() throws IOException {
+        int omitted = candidates.size() - records.size();
+        if (omitted == 0 || versions == 0) {
+            return report(omitted, false, null);
+        }
+
+        // A broken version can leave photos that no retained version references.
+        List<Path> files = new ArrayList<>(candidates);
+        try (DirectoryStream<Path> images = Files.newDirectoryStream(directory.resolve("photos"))) {
+            for (Path image : images) {
+                if (HistoryBackup.isRecordCandidate("photos/" + image.getFileName())) {
+                    files.add(image);
+                }
+            }
+        }
+        omitted = files.size() - records.size() - photos.size();
+        return report(omitted, false, fingerprint(files));
+    }
+
+    private String fingerprint(List<Path> files) throws IOException {
+        // Include rejected records too. Directory iteration order and timestamps are not stable identifiers.
+        Collections.sort(files);
+        MessageDigest digest = Sha256.newDigest();
+        for (Path file : files) {
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                throw new IOException("Unexpected file type in the journal.");
+            }
+            String name = directory.relativize(file).toString();
+            digest.update(name.getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) 0);
+            // Verified photos already have their SHA-256 digest as their filename.
+            String hash = photos.contains(name) ? file.getFileName().toString() : Sha256.of(file);
+            digest.update(hash.getBytes(StandardCharsets.US_ASCII));
+        }
+        return Sha256.hex(digest);
     }
 
     HistoryReport importReport(int expected, int archived, String fingerprint) {

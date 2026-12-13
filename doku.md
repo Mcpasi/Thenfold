@@ -6,7 +6,13 @@ I submitted Thenfold to F-Droid on 2026-12-11. A response from the maintainer, L
 
 I will not submit Thenfold to F-Droid again before March 2027 at the earliest.
 
----
+## Thenfold Backup Data Repair
+
+Thenfold can now detect and repair corrupted data entries within your backups during the export process. While it may not always be possible to fix everything, Thenfold will provide feedback if an item cannot be repaired.
+
+The decision to implement this feature was incredibly important to me. After all, what happens to your data if it becomes corrupted and can no longer be exported? All your thoughts, memories, reflections, and images could be lost forever. While I cannot guarantee that Thenfold will always be able to recover corrupted data, I can promise that I will continue to work on this feature to ensure that as much of your content as possible is preserved.
+
+Thenfold is an application designed to be a space where people feel at ease.
 
 ## APK Verification
 

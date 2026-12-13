@@ -101,11 +101,13 @@ final class HistoryRecords {
                 if (name.equals("revisits")) {
                     revisitFolders.add(file);
                 }
-                if (!name.endsWith(".rev")) {
+                // Count reflections stored alongside versions, but only read them from revisits/.
+                boolean version = name.endsWith(".rev");
+                if (!version && !name.endsWith(Journal.REVISIT_EXTENSION)) {
                     continue;
                 }
                 candidates.add(file);
-                if (id != null && readableRecord(file)) {
+                if (version && id != null && readableRecord(file)) {
                     try {
                         numbers.add(Journal.revisionNumber(file));
                     } catch (Journal.InvalidRecordException malformed) {

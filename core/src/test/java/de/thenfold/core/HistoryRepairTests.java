@@ -255,6 +255,40 @@ final class HistoryRepairTests {
         }
     }
 
+    static void miscapitalizedRevisitsFolder(Path root) throws IOException {
+        Journal source = twoEntries(root);
+        Revisit lost = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "In the renamed folder");
+        Revisit kept = source.saveRevisit(OTHER, 1, UUID.randomUUID(), "Still here");
+        Map<String, byte[]> files = unpack(export(source));
+
+        Path entry = root.resolve("source").resolve(ENTRY);
+        Files.move(entry.resolve("revisits"), entry.resolve("Revisits"));
+        String name = lost.id() + ".revisit";
+        files.put(ENTRY + "Revisits/", new byte[0]);
+        files.put(ENTRY + "Revisits/" + name, files.remove(ENTRY + "revisits/" + name));
+        byte[] damaged = pack(files);
+
+        Journal target = new Journal(root.resolve("target"), CLOCK);
+        HistoryReport local = source.inspectExport();
+        HistoryReport archived = rejectedImport(target, damaged);
+        assert local.canRepair() && archived.canRepair()
+                : "Expected repair for both sources, got export " + local.status() + " and import " + archived.status();
+        for (HistoryReport report : Arrays.asList(local, archived)) {
+            assert report.status() == HistoryReport.Status.DAMAGED && report.excludedFiles() == 1;
+            assert report.versions() == 2 && report.reflections() == 1;
+        }
+
+        for (byte[] copy : new byte[][] {repairedExport(source, local), repair(target, damaged, archived)}) {
+            Journal restored = new Journal(Files.createTempDirectory(root, "restored-"), CLOCK);
+            restored.importHistory(input(copy));
+            assert restored.history(FIRST).size() == 1 && restored.revisits(FIRST).isEmpty();
+            assert restored.history(OTHER).size() == 1 && restored.revisits(OTHER).size() == 1;
+            assert restored.revisits(OTHER).get(0).id().equals(kept.id());
+        }
+        files.put(MANIFEST, legacyManifest(4));
+        assertUnsafe(target, pack(files));
+    }
+
     static void damagedPhotoName(Path root) throws IOException {
         Journal source = new Journal(root.resolve("source"), CLOCK);
         Journal target = new Journal(root.resolve("target"), CLOCK);

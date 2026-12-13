@@ -183,6 +183,8 @@ public final class CoreTests {
                 () -> withJournal(HistoryRepairTests::damagedReflectionName));
         run("Export and import repair isolate versions and reflections with miscapitalized file extensions",
                 () -> withJournal(HistoryRepairTests::miscapitalizedExtensions));
+        run("Export and import repair skip only the reflections in a miscapitalized revisits folder",
+                () -> withJournal(HistoryRepairTests::miscapitalizedRevisitsFolder));
         run("A truncated photo filename leaves earlier versions and other photos available for repair",
                 () -> withJournal(HistoryRepairTests::damagedPhotoName));
         run("Older backups still import and damaged reflections can be isolated",

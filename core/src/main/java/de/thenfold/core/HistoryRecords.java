@@ -56,17 +56,24 @@ final class HistoryRecords {
         }
     }
 
-    private static DirectoryStream<Path> recordCandidates(Path folder, String extension) throws IOException {
-        // Count miscapitalized extensions as damage. Journal still requires the exact filename.
-        return Files.newDirectoryStream(folder,
-                file -> file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(extension));
+    private static String candidateName(Path file) {
+        // Detect case changes as damage, but only keep records at their exact paths.
+        return file.getFileName().toString().toLowerCase(Locale.ROOT);
     }
 
     private void checkEntry(Path folder) throws IOException {
         UUID id = entryId(folder);
         List<Integer> numbers = new ArrayList<>();
-        try (DirectoryStream<Path> files = recordCandidates(folder, ".rev")) {
+        List<Path> revisitFolders = new ArrayList<>();
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(folder)) {
             for (Path file : files) {
+                String name = candidateName(file);
+                if (name.equals("revisits")) {
+                    revisitFolders.add(file);
+                }
+                if (!name.endsWith(".rev")) {
+                    continue;
+                }
                 candidates.add(file);
                 if (id != null && readableRecord(file)) {
                     try {
@@ -99,17 +106,21 @@ final class HistoryRecords {
         }
         versions += last;
 
-        Path folderRevisits = folder.resolve("revisits");
-        if (Files.notExists(folderRevisits, LinkOption.NOFOLLOW_LINKS)) {
-            return;
+        for (Path revisits : revisitFolders) {
+            checkRevisits(revisits, id, prefix, last);
         }
-        if (Files.isSymbolicLink(folderRevisits)) {
+    }
+
+    private void checkRevisits(Path folder, UUID id, String prefix, int last) throws IOException {
+        if (Files.isSymbolicLink(folder)) {
             throw new IOException("Unexpected link in the journal.");
         }
-        try (DirectoryStream<Path> files = recordCandidates(folderRevisits, Journal.REVISIT_EXTENSION)) {
+        boolean canonical = folder.getFileName().toString().equals("revisits");
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(folder,
+                file -> candidateName(file).endsWith(Journal.REVISIT_EXTENSION))) {
             for (Path file : files) {
                 candidates.add(file);
-                if (last == 0 || !readableRecord(file)) {
+                if (!canonical || last == 0 || !readableRecord(file)) {
                     continue;
                 }
                 Revisit revisit;

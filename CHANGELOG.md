@@ -16,6 +16,7 @@
 - If a version file has an invalid number in a backup with checksums, **Repair a copy** now keeps earlier versions of that entry and other verified entries.
 - In backups with checksums, a damaged photo filename no longer prevents **Repair a copy** from recovering earlier versions and other verified entries.
 - If an entry folder has an invalid ID in a backup with checksums, **Repair a copy** now skips that folder and recovers the other verified entries and their reflections.
+- Export now flags version and reflection files with extensions such as `.REV` or `.Revisit` that it previously skipped without warning. When importing a backup with checksums, **Repair a copy** now skips those files and keeps the other verified records.
 
 ## 0.0.10-alpha.1
 

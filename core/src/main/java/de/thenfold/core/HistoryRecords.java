@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -55,10 +56,16 @@ final class HistoryRecords {
         }
     }
 
+    private static DirectoryStream<Path> recordCandidates(Path folder, String extension) throws IOException {
+        // Count miscapitalized extensions as damage. Journal still requires the exact filename.
+        return Files.newDirectoryStream(folder,
+                file -> file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(extension));
+    }
+
     private void checkEntry(Path folder) throws IOException {
         UUID id = entryId(folder);
         List<Integer> numbers = new ArrayList<>();
-        try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, "*.rev")) {
+        try (DirectoryStream<Path> files = recordCandidates(folder, ".rev")) {
             for (Path file : files) {
                 candidates.add(file);
                 if (id != null && readableRecord(file)) {
@@ -99,7 +106,7 @@ final class HistoryRecords {
         if (Files.isSymbolicLink(folderRevisits)) {
             throw new IOException("Unexpected link in the journal.");
         }
-        try (DirectoryStream<Path> files = Files.newDirectoryStream(folderRevisits, "*" + Journal.REVISIT_EXTENSION)) {
+        try (DirectoryStream<Path> files = recordCandidates(folderRevisits, Journal.REVISIT_EXTENSION)) {
             for (Path file : files) {
                 candidates.add(file);
                 if (last == 0 || !readableRecord(file)) {

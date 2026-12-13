@@ -181,6 +181,8 @@ public final class CoreTests {
                 () -> withJournal(HistoryRepairTests::damagedVersionName));
         run("A damaged reflection filename does not block repair of verified records",
                 () -> withJournal(HistoryRepairTests::damagedReflectionName));
+        run("Export and import repair isolate versions and reflections with miscapitalized file extensions",
+                () -> withJournal(HistoryRepairTests::miscapitalizedExtensions));
         run("A truncated photo filename leaves earlier versions and other photos available for repair",
                 () -> withJournal(HistoryRepairTests::damagedPhotoName));
         run("Older backups still import and damaged reflections can be isolated",

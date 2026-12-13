@@ -220,6 +220,41 @@ final class HistoryRepairTests {
         assert extra.reflections() == 2 && extra.excludedFiles() == 1;
     }
 
+    static void miscapitalizedExtensions(Path root) throws IOException {
+        Journal source = twoEntries(root);
+        source.save(FIRST, 1, "Last edit", PhotoEdit.KEEP);
+        Revisit kept = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "Still here");
+        Revisit lost = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "Renamed");
+        Map<String, byte[]> files = unpack(export(source));
+
+        // Change only the extensions, both in the journal and in a repacked backup.
+        Path journal = root.resolve("source");
+        String reflection = ENTRY + "revisits/" + lost.id();
+        Files.move(journal.resolve(ENTRY + "2.rev"), journal.resolve(ENTRY + "2.REV"));
+        Files.move(journal.resolve(reflection + ".revisit"), journal.resolve(reflection + ".Revisit"));
+        files.put(ENTRY + "2.REV", files.remove(ENTRY + "2.rev"));
+        files.put(reflection + ".Revisit", files.remove(reflection + ".revisit"));
+        byte[] damaged = pack(files);
+
+        Journal target = new Journal(root.resolve("target"), CLOCK);
+        HistoryReport local = source.inspectExport();
+        HistoryReport archived = rejectedImport(target, damaged);
+        assert local.canRepair() && archived.canRepair()
+                : "Expected repair for both sources, got export " + local.status() + " and import " + archived.status();
+        for (HistoryReport report : Arrays.asList(local, archived)) {
+            assert report.status() == HistoryReport.Status.DAMAGED && report.excludedFiles() == 2;
+            assert report.versions() == 2 && report.reflections() == 1;
+        }
+
+        for (byte[] copy : new byte[][] {repairedExport(source, local), repair(target, damaged, archived)}) {
+            Journal restored = new Journal(Files.createTempDirectory(root, "restored-"), CLOCK);
+            restored.importHistory(input(copy));
+            assert restored.history(FIRST).size() == 1 && restored.history(FIRST).get(0).text().equals("One");
+            assert restored.history(OTHER).size() == 1;
+            assert restored.revisits(FIRST).size() == 1 && restored.revisits(FIRST).get(0).id().equals(kept.id());
+        }
+    }
+
     static void damagedPhotoName(Path root) throws IOException {
         Journal source = new Journal(root.resolve("source"), CLOCK);
         Journal target = new Journal(root.resolve("target"), CLOCK);

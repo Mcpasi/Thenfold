@@ -21,6 +21,7 @@
 - Export no longer reports a complete backup when entries are stored under `Entries` instead of `entries`. During export or when importing a backup with checksums, **Repair a copy** skips the misnamed folder and keeps the other verified entries and reflections.
 - If a photo folder is named `Photos` instead of `photos`, **Repair a copy** now keeps earlier versions and other verified entries during export and when importing a backup with checksums. Export also counts the misplaced photos and checks them for changes before saving the copy.
 - Export now warns you when a reflection is stored alongside version files instead of in the `revisits` folder. During export or when importing a backup with checksums, **Repair a copy** skips the misplaced reflection and keeps the other verified records.
+- Export now warns you when a version file is in the `revisits` folder. During export or when importing a backup with checksums, **Repair a copy** skips the misplaced version and keeps earlier versions, their reflections, and other verified entries.
 
 ## 0.0.10-alpha.1
 

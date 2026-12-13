@@ -187,6 +187,8 @@ public final class CoreTests {
                 () -> withJournal(HistoryRepairTests::miscapitalizedRevisitsFolder));
         run("Export and import repair skip a reflection stored alongside the versions",
                 () -> withJournal(HistoryRepairTests::misplacedReflection));
+        run("Export and import repair skip a version stored in the revisits folder",
+                () -> withJournal(HistoryRepairTests::misplacedVersion));
         run("Reopening a journal with a renamed entries folder cannot produce a complete empty backup",
                 () -> withJournal(HistoryRepairTests::renamedEntriesAfterRestart));
         run("Export and import repair keep only records under the correctly named entries folder",

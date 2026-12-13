@@ -92,6 +92,11 @@ final class HistoryRecords {
         return file.getFileName().toString().toLowerCase(Locale.ROOT);
     }
 
+    private static boolean hasRecordExtension(String name) {
+        // Count both file types in either folder, but only read them in their own folder.
+        return name.endsWith(".rev") || name.endsWith(Journal.REVISIT_EXTENSION);
+    }
+
     private void checkEntry(Path folder, UUID id) throws IOException {
         List<Integer> numbers = new ArrayList<>();
         List<Path> revisitFolders = new ArrayList<>();
@@ -101,13 +106,11 @@ final class HistoryRecords {
                 if (name.equals("revisits")) {
                     revisitFolders.add(file);
                 }
-                // Count reflections stored alongside versions, but only read them from revisits/.
-                boolean version = name.endsWith(".rev");
-                if (!version && !name.endsWith(Journal.REVISIT_EXTENSION)) {
+                if (!hasRecordExtension(name)) {
                     continue;
                 }
                 candidates.add(file);
-                if (version && id != null && readableRecord(file)) {
+                if (name.endsWith(".rev") && id != null && readableRecord(file)) {
                     try {
                         numbers.add(Journal.revisionNumber(file));
                     } catch (Journal.InvalidRecordException malformed) {
@@ -148,11 +151,14 @@ final class HistoryRecords {
             throw new IOException("Unexpected link in the journal.");
         }
         boolean canonical = folder.getFileName().toString().equals("revisits");
-        try (DirectoryStream<Path> files = Files.newDirectoryStream(folder,
-                file -> candidateName(file).endsWith(Journal.REVISIT_EXTENSION))) {
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(folder)) {
             for (Path file : files) {
+                String name = candidateName(file);
+                if (!hasRecordExtension(name)) {
+                    continue;
+                }
                 candidates.add(file);
-                if (!canonical || last == 0 || !readableRecord(file)) {
+                if (!name.endsWith(Journal.REVISIT_EXTENSION) || !canonical || last == 0 || !readableRecord(file)) {
                     continue;
                 }
                 Revisit revisit;

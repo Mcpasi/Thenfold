@@ -289,6 +289,56 @@ final class HistoryRepairTests {
         assertUnsafe(target, pack(files));
     }
 
+    static void renamedEntriesAfterRestart(Path root) throws IOException {
+        twoEntries(root);
+        Path journal = root.resolve("source");
+        Files.move(journal.resolve("entries"), journal.resolve("Entries"));
+
+        Journal reopened = new Journal(journal, CLOCK);
+        HistoryReport report = rejectedExport(reopened);
+        assert report.status() == HistoryReport.Status.UNSAFE && !report.canRepair();
+        assert report.versions() == 0 && report.excludedFiles() == 2;
+    }
+
+    static void miscapitalizedEntriesFolder(Path root) throws IOException {
+        Journal source = twoEntries(root);
+        Revisit lost = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "In the renamed folder");
+        Revisit kept = source.saveRevisit(OTHER, 1, UUID.randomUUID(), "Still here");
+        Map<String, byte[]> files = unpack(export(source));
+
+        Path journal = root.resolve("source");
+        Path misplaced = Files.createDirectory(journal.resolve("Entries")).resolve(FIRST.toString());
+        Files.move(journal.resolve(ENTRY), misplaced);
+        String renamed = "Entries/" + FIRST + "/";
+        String reflection = "revisits/" + lost.id() + ".revisit";
+        files.put("Entries/", new byte[0]);
+        files.put(renamed, new byte[0]);
+        files.put(renamed + "1.rev", files.remove(ENTRY + "1.rev"));
+        files.put(renamed + reflection, files.remove(ENTRY + reflection));
+        byte[] damaged = pack(files);
+
+        Journal target = new Journal(root.resolve("target"), CLOCK);
+        HistoryReport local = source.inspectExport();
+        HistoryReport archived = rejectedImport(target, damaged);
+        assert local.canRepair() && archived.canRepair()
+                : "Expected repair for both sources, got export " + local.status() + " and import " + archived.status();
+        for (HistoryReport report : Arrays.asList(local, archived)) {
+            assert report.status() == HistoryReport.Status.DAMAGED && report.excludedFiles() == 2;
+            assert report.versions() == 1 && report.reflections() == 1;
+        }
+        for (byte[] copy : new byte[][] {repairedExport(source, local), repair(target, damaged, archived)}) {
+            Journal restored = new Journal(Files.createTempDirectory(root, "restored-"), CLOCK);
+            restored.importHistory(input(copy));
+            assert restored.history(FIRST).isEmpty() && restored.revisits(FIRST).isEmpty();
+            assert restored.history(OTHER).size() == 1 && restored.revisits(OTHER).size() == 1;
+            assert restored.revisits(OTHER).get(0).id().equals(kept.id());
+        }
+        Files.write(misplaced.resolve(reflection), new byte[] {1});
+        rejectExportRepair(source, local.fingerprint());
+        files.put(MANIFEST, legacyManifest(4));
+        assertUnsafe(target, pack(files));
+    }
+
     static void damagedPhotoName(Path root) throws IOException {
         Journal source = new Journal(root.resolve("source"), CLOCK);
         Journal target = new Journal(root.resolve("target"), CLOCK);

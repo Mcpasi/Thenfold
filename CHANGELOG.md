@@ -18,6 +18,7 @@
 - If an entry folder has an invalid ID in a backup with checksums, **Repair a copy** now skips that folder and recovers the other verified entries and their reflections.
 - Export now flags version and reflection files with extensions such as `.REV` or `.Revisit` that it previously skipped without warning. When importing a backup with checksums, **Repair a copy** now skips those files and keeps the other verified records.
 - Export now warns you if a reflection folder is named `Revisits` instead of `revisits`. **Repair a copy** skips the reflections in that folder and keeps the other verified records, both during export and when importing a backup with checksums.
+- Export no longer reports a complete backup when entries are stored under `Entries` instead of `entries`. During export or when importing a backup with checksums, **Repair a copy** skips the misnamed folder and keeps the other verified entries and reflections.
 
 ## 0.0.10-alpha.1
 

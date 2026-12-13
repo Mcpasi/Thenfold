@@ -35,15 +35,33 @@ final class HistoryRecords {
 
     static HistoryRecords inspect(Path directory) throws IOException {
         HistoryRecords result = new HistoryRecords(directory);
-        try (DirectoryStream<Path> folders = Files.newDirectoryStream(directory.resolve("entries"), Files::isDirectory)) {
+        boolean found = false;
+        try (DirectoryStream<Path> roots = Files.newDirectoryStream(directory,
+                path -> candidateName(path).equals("entries"))) {
+            for (Path entries : roots) {
+                result.checkEntries(entries);
+                found = true;
+            }
+        }
+        if (!found) {
+            throw new IOException("Missing entries folder in the journal.");
+        }
+        return result;
+    }
+
+    private void checkEntries(Path entries) throws IOException {
+        if (Files.isSymbolicLink(entries)) {
+            throw new IOException("Unexpected link in the journal.");
+        }
+        boolean canonical = entries.getFileName().toString().equals("entries");
+        try (DirectoryStream<Path> folders = Files.newDirectoryStream(entries, Files::isDirectory)) {
             for (Path folder : folders) {
                 if (Files.isSymbolicLink(folder)) {
                     throw new IOException("Unexpected link in the journal.");
                 }
-                result.checkEntry(folder);
+                checkEntry(folder, canonical ? entryId(folder) : null);
             }
         }
-        return result;
     }
 
     private static UUID entryId(Path folder) {
@@ -61,8 +79,7 @@ final class HistoryRecords {
         return file.getFileName().toString().toLowerCase(Locale.ROOT);
     }
 
-    private void checkEntry(Path folder) throws IOException {
-        UUID id = entryId(folder);
+    private void checkEntry(Path folder, UUID id) throws IOException {
         List<Integer> numbers = new ArrayList<>();
         List<Path> revisitFolders = new ArrayList<>();
         try (DirectoryStream<Path> files = Files.newDirectoryStream(folder)) {

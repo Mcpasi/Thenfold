@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Collections;
 import java.util.UUID;
 
 final class ChronicleDiffTests {
@@ -218,6 +219,30 @@ final class ChronicleDiffTests {
         assert text(edit, TextDiff.Kind.UNCHANGED).equals("Coffee");
         assert text(edit, TextDiff.Kind.REMOVED).equals(" ☕");
         assert text(edit, TextDiff.Kind.ADDED).equals("☕ ");
+    }
+
+    static void blankLinesInLongEntry(Path directory) throws IOException {
+        UUID id = UUID.randomUUID();
+        String original = String.join("\n", Collections.nCopies(80, "We took the long way home today."));
+        on(directory, FROM.minusDays(1)).save(id, 0, original, PhotoEdit.KEEP);
+        Journal journal = on(directory, FROM);
+        journal.save(id, 1, original.replace("\n", "\n\n"), PhotoEdit.KEEP);
+        journal.save(id, 2, original, PhotoEdit.KEEP);
+
+        ChronicleDiff diff = journal.chronicleDiff(FROM, FROM, UTC);
+        assert diff.thoughtChanges() == 2;
+        assert diff.addedWords() == 0 && diff.removedWords() == 0
+                : "Expected no word changes but got " + diff.addedWords() + " added and "
+                        + diff.removedWords() + " removed.";
+        String blankLines = String.join("", Collections.nCopies(79, "\n"));
+        ChronicleDiff.Change addition = diff.changes().get(1);
+        assert text(addition, TextDiff.Kind.UNCHANGED).equals(original);
+        assert text(addition, TextDiff.Kind.ADDED).equals(blankLines);
+        assert text(addition, TextDiff.Kind.REMOVED).isEmpty();
+        ChronicleDiff.Change undo = diff.changes().get(0);
+        assert text(undo, TextDiff.Kind.UNCHANGED).equals(original);
+        assert text(undo, TextDiff.Kind.REMOVED).equals(blankLines);
+        assert text(undo, TextDiff.Kind.ADDED).isEmpty();
     }
 
     static void emptyAndInvalidDates(Path directory) throws IOException {

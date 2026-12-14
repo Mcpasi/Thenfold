@@ -253,6 +253,8 @@ public final class CoreTests {
                 () -> withJournal(ChronicleDiffTests::informationEmoji));
         run("Chronicle Diff keeps a word unchanged when an emoji moves across it",
                 () -> withJournal(ChronicleDiffTests::movedEmoji));
+        run("Chronicle Diff counts no word changes when adding and removing blank lines in a long entry",
+                () -> withJournal(ChronicleDiffTests::blankLinesInLongEntry));
         run("Chronicle Diff handles empty periods and rejects reversed dates",
                 () -> withJournal(ChronicleDiffTests::emptyAndInvalidDates));
         run("The diff marks added and removed words", CoreTests::wordDiff);
@@ -1467,6 +1469,9 @@ public final class CoreTests {
         assert parts.size() == 4;
         assert parts.get(0).text().equals("Anfang: ");
         assert parts.get(3).text().equals(" Ende.");
+
+        // A large insertion followed by a replacement must not duplicate the partially matched text.
+        assertReconstructs(oldText + " Gestern.", newText + "\n" + oldText + " Heute.");
     }
 
     private static void preserveUnchangedTextInLargeDiff() {

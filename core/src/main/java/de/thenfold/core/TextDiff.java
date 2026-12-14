@@ -106,7 +106,7 @@ public final class TextDiff {
                 compareWithMatrix(before, after, parts);
                 return;
             }
-            if (compareSparseEdits(before, after, parts)) {
+            if (compareLargeEdit(before, after, parts)) {
                 return;
             }
         }
@@ -147,11 +147,14 @@ public final class TextDiff {
         parts.add(Kind.ADDED, after, j, after.size());
     }
 
-    private static boolean compareSparseEdits(List<String> before, List<String> after, Parts parts) {
+    private static boolean compareLargeEdit(List<String> before, List<String> after, Parts parts) {
         int oldLength = before.size();
         int newLength = after.size();
         if (Math.abs(oldLength - newLength) > MAX_SPARSE_EDITS) {
-            return false;
+            // Pure insertions or deletions can still be matched in linear time beyond the edit limit.
+            return oldLength < newLength
+                    ? compareSubsequence(before, after, Kind.ADDED, parts)
+                    : compareSubsequence(after, before, Kind.REMOVED, parts);
         }
 
         // Myers' diff tracks how far each combination of additions and removals can reach.
@@ -177,6 +180,30 @@ public final class TextDiff {
             }
         }
         return false;
+    }
+
+    private static boolean compareSubsequence(List<String> shorter, List<String> longer, Kind change, Parts parts) {
+        // Verify the whole match before writing any parts so a failed match leaves the fallback intact.
+        int matched = 0;
+        for (String token : longer) {
+            if (matched < shorter.size() && token.equals(shorter.get(matched))) {
+                matched++;
+            }
+        }
+        if (matched != shorter.size()) {
+            return false;
+        }
+
+        matched = 0;
+        for (String token : longer) {
+            if (matched < shorter.size() && token.equals(shorter.get(matched))) {
+                parts.add(Kind.UNCHANGED, token);
+                matched++;
+            } else {
+                parts.add(change, token);
+            }
+        }
+        return true;
     }
 
     private static boolean takesAddition(int[] previous, int removals) {

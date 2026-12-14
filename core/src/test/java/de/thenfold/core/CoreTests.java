@@ -247,6 +247,8 @@ public final class CoreTests {
                 () -> withJournal(ChronicleDiffTests::respectsVisibleHistory));
         run("Chronicle Diff counts words and preserves whitespace, accents and emoji",
                 () -> withJournal(ChronicleDiffTests::preservesText));
+        run("Chronicle Diff highlights punctuation emoji next to a word without changing word totals",
+                () -> withJournal(ChronicleDiffTests::punctuationEmoji));
         run("Chronicle Diff handles empty periods and rejects reversed dates",
                 () -> withJournal(ChronicleDiffTests::emptyAndInvalidDates));
         run("The diff marks added and removed words", CoreTests::wordDiff);

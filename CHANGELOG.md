@@ -7,6 +7,10 @@
 - **Chronicle Diff** lets you review changes across your journal for any date range. Tap **Diff** in the chronicle to see words added and removed, new or edited entries, text changes, new reflections, and photo changes.
 - Scroll through each saved change, including edits you later undid. Additions appear in green and removals in red. You can still compare any two versions of an entry in **History**.
 
+### Fixed
+
+- **Chronicle Diff** now highlights punctuation emoji such as ‼️ and ⁉️ in full. Changing them next to a word no longer inflates the word counts.
+
 ## 0.0.11-alpha.1
 
 ### Added

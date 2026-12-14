@@ -203,6 +203,23 @@ final class ChronicleDiffTests {
         assert text(addition, TextDiff.Kind.ADDED).equals("ℹ️");
     }
 
+    static void movedEmoji(Path directory) throws IOException {
+        UUID id = UUID.randomUUID();
+        on(directory, FROM.minusDays(1)).save(id, 0, "Coffee ☕", PhotoEdit.KEEP);
+        Journal journal = on(directory, FROM);
+        journal.save(id, 1, "☕ Coffee", PhotoEdit.KEEP);
+
+        ChronicleDiff diff = journal.chronicleDiff(FROM, FROM, UTC);
+        assert diff.thoughtChanges() == 1;
+        assert diff.addedWords() == 0 && diff.removedWords() == 0
+                : "Expected no word changes but got " + diff.addedWords() + " added and "
+                        + diff.removedWords() + " removed.";
+        ChronicleDiff.Change edit = diff.changes().get(0);
+        assert text(edit, TextDiff.Kind.UNCHANGED).equals("Coffee");
+        assert text(edit, TextDiff.Kind.REMOVED).equals(" ☕");
+        assert text(edit, TextDiff.Kind.ADDED).equals("☕ ");
+    }
+
     static void emptyAndInvalidDates(Path directory) throws IOException {
         Journal journal = on(directory, FROM);
         ChronicleDiff empty = journal.chronicleDiff(FROM, TO, UTC);

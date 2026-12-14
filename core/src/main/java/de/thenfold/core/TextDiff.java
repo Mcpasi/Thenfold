@@ -116,12 +116,17 @@ public final class TextDiff {
 
     private static void compareWithMatrix(List<String> before, List<String> after, Parts parts) {
         int columns = after.size() + 1;
-        int[] lengths = new int[(before.size() + 1) * columns];
+        // Prefer matching a word over any number of emoji, punctuation or whitespace tokens.
+        // The maximum score is still bounded by the number of cells in the matrix.
+        int wordWeight = Math.min(before.size(), after.size()) + 1;
+        int[] scores = new int[(before.size() + 1) * columns];
         for (int i = before.size() - 1; i >= 0; i--) {
+            String token = before.get(i);
+            int weight = wordCount(token) == 0 ? 1 : wordWeight;
             for (int j = after.size() - 1; j >= 0; j--) {
                 int cell = i * columns + j;
-                lengths[cell] = before.get(i).equals(after.get(j)) ? 1 + lengths[cell + columns + 1]
-                        : Math.max(lengths[cell + columns], lengths[cell + 1]);
+                scores[cell] = token.equals(after.get(j)) ? weight + scores[cell + columns + 1]
+                        : Math.max(scores[cell + columns], scores[cell + 1]);
             }
         }
 
@@ -132,7 +137,7 @@ public final class TextDiff {
             if (before.get(i).equals(after.get(j))) {
                 parts.add(Kind.UNCHANGED, before.get(i++));
                 j++;
-            } else if (lengths[cell + columns] >= lengths[cell + 1]) {
+            } else if (scores[cell + columns] >= scores[cell + 1]) {
                 parts.add(Kind.REMOVED, before.get(i++));
             } else {
                 parts.add(Kind.ADDED, after.get(j++));

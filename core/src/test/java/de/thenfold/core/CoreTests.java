@@ -251,6 +251,8 @@ public final class CoreTests {
                 () -> withJournal(ChronicleDiffTests::punctuationEmoji));
         run("Chronicle Diff keeps a word unchanged when removing or adding the information emoji",
                 () -> withJournal(ChronicleDiffTests::informationEmoji));
+        run("Chronicle Diff keeps a word unchanged when an emoji moves across it",
+                () -> withJournal(ChronicleDiffTests::movedEmoji));
         run("Chronicle Diff handles empty periods and rejects reversed dates",
                 () -> withJournal(ChronicleDiffTests::emptyAndInvalidDates));
         run("The diff marks added and removed words", CoreTests::wordDiff);

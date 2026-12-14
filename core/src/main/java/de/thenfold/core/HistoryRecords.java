@@ -38,21 +38,24 @@ final class HistoryRecords {
         HistoryRecords result = new HistoryRecords(directory);
         List<Path> entryFolders = new ArrayList<>();
         try (DirectoryStream<Path> roots = Files.newDirectoryStream(directory)) {
-            for (Path folder : roots) {
-                String name = candidateName(folder);
+            for (Path child : roots) {
+                String name = candidateName(child);
                 if (!name.equals("entries") && !name.equals("photos")) {
+                    if (hasRecordExtension(name) && !Files.isDirectory(child, LinkOption.NOFOLLOW_LINKS)) {
+                        result.candidates.add(child);
+                    }
                     continue;
                 }
-                if (Files.isSymbolicLink(folder)) {
+                if (Files.isSymbolicLink(child)) {
                     throw new IOException("Unexpected link in the journal.");
                 }
                 if (name.equals("entries")) {
-                    entryFolders.add(folder);
-                } else if (folder.getFileName().toString().equals("photos")) {
-                    result.photoFolder = folder;
+                    entryFolders.add(child);
+                } else if (child.getFileName().toString().equals("photos")) {
+                    result.photoFolder = child;
                 } else {
                     // Misplaced photos count as omissions but cannot satisfy a version's photo reference.
-                    collectPhotoFolder(folder, result.candidates);
+                    collectPhotoFolder(child, result.candidates);
                 }
             }
         }

@@ -368,7 +368,7 @@ final class HistoryRepairTests {
 
         for (String path : new String[] {ENTRY + "2.rev", ENTRY + "revisits/" + moved.id() + ".revisit"}) {
             Path file = journal.resolve(path);
-            String misplaced = folder + "/" + file.getFileName();
+            String misplaced = (folder.isEmpty() ? "" : folder + "/") + file.getFileName();
             Files.move(file, journal.resolve(misplaced));
             files.put(misplaced, files.remove(path));
         }

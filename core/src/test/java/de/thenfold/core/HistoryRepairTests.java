@@ -408,19 +408,22 @@ final class HistoryRepairTests {
         assert report.versions() == 0 && report.excludedFiles() == 2;
     }
 
-    static void miscapitalizedEntriesFolder(Path root) throws IOException {
+    static void misplacedEntryFolder(Path root, String parent) throws IOException {
         Journal source = twoEntries(root);
         Revisit lost = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "In the renamed folder");
         Revisit kept = source.saveRevisit(OTHER, 1, UUID.randomUUID(), "Still here");
         Map<String, byte[]> files = unpack(export(source));
 
         Path journal = root.resolve("source");
-        Path misplaced = Files.createDirectory(journal.resolve("Entries")).resolve(FIRST.toString());
+        Path misplaced = Files.createDirectories(journal.resolve(parent)).resolve(FIRST.toString());
         Files.move(journal.resolve(ENTRY), misplaced);
-        String renamed = "Entries/" + FIRST + "/";
+        String renamed = parent + FIRST + "/";
         String reflection = "revisits/" + lost.id() + ".revisit";
-        files.put("Entries/", new byte[0]);
+        if (!parent.isEmpty()) {
+            files.put(parent, new byte[0]);
+        }
         files.put(renamed, new byte[0]);
+        files.put(renamed + "revisits/", new byte[0]);
         files.put(renamed + "1.rev", files.remove(ENTRY + "1.rev"));
         files.put(renamed + reflection, files.remove(ENTRY + reflection));
         byte[] damaged = pack(files);
@@ -619,7 +622,8 @@ final class HistoryRepairTests {
         oversized.putInt(central + 24, Integer.MAX_VALUE);
         assertUnsafe(target, oversized.array());
         Map<String, byte[]> files = unpack(complete);
-        for (String invalid : new String[] {"entries/../1.rev", "entries/broken/", "entries/broken/notes.txt"}) {
+        for (String invalid : new String[] {"entries/../1.rev", "entries/broken/", "entries/broken/notes.txt",
+                "unrelated/1.rev", FIRST + "/notes.txt"}) {
             files.put(invalid, new byte[0]);
             assertUnsafe(target, pack(files));
             files.remove(invalid);

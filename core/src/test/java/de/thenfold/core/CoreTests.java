@@ -198,7 +198,9 @@ public final class CoreTests {
         run("Reopening a journal with a renamed entries folder cannot produce a complete empty backup",
                 () -> withJournal(HistoryRepairTests::renamedEntriesAfterRestart));
         run("Export and import repair keep only records under the correctly named entries folder",
-                () -> withJournal(HistoryRepairTests::miscapitalizedEntriesFolder));
+                () -> withJournal(root -> HistoryRepairTests.misplacedEntryFolder(root, "Entries/")));
+        run("Export and import repair skip an entry folder at the root of the journal or backup",
+                () -> withJournal(root -> HistoryRepairTests.misplacedEntryFolder(root, "")));
         run("Renaming the entire photos folder still allows export repair before and after a restart",
                 () -> withJournal(HistoryRepairTests::renamedPhotosFolder));
         run("Export and import repair isolate photos in a miscapitalized photos folder",

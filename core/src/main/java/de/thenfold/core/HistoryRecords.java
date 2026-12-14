@@ -41,7 +41,11 @@ final class HistoryRecords {
             for (Path child : roots) {
                 String name = candidateName(child);
                 if (!name.equals("entries") && !name.equals("photos")) {
-                    if (hasRecordExtension(name) && !Files.isDirectory(child, LinkOption.NOFOLLOW_LINKS)) {
+                    boolean isFolder = Files.isDirectory(child, LinkOption.NOFOLLOW_LINKS);
+                    if (isFolder && entryId(child) != null) {
+                        // Count records in a misplaced entry folder without trusting its ID.
+                        result.checkEntry(child, null);
+                    } else if (!isFolder && hasRecordExtension(name)) {
                         result.candidates.add(child);
                     }
                     continue;

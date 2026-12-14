@@ -25,6 +25,7 @@
 - Export now warns you when versions or reflections are stored directly in `entries` outside their entry folders. During export or when importing a backup with checksums, **Repair a copy** skips those files and keeps the other verified records.
 - Export now warns you about versions or reflections stored in `photos`. During export or when importing a backup with checksums, **Repair a copy** skips those misplaced files and keeps the verified versions, reflections, and photos.
 - Export now warns you when versions or reflections are stored at the top level of the journal. **Repair a copy** skips these misplaced files and keeps the other verified records during export or when importing a backup with checksums.
+- Export now warns you when an entire entry folder is at the top level of the journal instead of inside `entries`. During export or when importing a backup with checksums, **Repair a copy** skips the misplaced folder and keeps the other verified entries and reflections.
 
 ## 0.0.10-alpha.1
 

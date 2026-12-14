@@ -9,6 +9,16 @@ To see your chronicle as it looked on an earlier date, tap **As of…** and choo
 
 To answer your past self, open **History** and tap **How do I see this today?** on the version you want to revisit. This also works for entries with a single version. Thenfold dates your reflection and links it to that exact version. Tap the reflection count in History to read your replies alongside the original text and photo.
 
+## Review a period with Chronicle Diff
+
+In the current **Chronicle**, tap **Diff**. Choose **From** and **To**, then tap **Show changes**. The initial selection covers the last 30 days. Both dates are included in your device’s time zone. Choose the same date twice to review a single day.
+
+The green **+** and red **−** totals count words added and removed across thoughts, captions, and reflections. All words in a new entry or reflection count as additions. For an edit, Thenfold compares the saved text with its previous version, even if you saved that version before the period began. If you add a word and later remove it, both changes count.
+
+The overview counts each new or edited entry once. Each time you write, edit, or clear a thought or caption, the text change count goes up by one. Adding, replacing, or removing a photo counts as one photo change. Reflections count separately, even when you reply to an older version.
+
+Scroll down to read the changes, newest first. Added text appears in green and removed text appears in red with a strikethrough. Changes to punctuation, spacing, and emoji are highlighted too, even when the word counts stay the same. To compare two specific versions, open the entry’s **History** and choose the older and newer versions.
+
 ## Privacy
 
 Thenfold is built to work offline. It stores your entries, every saved version, your reflections, copies of the photos you add, and your settings in private app storage on your device. You can write entries, browse **As of…** views, compare versions, receive memory recaps, create share cards, and import or export local ZIP backups without signing in or connecting to the internet.
@@ -68,9 +78,9 @@ To build on Linux, you need JDK 17 or later, Android SDK Platform 36, and Androi
 ./build.sh test   # Run the Java tests without the Android SDK
 ```
 
-The APK is signed with a local debug key and is available at `build/thenfold-debug.apk`. The `build/thenfold-core.jar` file contains the models, storage, password protection, recap scheduling, and text comparison logic for the JVM. The Android UI, photo picker, and notification delivery live in `app`. The platform-independent Java code and its tests live in `core`. The app version is set in the [Android manifest](app/src/main/AndroidManifest.xml).
+The APK is signed with a local debug key and is available at `build/thenfold-debug.apk`. The `build/thenfold-core.jar` file contains the models, storage, password protection, recap scheduling, version comparisons, and Chronicle Diff for the JVM. The Android UI, photo picker, and notification delivery live in `app`. The platform-independent Java code and its tests live in `core`. The app version is set in the [Android manifest](app/src/main/AndroidManifest.xml).
 
-To test share-card rendering and the history backup controls on an Android emulator or test device, build and install both APKs.
+To test share-card rendering, history backups, and Chronicle Diff on an Android emulator or test device, build and install both APKs. The Chronicle Diff test checks the screen in both English and German.
 
 ```bash
 ./build.sh android-test-apk
@@ -78,6 +88,7 @@ adb install -r build/thenfold-debug.apk
 adb install -r build/thenfold-android-tests.apk
 adb shell am instrument -w de.thenfold.android.tests/de.thenfold.android.ShareCardRenderingTests
 adb shell am instrument -w de.thenfold.android.tests/de.thenfold.android.HistoryTransferTests
+adb shell am instrument -w de.thenfold.android.tests/de.thenfold.android.ChronicleDiffPageTests
 ```
 
 ## License

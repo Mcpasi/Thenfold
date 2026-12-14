@@ -18,7 +18,7 @@ public final class TextDiff {
     private static final String WORD = "(?:(?!" + KEYCAP + ")[\\p{L}\\p{M}\\p{N}_])++";
     private static final Pattern TOKEN = Pattern.compile(
             "\\r\\n|" + REGIONAL_INDICATOR + "{2}|" + TAGGED_FLAG + "|" + KEYCAP
-                    + "|" + EMOJI_SEQUENCE + "|" + WORD + "|[ \\t]+|(?s:.)");
+                    + "|" + EMOJI_SEQUENCE + "|(" + WORD + ")|[ \\t]+|(?s:.)");
     private static final int MAX_MATRIX_CELLS = 1_000_000;
     private static final int MAX_SPARSE_EDITS = 64;
 
@@ -44,10 +44,26 @@ public final class TextDiff {
 
     private TextDiff() { }
 
+    /** Count the same word tokens used by the comparison, skipping whole emoji and punctuation. */
+    static int wordCount(String text) {
+        Matcher matcher = TOKEN.matcher(text);
+        int count = 0;
+        while (matcher.find()) {
+            if (matcher.start(1) >= 0) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     public static List<Part> between(String before, String after) {
         if (before.equals(after)) {
             return before.isEmpty() ? Collections.emptyList()
                     : Collections.singletonList(new Part(Kind.UNCHANGED, before));
+        }
+        if (before.isEmpty() || after.isEmpty()) {
+            return Collections.singletonList(before.isEmpty()
+                    ? new Part(Kind.ADDED, after) : new Part(Kind.REMOVED, before));
         }
         List<String> oldTokens = tokens(before);
         List<String> newTokens = tokens(after);

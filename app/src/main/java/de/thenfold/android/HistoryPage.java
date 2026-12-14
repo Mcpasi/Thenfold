@@ -1,23 +1,18 @@
 package de.thenfold.android;
 
 import android.app.AlertDialog;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
-import android.text.style.BackgroundColorSpan;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.StrikethroughSpan;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import de.thenfold.core.PhotoChange;
 import de.thenfold.core.Revision;
 import de.thenfold.core.TextDiff;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -136,33 +131,8 @@ final class HistoryPage extends ScrollView {
         }
         ui.add(content, legend, 8);
 
-        SpannableStringBuilder shown = new SpannableStringBuilder();
-        StringBuilder spoken = new StringBuilder();
-        TextDiff.Kind previous = TextDiff.Kind.UNCHANGED;
-        for (TextDiff.Part part : diff) {
-            if (part.kind() != TextDiff.Kind.UNCHANGED && previous != TextDiff.Kind.UNCHANGED) {
-                shown.append('\u2009');
-            }
-            int start = shown.length();
-            shown.append(part.text());
-            switch (part.kind()) {
-                case REMOVED:
-                    addSpans(shown, start, removed, removedBackground);
-                    shown.setSpan(new StrikethroughSpan(), start, shown.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    spoken.append(' ').append(ui.string(R.string.diff_removed_readout, part.text())).append(' ');
-                    break;
-                case ADDED:
-                    addSpans(shown, start, added, addedBackground);
-                    spoken.append(' ').append(ui.string(R.string.diff_added_readout, part.text())).append(' ');
-                    break;
-                case UNCHANGED:
-                    spoken.append(part.text());
-                    break;
-            }
-            previous = part.kind();
-        }
-        TextView text = ui.text(shown, 17, ui.ink);
-        text.setContentDescription(spoken);
+        TextView text = ui.text("", 17, ui.ink);
+        DiffDisplay.showText(ui, text, diff);
         text.setBackground(ui.card(ui.surface, 16));
         text.setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(14));
         ui.add(content, text, 10);
@@ -175,24 +145,13 @@ final class HistoryPage extends ScrollView {
         return chip;
     }
 
-    private static void addSpans(SpannableStringBuilder text, int start, int color, int background) {
-        text.setSpan(new ForegroundColorSpan(color), start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        text.setSpan(new BackgroundColorSpan(background), start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-    }
-
     private void addPhotoDiff(LinearLayout content, Revision before, Revision after) {
         ui.add(content, ui.heading(ui.string(R.string.photo_changes), 24), 24);
-        if (Objects.equals(before.photoKey(), after.photoKey())) {
-            ui.add(content, ui.text(ui.string(R.string.photo_unchanged), 15, ui.muted), 6);
+        PhotoChange change = PhotoChange.between(before, after);
+        ui.add(content, ui.text(ui.string(DiffDisplay.photoCaption(change)), 15, ui.muted), 6);
+        if (change == PhotoChange.NONE) {
             return;
         }
-        int caption = R.string.photo_replaced;
-        if (!before.hasPhoto()) {
-            caption = R.string.photo_added;
-        } else if (!after.hasPhoto()) {
-            caption = R.string.photo_removed;
-        }
-        ui.add(content, ui.text(ui.string(caption), 15, ui.muted), 6);
         LinearLayout photos = ui.row();
         photos.setGravity(Gravity.TOP);
         ui.addWeighted(photos, photoSide(R.string.before, before), 0);

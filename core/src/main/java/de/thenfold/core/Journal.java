@@ -73,6 +73,17 @@ public final class Journal {
 
     private List<Revision> latestEntriesMatching(Predicate<Instant> visible) throws IOException {
         List<Revision> latest = new ArrayList<>();
+        forEachEntry((id, folder) -> {
+            Revision revision = latest(id, folder, visible);
+            if (revision != null) {
+                latest.add(revision);
+            }
+        });
+        latest.sort(Revision.NEWEST_FIRST);
+        return Collections.unmodifiableList(latest);
+    }
+
+    private void forEachEntry(EntryReader reader) throws IOException {
         try (DirectoryStream<Path> folders = Files.newDirectoryStream(entries, Files::isDirectory)) {
             for (Path folder : folders) {
                 UUID id;
@@ -81,14 +92,46 @@ public final class Journal {
                 } catch (IllegalArgumentException unknownFolder) {
                     continue;
                 }
-                Revision revision = latest(id, folder, visible);
-                if (revision != null) {
-                    latest.add(revision);
-                }
+                reader.read(id, folder);
             }
         }
-        latest.sort(Revision.NEWEST_FIRST);
-        return Collections.unmodifiableList(latest);
+    }
+
+    /** Compares each save with its predecessor, including both local calendar dates. */
+    public ChronicleDiff chronicleDiff(LocalDate from, LocalDate to, ZoneId zone) throws IOException {
+        Objects.requireNonNull(zone);
+        if (from.isAfter(to)) {
+            throw new IllegalArgumentException("The start date must be on or before the end date.");
+        }
+        Predicate<Instant> visible = through(to, zone);
+        Predicate<Instant> fromStart = date -> !date.atZone(zone).toLocalDate().isBefore(from);
+        Predicate<Instant> inRange = visible.and(fromStart);
+        List<ChronicleDiff.Change> changes = new ArrayList<>();
+        forEachEntry((id, folder) -> {
+            List<Instant> dates = new ArrayList<>();
+            List<Integer> versions = numbers(folder, visible, dates);
+            if (versions.isEmpty()) {
+                return;
+            }
+            // Only read the text of versions in range and their immediate predecessors.
+            Revision previous = null;
+            for (int number : versions) {
+                if (!fromStart.test(dates.get(number - 1))) {
+                    previous = null;
+                    continue;
+                }
+                if (previous == null && number > 1) {
+                    previous = read(id, number - 1, folder);
+                }
+                Revision current = read(id, number, folder);
+                changes.add(new ChronicleDiff.Change(dates.get(0), previous, current));
+                previous = current;
+            }
+            for (Revisit revisit : readRevisits(id, folder, inRange, versions)) {
+                changes.add(new ChronicleDiff.Change(dates.get(0), revisit));
+            }
+        });
+        return new ChronicleDiff(changes);
     }
 
     /** Picks a random eligible version, skipping the previous recap when there is another choice. */
@@ -174,13 +217,19 @@ public final class Journal {
     }
 
     private List<Revisit> revisitsMatching(UUID entryId, Predicate<Instant> visible) throws IOException {
-        Path entry = entries.resolve(entryId.toString());
+        return readRevisits(entryId, entries.resolve(entryId.toString()), visible, null);
+    }
+
+    private static List<Revisit> readRevisits(UUID entryId, Path entry, Predicate<Instant> visible,
+                                               List<Integer> visibleVersions) throws IOException {
         Path folder = entry.resolve("revisits");
         if (Files.notExists(folder)) {
             return Collections.emptyList();
         }
 
-        List<Integer> visibleVersions = visible == null ? null : numbers(entry, visible);
+        if (visible != null && visibleVersions == null) {
+            visibleVersions = numbers(entry, visible);
+        }
         if (visibleVersions != null && visibleVersions.isEmpty()) {
             return Collections.emptyList();
         }
@@ -432,6 +481,11 @@ public final class Journal {
     }
 
     private static List<Integer> numbers(Path folder, Predicate<Instant> visible) throws IOException {
+        return numbers(folder, visible, null);
+    }
+
+    private static List<Integer> numbers(Path folder, Predicate<Instant> visible, List<Instant> dates)
+            throws IOException {
         List<Integer> numbers = numbers(folder);
         if (visible == null) {
             return numbers;
@@ -444,7 +498,8 @@ public final class Journal {
             }
             Path file = folder.resolve(number + ".rev");
             try (DataInputStream input = new DataInputStream(Files.newInputStream(file))) {
-                if (!visible.test(readRevisionDate(input))) {
+                Instant date = readRevisionDate(input);
+                if (!visible.test(date)) {
                     return numbers.subList(0, index);
                 }
                 // Validate the photo reference without reading the entry text.
@@ -454,6 +509,9 @@ public final class Journal {
                     if (!PHOTO_KEY.matcher(photoKey).matches()) {
                         return numbers.subList(0, index);
                     }
+                }
+                if (dates != null) {
+                    dates.add(date);
                 }
             } catch (EOFException | InvalidRevisionSignatureException invalidHeader) {
                 // Treat a damaged revision header like a missing revision.
@@ -591,6 +649,10 @@ public final class Journal {
 
     private interface WriteOperation<T> {
         T run() throws IOException;
+    }
+
+    private interface EntryReader {
+        void read(UUID id, Path folder) throws IOException;
     }
 
     private interface RecordWriter {

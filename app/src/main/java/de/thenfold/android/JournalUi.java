@@ -1,9 +1,12 @@
 package de.thenfold.android;
 
 import android.app.AlertDialog;
+import android.app.DatePickerDialog;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -20,6 +23,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.DatePicker;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -35,6 +39,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.util.Calendar;
 import java.util.Locale;
 import java.util.function.Consumer;
 
@@ -252,6 +257,13 @@ final class JournalUi {
         return button;
     }
 
+    void setActionEnabled(View action, boolean enabled) {
+        if (action != null) {
+            action.setEnabled(enabled);
+            action.setAlpha(enabled ? 1f : .52f);
+        }
+    }
+
     Button settingRow(Runnable click) {
         Button row = button("", false, click);
         row.setTextSize(16);
@@ -315,6 +327,22 @@ final class JournalUi {
             activeDialog.dismiss();
             activeDialog = null;
         }
+    }
+
+    void chooseDate(LocalDate initial, boolean throughToday, Consumer<LocalDate> selected) {
+        DatePickerDialog dialog = new DatePickerDialog(context,
+                (picker, year, month, day) -> selected.accept(LocalDate.of(year, month + 1, day)),
+                initial.getYear(), initial.getMonthValue() - 1, initial.getDayOfMonth());
+        DatePicker picker = dialog.getDatePicker();
+        Configuration configuration = context.getResources().getConfiguration();
+        // The picker header initializes with the process locale. Apply the app's selected locale.
+        picker.dispatchConfigurationChanged(configuration);
+        picker.setFirstDayOfWeek(Calendar.getInstance(configuration.getLocales().get(0)).getFirstDayOfWeek());
+        if (throughToday) {
+            picker.setMaxDate(System.currentTimeMillis());
+            dialog.setButton(DialogInterface.BUTTON_POSITIVE, string(R.string.show_as_of), dialog);
+        }
+        showDialog(dialog);
     }
 
     ImageView photo(Path path, int maxSide, ImageView.ScaleType scale, boolean interactive) {

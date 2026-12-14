@@ -2,10 +2,8 @@ package de.thenfold.android;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.DatePickerDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
@@ -24,7 +22,6 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
-import android.widget.DatePicker;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
@@ -38,8 +35,6 @@ import de.thenfold.core.Journal;
 import de.thenfold.core.MemoryRecapSchedule.Frequency;
 import de.thenfold.core.Revision;
 
-import java.time.LocalDate;
-import java.util.Calendar;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -76,10 +71,11 @@ public final class MainActivity extends Activity {
     private LinearLayout shell;
     private FrameLayout body;
     private LinearLayout toolbar;
-    private LinearLayout dateBar;
+    private ChronicleBar dateBar;
     private LinearLayout recapSlot;
     private ProgressBar progress;
     private EntryEditor editor;
+    private ChronicleDiffPage diffPage;
     private RevisitPage revisitPage;
     private SettingsPage settingsPage;
     private SharePage sharePage;
@@ -87,8 +83,6 @@ public final class MainActivity extends Activity {
     private MemoryRecapController.Recap renderedRecap;
     private Button primaryAction;
     private ImageButton settingsAction;
-    private Button asOfAction;
-    private Button nowAction;
     private Object renderedContent;
     private JournalSession.Page renderedPage;
     private AppAccess.State renderedGate;
@@ -310,7 +304,7 @@ public final class MainActivity extends Activity {
         recapSlot.setVisibility(View.GONE);
         ui.add(shell, recapSlot, 0);
 
-        dateBar = ui.row();
+        dateBar = new ChronicleBar(ui);
         ui.add(shell, dateBar, 0);
 
         body = new FrameLayout(this);
@@ -363,20 +357,23 @@ public final class MainActivity extends Activity {
             renderedPage = session.page;
             renderedContent = content;
             editor = null;
+            diffPage = null;
             revisitPage = null;
             settingsPage = null;
             sharePage = null;
-            buildDateBar();
+            dateBar.show(session);
             body.removeAllViews();
             body.addView(buildPage(), new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
             body.addView(progress, new FrameLayout.LayoutParams(MATCH_PARENT, ui.dp(3), Gravity.TOP));
         }
         progress.setVisibility(session.busy ? View.VISIBLE : View.GONE);
-        setActionEnabled(primaryAction, session.ready && !session.busy
+        ui.setActionEnabled(primaryAction, session.ready && !session.busy
                 && (sharePage == null || session.sharePreview != null));
-        setActionEnabled(settingsAction, !session.busy);
-        setActionEnabled(asOfAction, !session.busy);
-        setActionEnabled(nowAction, !session.busy);
+        ui.setActionEnabled(settingsAction, !session.busy);
+        dateBar.refresh(session);
+        if (diffPage != null) {
+            diffPage.setBusy(session.busy);
+        }
         if (editor != null) {
             editor.refresh();
         }
@@ -428,18 +425,16 @@ public final class MainActivity extends Activity {
         renderedPage = null;
         renderedContent = null;
         editor = null;
+        diffPage = null;
         revisitPage = null;
         settingsPage = null;
         sharePage = null;
         primaryAction = null;
         settingsAction = null;
-        asOfAction = null;
-        nowAction = null;
         recapSlot.setVisibility(View.GONE);
         toolbar.removeAllViews();
         toolbar.setVisibility(View.GONE);
-        dateBar.removeAllViews();
-        dateBar.setVisibility(View.GONE);
+        dateBar.clear();
         body.removeAllViews();
         if (state == AppAccess.State.LOCKED) {
             body.addView(PasswordForm.lockScreen(ui, access), new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
@@ -457,15 +452,10 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private static void setActionEnabled(View action, boolean enabled) {
-        if (action != null) {
-            action.setEnabled(enabled);
-            action.setAlpha(enabled ? 1f : .52f);
-        }
-    }
-
     private Object switchContent() {
         switch (session.page) {
+            case CHRONICLE_DIFF:
+                return session.diffSelection;
             case ENTRY:
                 return session.history;
             case EDITOR:
@@ -486,6 +476,10 @@ public final class MainActivity extends Activity {
 
     private View buildPage() {
         switch (session.page) {
+            case CHRONICLE_DIFF:
+                header(R.string.chronicle_diff, 0, null);
+                diffPage = new ChronicleDiffPage(ui, session);
+                return diffPage;
             case ENTRY:
                 header(R.string.entry, session.isAsOf() ? 0 : R.string.edit, session::openEditor);
                 return entryPage();
@@ -593,52 +587,6 @@ public final class MainActivity extends Activity {
         if (requestCode == RECAP_NOTIFICATIONS) {
             render();
         }
-    }
-
-    private void buildDateBar() {
-        dateBar.removeAllViews();
-        asOfAction = null;
-        nowAction = null;
-        LocalDate date = session.asOfDate();
-        boolean home = session.page == JournalSession.Page.CHRONICLE;
-        if (!home && (date == null || session.page == JournalSession.Page.SETTINGS)) {
-            dateBar.setVisibility(View.GONE);
-            return;
-        }
-
-        dateBar.setVisibility(View.VISIBLE);
-        dateBar.setPadding(ui.dp(20), ui.dp(date == null ? 8 : 0), ui.dp(20), ui.dp(8));
-        if (date == null) {
-            ui.addWeighted(dateBar, ui.heading(getString(R.string.chronicle), 34), 0);
-            asOfAction = ui.button(R.string.as_of, false, this::chooseAsOfDate);
-            ui.addCompact(dateBar, asOfAction, 8);
-        } else {
-            asOfAction = ui.button(getString(R.string.as_of_date, ui.shortDate(date)), false, this::chooseAsOfDate);
-            asOfAction.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            ui.addWeighted(dateBar, asOfAction, 0);
-            nowAction = ui.button(R.string.chronicle_now, true, () -> session.showChronicle(null));
-            ui.addCompact(dateBar, nowAction, 8);
-        }
-    }
-
-    private void chooseAsOfDate() {
-        if (session.busy) {
-            return;
-        }
-        LocalDate today = LocalDate.now();
-        LocalDate date = session.asOfDate();
-        LocalDate initial = date == null || date.isAfter(today) ? today : date;
-        DatePickerDialog dialog = new DatePickerDialog(this,
-                (picker, year, month, day) -> session.showChronicle(LocalDate.of(year, month + 1, day)),
-                initial.getYear(), initial.getMonthValue() - 1, initial.getDayOfMonth());
-        DatePicker picker = dialog.getDatePicker();
-        Configuration configuration = getResources().getConfiguration();
-        // The picker header initializes with the process locale. Apply the app's selected locale.
-        picker.dispatchConfigurationChanged(configuration);
-        picker.setFirstDayOfWeek(Calendar.getInstance(configuration.getLocales().get(0)).getFirstDayOfWeek());
-        picker.setMaxDate(System.currentTimeMillis());
-        dialog.setButton(DialogInterface.BUTTON_POSITIVE, getText(R.string.show_as_of), dialog);
-        ui.showDialog(dialog);
     }
 
     private void header(int title, int action, Runnable onAction) {

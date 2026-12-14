@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chronicle_diff_action">Diff</string>
+    <string name="chronicle_diff">Chronicle Diff</string>
+    <string name="diff_from">From</string>
+    <string name="diff_to">To</string>
+    <string name="diff_period_hint">Choose a period to see every saved change to your thoughts, reflections and photos. Both dates are included.</string>
+    <string name="diff_date_error">Choose an end date on or after the start date.</string>
+    <string name="show_changes">Show changes</string>
+    <string name="diff_empty">No changes were saved during this period.</string>
+    <string name="error_chronicle_diff">Could not load the changes for this period. Try again.</string>
+    <plurals name="words_added">
+        <item quantity="one">+%1$d\nword added</item>
+        <item quantity="other">+%1$d\nwords added</item>
+    </plurals>
+    <plurals name="words_removed">
+        <item quantity="one">−%1$d\nword removed</item>
+        <item quantity="other">−%1$d\nwords removed</item>
+    </plurals>
+    <plurals name="diff_entries">
+        <item quantity="one">%d new or edited entry</item>
+        <item quantity="other">%d new or edited entries</item>
+    </plurals>
+    <plurals name="diff_thoughts">
+        <item quantity="one">%d text change</item>
+        <item quantity="other">%d text changes</item>
+    </plurals>
+    <plurals name="diff_reflections">
+        <item quantity="one">%d new reflection</item>
+        <item quantity="other">%d new reflections</item>
+    </plurals>
+    <plurals name="diff_photos">
+        <item quantity="one">%d photo change</item>
+        <item quantity="other">%d photo changes</item>
+    </plurals>
+    <string name="diff_details">Changes in detail</string>
+    <string name="diff_changed_thoughts">Changed thoughts</string>
+    <string name="diff_edit">Version %1$d → %2$d\nEntry from %3$s</string>
+    <string name="diff_reflection">Reflection on version %1$d\nEntry from %2$s</string>
+</resources>

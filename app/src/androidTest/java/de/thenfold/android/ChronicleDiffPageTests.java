@@ -1,0 +1,181 @@
+package de.thenfold.android;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Context;
+import android.content.res.Configuration;
+import android.os.Bundle;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StrikethroughSpan;
+import android.util.Log;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+
+import de.thenfold.core.Journal;
+import de.thenfold.core.PhotoEdit;
+import de.thenfold.core.Revision;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Comparator;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.FutureTask;
+import java.util.stream.Stream;
+
+public final class ChronicleDiffPageTests extends Instrumentation {
+    @Override
+    public void onCreate(Bundle arguments) {
+        super.onCreate(arguments);
+        start();
+    }
+
+    @Override
+    public void onStart() {
+        Bundle result = new Bundle();
+        try {
+            checkPages(getTargetContext());
+            result.putString("stream", "\nOK  Chronicle Diff shows localized counts and highlights in both languages.\n");
+            finish(Activity.RESULT_OK, result);
+        } catch (Exception | AssertionError failure) {
+            result.putString("stream", "\n" + Log.getStackTraceString(failure));
+            finish(Activity.RESULT_CANCELED, result);
+        }
+    }
+
+    private void checkPages(Context context) throws Exception {
+        Path directory = Files.createTempDirectory(context.getCacheDir().toPath(), "chronicle-diff-test-");
+        try {
+            UUID id = UUID.randomUUID();
+            LocalDate day = LocalDate.of(2026, 12, 14);
+            ZoneId zone = ZoneId.systemDefault();
+            Clock clock = Clock.fixed(day.atStartOfDay(zone).toInstant(), zone);
+            Journal before = new Journal(directory, Clock.offset(clock, Duration.ofHours(-1)));
+            Revision first = before.save(id, 0, "Quiet morning", PhotoEdit.KEEP);
+            Journal journal = new Journal(directory, clock);
+            Revision second = journal.save(id, 1, "Bright morning", PhotoEdit.KEEP);
+            journal.saveRevisit(id, 2, UUID.randomUUID(), "Still true");
+            ChronicleDiffSelection selection = new ChronicleDiffSelection(day, day).compare(journal);
+            ChronicleDiffSelection empty = new ChronicleDiffSelection(day.plusDays(1), day.plusDays(2)).compare(journal);
+
+            FutureTask<Void> actions = new FutureTask<>(() -> {
+                for (Locale locale : new Locale[] {Locale.ENGLISH, Locale.GERMAN}) {
+                    Configuration config = new Configuration(context.getResources().getConfiguration());
+                    config.setLocale(locale);
+                    JournalUi ui = new JournalUi(context.createConfigurationContext(config));
+                    JournalSession session = new JournalSession(context);
+                    session.ready = true;
+                    ChronicleBar bar = new ChronicleBar(ui);
+                    bar.show(session);
+                    bar.refresh(session);
+                    require(bar, ui.string(R.string.chronicle_diff_action)).performClick();
+                    if (session.page != JournalSession.Page.CHRONICLE_DIFF) {
+                        throw new AssertionError("The Diff button did not open the date selection.");
+                    }
+                    session.selectDiffDates(day.plusDays(1), day);
+                    View invalid = header(new ChronicleDiffPage(ui, session));
+                    require(invalid, ui.string(R.string.diff_date_error));
+                    if (require(invalid, ui.string(R.string.show_changes)).isEnabled()) {
+                        throw new AssertionError("A reversed range enabled the comparison.");
+                    }
+
+                    session.diffSelection = selection;
+                    ChronicleDiffPage page = new ChronicleDiffPage(ui, session);
+                    View summary = header(page);
+                    boolean german = locale.equals(Locale.GERMAN);
+                    require(summary, german ? "Von" : "From");
+                    require(summary, german ? "Bis" : "To");
+                    TextView added = require(summary, german ? "+3\nWörter hinzugefügt" : "+3\nwords added");
+                    TextView removed = require(summary, german ? "−1\nWort entfernt" : "−1\nword removed");
+                    if (added.getCurrentTextColor() != ui.color(R.color.added)
+                            || removed.getCurrentTextColor() != ui.color(R.color.removed)) {
+                        throw new AssertionError("The totals used the wrong colors.");
+                    }
+                    require(summary, german ? "1 neuer Rückblick" : "1 new reflection");
+                    View row = page.getAdapter().getView(2, null, page);
+                    checkHighlights(ui, row);
+                    View recycled = page.getAdapter().getView(1, row, page);
+                    require(recycled, "Still true");
+                    if (find(recycled, "Quiet\u2009Bright morning") != null) {
+                        throw new AssertionError("A recycled reflection still showed an earlier text edit.");
+                    }
+
+                    Bundle state = new Bundle();
+                    session.saveState(state);
+                    ChronicleDiffSelection restored = ChronicleDiffSelection.restore(state);
+                    if (!state.getBoolean(ChronicleDiffSelection.SHOW_RESULTS)
+                            || !restored.from.equals(day) || !restored.to.equals(day)) {
+                        throw new AssertionError("Chronicle Diff lost the selected dates.");
+                    }
+                    session.diffSelection = empty;
+                    require(header(new ChronicleDiffPage(ui, session)), ui.string(R.string.diff_empty));
+                    session.back();
+                    if (session.page != JournalSession.Page.CHRONICLE || session.diffSelection != null) {
+                        throw new AssertionError("Back did not return to the chronicle.");
+                    }
+                    session.comparison = JournalSession.Comparison.between(second, first);
+                    checkHighlights(ui, new HistoryPage(ui, session));
+                }
+                return null;
+            });
+            runOnMainSync(actions);
+            actions.get();
+        } finally {
+            try (Stream<Path> files = Files.walk(directory)) {
+                for (Path file : files.sorted(Comparator.reverseOrder()).toArray(Path[]::new)) {
+                    Files.delete(file);
+                }
+            }
+        }
+    }
+
+    private static View header(ChronicleDiffPage page) {
+        return page.getAdapter().getView(0, null, page);
+    }
+
+    private static void checkHighlights(JournalUi ui, View view) {
+        TextView text = require(view, "Quiet\u2009Bright morning");
+        Spanned shown = (Spanned) text.getText();
+        String spoken = text.getContentDescription().toString();
+        if (shown.getSpans(0, 5, StrikethroughSpan.class).length != 1
+                || shown.getSpans(0, 5, ForegroundColorSpan.class)[0].getForegroundColor() != ui.color(R.color.removed)
+                || shown.getSpans(6, 12, ForegroundColorSpan.class)[0].getForegroundColor() != ui.color(R.color.added)
+                || !spoken.contains(ui.string(R.string.diff_removed_readout, "Quiet"))
+                || !spoken.contains(ui.string(R.string.diff_added_readout, "Bright"))) {
+            throw new AssertionError("Text highlights or their spoken descriptions were missing.");
+        }
+    }
+
+    private static TextView require(View view, String text) {
+        TextView match = find(view, text);
+        if (match == null) {
+            throw new AssertionError("Missing or incorrect comparison text.");
+        }
+        return match;
+    }
+
+    private static TextView find(View view, String text) {
+        if (view.getVisibility() != View.VISIBLE) {
+            return null;
+        }
+        if (view instanceof TextView && text.contentEquals(((TextView) view).getText())) {
+            return (TextView) view;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                TextView match = find(group.getChildAt(i), text);
+                if (match != null) {
+                    return match;
+                }
+            }
+        }
+        return null;
+    }
+}

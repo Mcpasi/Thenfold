@@ -233,6 +233,22 @@ public final class CoreTests {
                 () -> withJournal(HistoryRepairTests::exportFingerprint));
         run("Export repair rejects changed records and leaves the journal intact after a write failure",
                 () -> withJournal(HistoryRepairTests::failedExportRepair));
+        run("Chronicle Diff totals a year of entries, reflections and changes to a shared photo",
+                () -> withJournal(ChronicleDiffTests::annualOverview));
+        run("Chronicle Diff includes every edit and undo across entries and both dates",
+                () -> withJournal(ChronicleDiffTests::countsEveryEdit));
+        run("Chronicle Diff includes new reflections on older versions exactly once",
+                () -> withJournal(ChronicleDiffTests::includesReflectionsOnOlderVersions));
+        run("Chronicle Diff distinguishes photo additions, replacements and removals at the same time",
+                () -> withJournal(ChronicleDiffTests::tracksPhotoChanges));
+        run("Chronicle Diff follows local midnight on a short daylight saving day",
+                () -> withJournal(ChronicleDiffTests::localDay));
+        run("Chronicle Diff stops at missing or future versions and skips their reflections",
+                () -> withJournal(ChronicleDiffTests::respectsVisibleHistory));
+        run("Chronicle Diff counts words and preserves whitespace, accents and emoji",
+                () -> withJournal(ChronicleDiffTests::preservesText));
+        run("Chronicle Diff handles empty periods and rejects reversed dates",
+                () -> withJournal(ChronicleDiffTests::emptyAndInvalidDates));
         run("The diff marks added and removed words", CoreTests::wordDiff);
         run("The diff preserves line breaks, whitespace, and Unicode", CoreTests::exactDiff);
         run("The diff handles large edits", CoreTests::largeDiff);

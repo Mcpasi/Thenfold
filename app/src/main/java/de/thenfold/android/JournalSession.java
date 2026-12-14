@@ -35,7 +35,7 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 final class JournalSession {
-    enum Page { CHRONICLE, ENTRY, EDITOR, HISTORY, REVISIT, SETTINGS, SHARE }
+    enum Page { CHRONICLE, CHRONICLE_DIFF, ENTRY, EDITOR, HISTORY, REVISIT, SETTINGS, SHARE }
 
     private static final String SETTINGS_OPEN = "settings_open";
     private static final String AS_OF_DATE = "as_of_date";
@@ -59,6 +59,7 @@ final class JournalSession {
 
     Page page = Page.CHRONICLE;
     List<Revision> chronicle = Collections.emptyList();
+    ChronicleDiffSelection diffSelection;
     List<Revision> history = Collections.emptyList();
     Draft draft;
     Comparison comparison;
@@ -100,6 +101,7 @@ final class JournalSession {
         }
         String savedEntry = state == null ? null : state.getString("entry_id");
         UUID openedId = savedEntry == null ? null : UUID.fromString(savedEntry);
+        ChronicleDiffSelection savedDiff = ChronicleDiffSelection.restore(state);
         LocalDate date = asOfDate;
         ZoneId zone = asOfZone;
         work(() -> {
@@ -121,6 +123,12 @@ final class JournalSession {
                         restoreHistory(state, restored);
                     }
                     restoreShare(state);
+                } else if (savedDiff != null) {
+                    diffSelection = savedDiff;
+                    page = Page.CHRONICLE_DIFF;
+                    if (state.getBoolean(ChronicleDiffSelection.SHOW_RESULTS)) {
+                        compareChronicle();
+                    }
                 }
                 Uri result = pendingPhoto;
                 pendingPhoto = null;
@@ -146,6 +154,8 @@ final class JournalSession {
             }
         } else if (page == Page.SETTINGS) {
             state.putBoolean(SETTINGS_OPEN, true);
+        } else if (page == Page.CHRONICLE_DIFF) {
+            diffSelection.save(state, busy);
         } else if (page != Page.CHRONICLE) {
             state.putString("entry_id", latest().entryId().toString());
         }
@@ -253,6 +263,9 @@ final class JournalSession {
     }
 
     ZoneId displayZone() {
+        if (page == Page.CHRONICLE_DIFF) {
+            return diffSelection.zone;
+        }
         return asOfZone == null ? ZoneId.systemDefault() : asOfZone;
     }
 
@@ -283,6 +296,28 @@ final class JournalSession {
 
     Revision latest() {
         return history.get(history.size() - 1);
+    }
+
+    void openChronicleDiff() {
+        if (page == Page.CHRONICLE && ready && !busy && !isAsOf()) {
+            LocalDate today = LocalDate.now();
+            page = Page.CHRONICLE_DIFF;
+            selectDiffDates(today.minusDays(29), today);
+        }
+    }
+
+    void selectDiffDates(LocalDate from, LocalDate to) {
+        if (!busy && page == Page.CHRONICLE_DIFF) {
+            diffSelection = new ChronicleDiffSelection(from, to);
+            changed();
+        }
+    }
+
+    void compareChronicle() {
+        ChronicleDiffSelection selection = diffSelection;
+        if (page == Page.CHRONICLE_DIFF && !selection.from.isAfter(selection.to)) {
+            work(() -> selection.compare(journal()), result -> diffSelection = result, R.string.error_chronicle_diff);
+        }
     }
 
     Path photoOf(Revision revision) {
@@ -590,6 +625,7 @@ final class JournalSession {
             return () -> {
                 removeDraftFile(draftPhoto);
                 draft = null;
+                diffSelection = null;
                 clearShare();
                 asOfDate = null;
                 asOfZone = null;
@@ -644,6 +680,10 @@ final class JournalSession {
             return;
         }
         switch (page) {
+            case CHRONICLE_DIFF:
+                diffSelection = null;
+                page = Page.CHRONICLE;
+                break;
             case ENTRY:
             case SETTINGS:
                 page = Page.CHRONICLE;

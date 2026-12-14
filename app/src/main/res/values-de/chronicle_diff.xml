@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chronicle_diff_action">Diff</string>
+    <string name="chronicle_diff">Chronik-Diff</string>
+    <string name="diff_from">Von</string>
+    <string name="diff_to">Bis</string>
+    <string name="diff_period_hint">Wähle einen Zeitraum, um alle gespeicherten Änderungen an deinen Gedanken, Rückblicken und Fotos zu sehen. Der erste und der letzte Tag zählen mit.</string>
+    <string name="diff_date_error">Das Enddatum darf nicht vor dem Anfangsdatum liegen.</string>
+    <string name="show_changes">Änderungen anzeigen</string>
+    <string name="diff_empty">In diesem Zeitraum hast du keine Änderungen gespeichert.</string>
+    <string name="error_chronicle_diff">Die Änderungen für diesen Zeitraum konnten nicht geladen werden. Versuche es erneut.</string>
+    <plurals name="words_added">
+        <item quantity="one">+%1$d\nWort hinzugefügt</item>
+        <item quantity="other">+%1$d\nWörter hinzugefügt</item>
+    </plurals>
+    <plurals name="words_removed">
+        <item quantity="one">−%1$d\nWort entfernt</item>
+        <item quantity="other">−%1$d\nWörter entfernt</item>
+    </plurals>
+    <plurals name="diff_entries">
+        <item quantity="one">%d neuer oder bearbeiteter Eintrag</item>
+        <item quantity="other">%d neue oder bearbeitete Einträge</item>
+    </plurals>
+    <plurals name="diff_thoughts">
+        <item quantity="one">%d Textänderung</item>
+        <item quantity="other">%d Textänderungen</item>
+    </plurals>
+    <plurals name="diff_reflections">
+        <item quantity="one">%d neuer Rückblick</item>
+        <item quantity="other">%d neue Rückblicke</item>
+    </plurals>
+    <plurals name="diff_photos">
+        <item quantity="one">%d Fotoänderung</item>
+        <item quantity="other">%d Fotoänderungen</item>
+    </plurals>
+    <string name="diff_details">Änderungen im Detail</string>
+    <string name="diff_changed_thoughts">Veränderte Gedanken</string>
+    <string name="diff_edit">Version %1$d → %2$d\nEintrag vom %3$s</string>
+    <string name="diff_reflection">Rückblick auf Version %1$d\nEintrag vom %2$s</string>
+</resources>

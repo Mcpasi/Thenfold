@@ -10,6 +10,7 @@
 ### Fixed
 
 - **Chronicle Diff** now highlights punctuation emoji such as ‼️ and ⁉️ in full. Changing them next to a word no longer inflates the word counts.
+- **Chronicle Diff** no longer counts an unchanged word as both added and removed when you add or remove ℹ️ next to it.
 
 ## 0.0.11-alpha.1
 

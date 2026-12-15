@@ -27,6 +27,6 @@ Builds:
 AllowedAPKSigningKeys: c2bec95561501edfd84e00edbb6d348422aefc76a503e5da0b1ce46655e05fab
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-UpdateCheckData: 'app/src/main/AndroidManifest.xml|android:versionCode="([0-9]+)"|.|android:versionName="([^"]+)"'
+UpdateCheckData: app/src/main/AndroidManifest.xml|android:versionCode="([0-9]+)"|.|android:versionName="([^"]+)"
 CurrentVersion: 0.0.12-alpha.1
 CurrentVersionCode: 12

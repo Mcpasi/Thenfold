@@ -109,6 +109,11 @@ public final class TextDiff {
             if (compareLargeEdit(before, after, parts)) {
                 return;
             }
+            // Verify that only spacing changed before emitting any parts, so a failed match can fall back.
+            if (compareSpacingChanges(before, after, null)) {
+                compareSpacingChanges(before, after, parts);
+                return;
+            }
         }
         parts.add(Kind.REMOVED, before, 0, before.size());
         parts.add(Kind.ADDED, after, 0, after.size());
@@ -180,6 +185,33 @@ public final class TextDiff {
             }
         }
         return false;
+    }
+
+    private static boolean compareSpacingChanges(List<String> before, List<String> after, Parts parts) {
+        // A run of spaces is one token, but each line break is a separate token.
+        int i = 0;
+        int j = 0;
+        while (i < before.size() || j < after.size()) {
+            Kind kind;
+            String token;
+            if (i < before.size() && j < after.size() && before.get(i).equals(after.get(j))) {
+                kind = Kind.UNCHANGED;
+                token = before.get(i++);
+                j++;
+            } else if (i < before.size() && Character.isWhitespace(before.get(i).charAt(0))) {
+                kind = Kind.REMOVED;
+                token = before.get(i++);
+            } else if (j < after.size() && Character.isWhitespace(after.get(j).charAt(0))) {
+                kind = Kind.ADDED;
+                token = after.get(j++);
+            } else {
+                return false;
+            }
+            if (parts != null) {
+                parts.add(kind, token);
+            }
+        }
+        return true;
     }
 
     private static boolean compareSubsequence(List<String> shorter, List<String> longer, Kind change, Parts parts) {

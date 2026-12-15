@@ -255,6 +255,8 @@ public final class CoreTests {
                 () -> withJournal(ChronicleDiffTests::movedEmoji));
         run("Chronicle Diff counts no word changes when adding and removing blank lines in a long entry",
                 () -> withJournal(ChronicleDiffTests::blankLinesInLongEntry));
+        run("Chronicle Diff highlights only the line breaks and spaces when joining lines in a long entry",
+                () -> withJournal(ChronicleDiffTests::joinedLinesInLongEntry));
         run("Chronicle Diff handles empty periods and rejects reversed dates",
                 () -> withJournal(ChronicleDiffTests::emptyAndInvalidDates));
         run("The diff marks added and removed words", CoreTests::wordDiff);
@@ -1472,6 +1474,8 @@ public final class CoreTests {
 
         // A large insertion followed by a replacement must not duplicate the partially matched text.
         assertReconstructs(oldText + " Gestern.", newText + "\n" + oldText + " Heute.");
+        // A word change after many spacing changes must also leave the fallback intact.
+        assertReconstructs(oldText, oldText.replace(' ', '\n').replace("Ende.", "Heute."));
     }
 
     private static void preserveUnchangedTextInLargeDiff() {

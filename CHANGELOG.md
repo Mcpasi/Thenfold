@@ -13,6 +13,7 @@
 - **Chronicle Diff** no longer counts an unchanged word as both added and removed when you add or remove ℹ️ next to it.
 - **Chronicle Diff** no longer counts a word as added and removed when you move an emoji past it, as in “Coffee ☕” → “☕ Coffee”.
 - **Chronicle Diff** now keeps unchanged words out of the totals when you add or remove many blank lines in a long entry.
+- **Chronicle Diff** now highlights only the changed spacing when you replace many line breaks with spaces in a long entry. The word counts stay the same.
 
 ## 0.0.11-alpha.1
 

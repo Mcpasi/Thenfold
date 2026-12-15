@@ -12,6 +12,10 @@ Edit: F-Droid has expanded point 6 of its quality guidelines; previously, 3 mont
 
 In this regard, Thenfold could not be resubmitted until `June 2027`, unless a verifiable user base can be demonstrated.
 
+Since my last submission, I have thoroughly familiarized myself with F-Droid and its guidelines. According to point 6 of the quality guidelines, a resubmission would typically only be possible in about six months; however, I have decided to submit again shortly. In doing so, I will rely on point 6.1 of the quality guidelines, which concerns demonstrating an existing user base. My repository currently has 6 stars and one fork, and there is also an ongoing discussion; it remains to be seen whether this will be sufficient.
+
+
+
 ## Thenfold Backup Data Repair
 
 Thenfold can now detect and repair corrupted data entries within your backups during the export process. While it may not always be possible to fix everything, Thenfold will provide feedback if an item cannot be repaired.

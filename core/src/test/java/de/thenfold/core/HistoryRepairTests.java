@@ -3,6 +3,8 @@ package de.thenfold.core;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -53,6 +55,28 @@ final class HistoryRepairTests {
             assert report.excludedFiles() == 0 && !report.canRepair();
         }
         rejectExportRepair(source, source.inspectExport().fingerprint());
+    }
+
+    static void serializedHistoryException(Path root) throws IOException {
+        Journal journal = twoEntries(root);
+        Files.write(root.resolve("source").resolve(ENTRY + "1.rev"), new byte[] {0});
+        try {
+            export(journal);
+            throw new AssertionError("A damaged journal was exported as complete.");
+        } catch (Journal.InvalidHistoryException damaged) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (ObjectOutputStream output = new ObjectOutputStream(bytes)) {
+                output.writeObject(damaged);
+            }
+            try (ObjectInputStream input = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+                HistoryReport copy = ((Journal.InvalidHistoryException) input.readObject()).report();
+                assert copy.status() == HistoryReport.Status.DAMAGED && copy.canRepair();
+                assert copy.versions() == 1 && copy.excludedFiles() == 1;
+                assert copy.fingerprint().equals(damaged.report().fingerprint());
+            } catch (ClassNotFoundException missing) {
+                throw new AssertionError("Could not read the serialized history exception.", missing);
+            }
+        }
     }
 
     static void repairVersion(Path root) throws IOException {

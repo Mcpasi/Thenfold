@@ -72,6 +72,8 @@ If Thenfold cannot safely check the source or verify even one version, it offers
 
 On Linux, use JDK 21, Android SDK Platform 36, Android SDK Build Tools 36.0.0, and Info-ZIP `zip`. The build script searches local installations. Set `JAVA_HOME` and `ANDROID_HOME` to select the JDK and Android SDK. Release and unsigned builds require JDK 21. Debug builds and tests also work with JDK 17. Thenfold runs on Android 9 and later.
 
+The compiler targets Java 11 and enables all `javac` lint checks. The standalone core JAR requires Java 11 or later. The app and its instrumentation tests compile against the Android SDK, and D8 converts their bytecode to DEX for the minimum Android version in the manifest.
+
 ```bash
 ./build.sh                         # Build the debug APK, then run the Java tests
 ./build.sh build                   # Build the debug APK and Java core

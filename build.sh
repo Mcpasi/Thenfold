@@ -39,6 +39,7 @@ export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }-XX:ActivePro
 
 project=$(cd -- "$(dirname -- "$0")" && pwd)
 local_tools="$project/../The_BlackShell/.tooling"
+java_target=11
 output="$project/build"
 mkdir -p "$output"
 exec 9>"$output/build.lock"
@@ -101,20 +102,23 @@ compile_core() {
     local -a sources
     collect_sources "$project/core/src/main/java"
     mkdir "$work/core"
-    javac --release 8 -encoding UTF-8 -d "$work/core" "${sources[@]}"
+    javac --release "$java_target" -Xlint:all -encoding UTF-8 -d "$work/core" "${sources[@]}"
     create_jar "$work/core" "$work/thenfold-core.jar"
 }
 
 find_sdk() {
-    local candidate tools_version=36.0.0
+    local candidate platform tools_version=36.0.0
     for candidate in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" \
         "$HOME/Android/Sdk" "$HOME/.buildozer/android/platform/android-sdk" \
         "$local_tools/android-sdk" /opt/android-sdk; do
         [[ -n $candidate ]] || continue
-        android_jar="$candidate/platforms/android-$target_api/android.jar"
+        platform="$candidate/platforms/android-$target_api"
+        android_jar="$platform/android.jar"
         sdk_tools="$candidate/build-tools/$tools_version"
         if [[ -f $android_jar && -x $sdk_tools/aapt2 && -x $sdk_tools/d8 && -x $sdk_tools/zipalign \
-            && -x $sdk_tools/apksigner && -f $sdk_tools/core-lambda-stubs.jar ]]; then
+            && -x $sdk_tools/apksigner && -f $platform/core-for-system-modules.jar ]]; then
+            # Name the SDK's Java stubs as the automatic module java.base for javac.
+            ln -sr "$platform/core-for-system-modules.jar" "$work/java.base.jar"
             return
         fi
     done
@@ -122,24 +126,34 @@ find_sdk() {
     exit 1
 }
 
+compile_android() {
+    local classes=$1 classpath=$2
+    shift 2
+    local -a sources
+    collect_sources "$@"
+    mkdir "$classes"
+    # Compile against Android's APIs without exposing the host JDK's desktop libraries.
+    javac -source "$java_target" -target "$java_target" -Xlint:all -encoding UTF-8 \
+        --system none --module-path "$work/java.base.jar" --add-modules java.base \
+        -classpath "$android_jar:$classpath" -d "$classes" "${sources[@]}"
+    create_jar "$classes" "$classes.jar"
+}
+
 build_apk() {
     local manifest="$project/app/src/main/AndroidManifest.xml"
     local target_api min_api sdk_tools android_jar key_store
-    local -a sources signer_args
+    local -a signer_args
     target_api=$(sed -n 's/.*android:targetSdkVersion="\([0-9][0-9]*\)".*/\1/p' "$manifest")
     min_api=$(sed -n 's/.*android:minSdkVersion="\([0-9][0-9]*\)".*/\1/p' "$manifest")
     find_sdk
 
-    mkdir "$work/generated" "$work/app" "$work/dex"
+    mkdir "$work/generated" "$work/dex"
     "$sdk_tools/aapt2" compile --dir "$project/app/src/main/res" -o "$work/resources.zip"
     # Keep the installable APK non-debuggable so run-as cannot read the private journal.
     "$sdk_tools/aapt2" link -I "$android_jar" --manifest "$manifest" --java "$work/generated" \
         -o "$work/unsigned.apk" "$work/resources.zip"
 
-    collect_sources "$project/app/src/main/java" "$work/generated"
-    javac -source 8 -target 8 -bootclasspath "$sdk_tools/core-lambda-stubs.jar:$android_jar" -encoding UTF-8 \
-        -classpath "$work/thenfold-core.jar" -d "$work/app" "${sources[@]}"
-    create_jar "$work/app" "$work/app.jar"
+    compile_android "$work/app" "$work/thenfold-core.jar" "$project/app/src/main/java" "$work/generated"
     "$sdk_tools/d8" --lib "$android_jar" --min-api "$min_api" --thread-count 1 \
         --output "$work/dex" "$work/app.jar" "$work/thenfold-core.jar"
     add_dex "$work/dex" "$work/unsigned.apk"
@@ -172,13 +186,9 @@ build_android_test_apk() {
     local android_jar=$1 sdk_tools=$2 min_api=$3 target_api=$4
     shift 4
     local test_dir="$project/app/src/androidTest"
-    local -a sources
 
-    mkdir "$work/android-tests" "$work/android-test-dex"
-    collect_sources "$test_dir/java"
-    javac -source 8 -target 8 -bootclasspath "$sdk_tools/core-lambda-stubs.jar:$android_jar" -encoding UTF-8 \
-        -classpath "$work/app.jar:$work/thenfold-core.jar" -d "$work/android-tests" "${sources[@]}"
-    create_jar "$work/android-tests" "$work/android-tests.jar"
+    mkdir "$work/android-test-dex"
+    compile_android "$work/android-tests" "$work/app.jar:$work/thenfold-core.jar" "$test_dir/java"
     "$sdk_tools/d8" --lib "$android_jar" --classpath "$work/app.jar" --classpath "$work/thenfold-core.jar" \
         --min-api "$min_api" --thread-count 1 --output "$work/android-test-dex" "$work/android-tests.jar"
     "$sdk_tools/aapt2" link -I "$android_jar" --manifest "$test_dir/AndroidManifest.xml" \
@@ -192,7 +202,7 @@ run_tests() {
     local -a sources
     collect_sources "$project/core/src/test/java"
     mkdir "$work/tests"
-    javac --release 8 -encoding UTF-8 -classpath "$work/core" -d "$work/tests" "${sources[@]}"
+    javac --release "$java_target" -Xlint:all -encoding UTF-8 -classpath "$work/core" -d "$work/tests" "${sources[@]}"
     java -ea -classpath "$work/core:$work/tests" de.thenfold.core.CoreTests
 }
 

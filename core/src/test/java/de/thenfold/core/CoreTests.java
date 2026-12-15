@@ -169,6 +169,8 @@ public final class CoreTests {
         run("An empty backup can be imported", CoreTests::importEmptyHistory);
         run("History reports count checked versions, reflections and shared photos",
                 () -> withJournal(HistoryRepairTests::completeReports));
+        run("A serialized history exception preserves its repair report",
+                () -> withJournal(HistoryRepairTests::serializedHistoryException));
         run("Repair keeps intact chains and their exact reflections in a separate backup",
                 () -> withJournal(HistoryRepairTests::repairVersion));
         run("Repacked records cannot be moved to another entry without detection",

@@ -1,7 +1,11 @@
 package de.thenfold.core;
 
+import java.io.Serializable;
+
 /** The result of checking a history. Counts describe only the records that can stay together. */
-public final class HistoryReport {
+public final class HistoryReport implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     public enum Status { COMPLETE, DAMAGED, UNSAFE }
 
     private final Status status;

@@ -11,7 +11,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
-import java.nio.channels.FileLock;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
@@ -468,8 +467,9 @@ public final class Journal {
     private <T> T withWriteLock(WriteOperation<T> operation) throws IOException {
         synchronized (WRITE_LOCK) {
             try (FileChannel lockChannel = FileChannel.open(lockFile,
-                    StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-                 FileLock ignored = lockChannel.lock()) {
+                    StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
+                // Closing this dedicated channel releases the lock even if the operation fails.
+                lockChannel.lock();
                 return operation.run();
             }
         }
@@ -660,30 +660,40 @@ public final class Journal {
     }
 
     static class InvalidRecordException extends IOException {
+        private static final long serialVersionUID = 3823468450941721866L;
+
         private InvalidRecordException(String message) {
             super(message);
         }
     }
 
     private static final class InvalidRevisionSignatureException extends InvalidRecordException {
+        private static final long serialVersionUID = -7651606071145120567L;
+
         private InvalidRevisionSignatureException() {
             super("Invalid revision format.");
         }
     }
 
     private static final class InvalidRevisitHeaderException extends InvalidRecordException {
+        private static final long serialVersionUID = -6400451607159124359L;
+
         private InvalidRevisitHeaderException() {
             super("Invalid revisit format.");
         }
     }
 
     public static final class ConflictException extends IOException {
+        private static final long serialVersionUID = 4489248958235784197L;
+
         private ConflictException() {
             super("The entry was changed after this revision.");
         }
     }
 
     public static final class InvalidHistoryException extends IOException {
+        private static final long serialVersionUID = -339612963588917602L;
+
         private final HistoryReport report;
 
         private InvalidHistoryException(HistoryReport report) {
@@ -697,6 +707,8 @@ public final class Journal {
     }
 
     public static final class HistoryConflictException extends IOException {
+        private static final long serialVersionUID = -7339481308272336205L;
+
         HistoryConflictException() {
             super("The backup and the journal contain different data for the same record.");
         }

@@ -13,10 +13,10 @@ Repo: https://github.com/Mcpasi/Thenfold.git
 Binaries: https://github.com/Mcpasi/Thenfold/releases/download/%v/thenfold-%v-release.apk
 
 Builds:
-  - versionName: 0.0.11-alpha.1
-    versionCode: 11
+  - versionName: 0.0.12-alpha.1
+    versionCode: 12
     disable: This release stored the local build time in classes.dex ZIP metadata.
-    commit: 45f37a06f34b9da5845563229eebfc62a85ce161
+    commit: ff27ec625e8c6a30c128fad2eca4f383782717e1
     sudo:
       - apt-get update
       - apt-get install -y --no-install-recommends zip
@@ -28,5 +28,5 @@ AllowedAPKSigningKeys: c2bec95561501edfd84e00edbb6d348422aefc76a503e5da0b1ce4665
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
 UpdateCheckData: 'app/src/main/AndroidManifest.xml|android:versionCode="([0-9]+)"|.|android:versionName="([^"]+)"'
-CurrentVersion: 0.0.11-alpha.1
-CurrentVersionCode: 11
+CurrentVersion: 0.0.12-alpha.1
+CurrentVersionCode: 12

@@ -34,9 +34,11 @@ cpu=${affinity%%[-,]*}
 if [[ $affinity != "$cpu" ]]; then
     exec taskset -c "$cpu" bash "$0" "$@"
 fi
+export LC_ALL=C.UTF-8 TZ=UTC
 export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }-XX:ActiveProcessorCount=1 -XX:+UseSerialGC"
 
 project=$(cd -- "$(dirname -- "$0")" && pwd)
+local_tools="$project/../The_BlackShell/.tooling"
 output="$project/build"
 mkdir -p "$output"
 exec 9>"$output/build.lock"
@@ -44,50 +46,89 @@ flock -x 9
 work=$(mktemp -d "$output/work.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
-compile_core() {
-    local -a sources
-    mapfile -d '' -t sources < <(find "$project/core/src/main/java" -name '*.java' -print0)
-    mkdir "$work/core"
-    javac --release 8 -encoding UTF-8 -d "$work/core" "${sources[@]}"
-    jar --create --file "$work/thenfold-core.jar" -C "$work/core" .
-}
-
-find_sdk() {
-    local candidate
-    for candidate in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" \
-        "$HOME/Android/Sdk" "$HOME/.buildozer/android/platform/android-sdk" \
-        "$project/../The_BlackShell/.tooling/android-sdk" /opt/android-sdk; do
-        if [[ -n $candidate && -f $candidate/platforms/android-$target_api/android.jar ]]; then
-            sdk=$candidate
+select_jdk() {
+    local candidate compiler
+    compiler=$(command -v javac || true)
+    if [[ -n $compiler ]]; then
+        compiler=$(readlink -f "$compiler")
+    fi
+    for candidate in "${JAVA_HOME:-}" "${compiler%/bin/javac}" /usr/lib/jvm/java-21-openjdk* "$local_tools/jdk-21"; do
+        if [[ -n $candidate && -x $candidate/bin/javac && -r $candidate/release ]] \
+                && grep -q '^JAVA_VERSION="21[."]' "$candidate/release"; then
+            export JAVA_HOME="$candidate" PATH="$candidate/bin:$PATH"
             return
         fi
     done
-    printf 'Android SDK platform %s is missing. Set ANDROID_HOME to the SDK path.\n' "$target_api" >&2
-    exit 1
+    # Debug builds and tests can still use the existing JDK on PATH.
+    if [[ $mode == unsigned || $mode == release ]]; then
+        printf 'Reproducible release builds require JDK 21. Set JAVA_HOME to its installation directory.\n' >&2
+        exit 1
+    fi
 }
 
-find_build_tools() {
-    local candidate
-    while IFS= read -r candidate; do
-        if [[ -x $candidate/aapt2 && -x $candidate/d8 && -x $candidate/zipalign \
-            && -x $candidate/apksigner && -f $candidate/core-lambda-stubs.jar ]]; then
-            sdk_tools=$candidate
+collect_sources() {
+    find "$@" -name '*.java' -print0 | sort -z > "$work/sources"
+    mapfile -d '' -t sources < "$work/sources"
+}
+
+create_jar() (
+    # Omit the JDK-specific Created-By header and the filesystem's directory order.
+    cd "$1"
+    local -a classes
+    find . -name '*.class' -print0 | sort -z > "$work/classes"
+    mapfile -d '' -t classes < "$work/classes"
+    jar --create --file "$2" --no-manifest --date=1980-01-01T00:00:02Z "${classes[@]}"
+)
+
+add_dex() (
+    # APK signatures cover ZIP timestamps, file modes and extra fields such as UID/GID.
+    cd "$1"
+    chmod 0644 classes*.dex
+    touch -t 198001010000.00 classes*.dex
+    ZIP= ZIPOPT= zip -qX "$2" classes*.dex
+)
+
+sign_apk() {
+    local aligned=$1 signed=$2
+    shift 2
+    # Keep zipalign's bytes intact for signature copying. Android 9+ needs no v1 files.
+    "$sdk_tools/apksigner" sign "$@" --alignment-preserved true \
+        --v1-signing-enabled false --v4-signing-enabled false --out "$signed" "$aligned"
+    "$sdk_tools/apksigner" verify "$signed"
+}
+
+compile_core() {
+    local -a sources
+    collect_sources "$project/core/src/main/java"
+    mkdir "$work/core"
+    javac --release 8 -encoding UTF-8 -d "$work/core" "${sources[@]}"
+    create_jar "$work/core" "$work/thenfold-core.jar"
+}
+
+find_sdk() {
+    local candidate tools_version=36.0.0
+    for candidate in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" \
+        "$HOME/Android/Sdk" "$HOME/.buildozer/android/platform/android-sdk" \
+        "$local_tools/android-sdk" /opt/android-sdk; do
+        [[ -n $candidate ]] || continue
+        android_jar="$candidate/platforms/android-$target_api/android.jar"
+        sdk_tools="$candidate/build-tools/$tools_version"
+        if [[ -f $android_jar && -x $sdk_tools/aapt2 && -x $sdk_tools/d8 && -x $sdk_tools/zipalign \
+            && -x $sdk_tools/apksigner && -f $sdk_tools/core-lambda-stubs.jar ]]; then
             return
         fi
-    done < <(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d -print | sort -Vr)
-    printf 'Android SDK Build Tools are missing from %s.\n' "$sdk" >&2
+    done
+    printf 'Set ANDROID_HOME to an SDK with platform %s and Build Tools %s.\n' "$target_api" "$tools_version" >&2
     exit 1
 }
 
 build_apk() {
     local manifest="$project/app/src/main/AndroidManifest.xml"
-    local target_api min_api sdk sdk_tools android_jar key_store
+    local target_api min_api sdk_tools android_jar key_store
     local -a sources signer_args
     target_api=$(sed -n 's/.*android:targetSdkVersion="\([0-9][0-9]*\)".*/\1/p' "$manifest")
     min_api=$(sed -n 's/.*android:minSdkVersion="\([0-9][0-9]*\)".*/\1/p' "$manifest")
     find_sdk
-    find_build_tools
-    android_jar="$sdk/platforms/android-$target_api/android.jar"
 
     mkdir "$work/generated" "$work/app" "$work/dex"
     "$sdk_tools/aapt2" compile --dir "$project/app/src/main/res" -o "$work/resources.zip"
@@ -95,13 +136,13 @@ build_apk() {
     "$sdk_tools/aapt2" link -I "$android_jar" --manifest "$manifest" --java "$work/generated" \
         -o "$work/unsigned.apk" "$work/resources.zip"
 
-    mapfile -d '' -t sources < <(find "$project/app/src/main/java" "$work/generated" -name '*.java' -print0)
+    collect_sources "$project/app/src/main/java" "$work/generated"
     javac -source 8 -target 8 -bootclasspath "$sdk_tools/core-lambda-stubs.jar:$android_jar" -encoding UTF-8 \
         -classpath "$work/thenfold-core.jar" -d "$work/app" "${sources[@]}"
-    jar --create --file "$work/app.jar" -C "$work/app" .
+    create_jar "$work/app" "$work/app.jar"
     "$sdk_tools/d8" --lib "$android_jar" --min-api "$min_api" --thread-count 1 \
         --output "$work/dex" "$work/app.jar" "$work/thenfold-core.jar"
-    (cd "$work/dex" && zip -q "$work/unsigned.apk" classes*.dex)
+    add_dex "$work/dex" "$work/unsigned.apk"
     "$sdk_tools/zipalign" -f 4 "$work/unsigned.apk" "$work/aligned.apk"
 
     if [[ $mode == unsigned ]]; then
@@ -120,9 +161,7 @@ build_apk() {
         fi
         signer_args=(--ks "$key_store" --ks-key-alias androiddebugkey --ks-pass pass:android)
     fi
-    "$sdk_tools/apksigner" sign "${signer_args[@]}" --v4-signing-enabled false \
-        --out "$work/$apk_name" "$work/aligned.apk"
-    "$sdk_tools/apksigner" verify "$work/$apk_name"
+    sign_apk "$work/aligned.apk" "$work/$apk_name" "${signer_args[@]}"
 
     if [[ $mode == android-test-apk ]]; then
         build_android_test_apk "$android_jar" "$sdk_tools" "$min_api" "$target_api" "${signer_args[@]}"
@@ -136,30 +175,29 @@ build_android_test_apk() {
     local -a sources
 
     mkdir "$work/android-tests" "$work/android-test-dex"
-    mapfile -d '' -t sources < <(find "$test_dir/java" -name '*.java' -print0)
+    collect_sources "$test_dir/java"
     javac -source 8 -target 8 -bootclasspath "$sdk_tools/core-lambda-stubs.jar:$android_jar" -encoding UTF-8 \
         -classpath "$work/app.jar:$work/thenfold-core.jar" -d "$work/android-tests" "${sources[@]}"
-    jar --create --file "$work/android-tests.jar" -C "$work/android-tests" .
+    create_jar "$work/android-tests" "$work/android-tests.jar"
     "$sdk_tools/d8" --lib "$android_jar" --classpath "$work/app.jar" --classpath "$work/thenfold-core.jar" \
         --min-api "$min_api" --thread-count 1 --output "$work/android-test-dex" "$work/android-tests.jar"
     "$sdk_tools/aapt2" link -I "$android_jar" --manifest "$test_dir/AndroidManifest.xml" \
         --min-sdk-version "$min_api" --target-sdk-version "$target_api" -o "$work/tests-unsigned.apk"
-    (cd "$work/android-test-dex" && zip -q "$work/tests-unsigned.apk" classes*.dex)
+    add_dex "$work/android-test-dex" "$work/tests-unsigned.apk"
     "$sdk_tools/zipalign" -f 4 "$work/tests-unsigned.apk" "$work/tests-aligned.apk"
-    "$sdk_tools/apksigner" sign "$@" --v4-signing-enabled false \
-        --out "$work/thenfold-android-tests.apk" "$work/tests-aligned.apk"
-    "$sdk_tools/apksigner" verify "$work/thenfold-android-tests.apk"
+    sign_apk "$work/tests-aligned.apk" "$work/thenfold-android-tests.apk" "$@"
 }
 
 run_tests() {
     local -a sources
-    mapfile -d '' -t sources < <(find "$project/core/src/test/java" -name '*.java' -print0)
+    collect_sources "$project/core/src/test/java"
     mkdir "$work/tests"
     javac --release 8 -encoding UTF-8 -classpath "$work/core" -d "$work/tests" "${sources[@]}"
     java -ea -classpath "$work/core:$work/tests" de.thenfold.core.CoreTests
 }
 
 printf 'Using CPU %s with one worker.\n' "$cpu"
+select_jdk
 compile_core
 if [[ $mode == test ]]; then
     run_tests

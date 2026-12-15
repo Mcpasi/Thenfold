@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   verify:
-    name: Debug APK and core tests
+    name: Android builds and core tests
     if: github.event.deleted != true
     runs-on: ubuntu-24.04
     env:
@@ -24,12 +24,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Java 17
+      - name: Set up Java 21
         id: java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       # GitHub Actions expressions compare strings case-insensitively.
       - name: Check for main branch
@@ -42,10 +42,24 @@ jobs:
       - name: Build debug APK
         id: build
         if: steps.branch.outputs.build_debug_apk == 'true'
-        run: ./build.sh build
+        run: |
+          if [ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ] || [ ! -x "$ANDROID_HOME/build-tools/36.0.0/d8" ]; then
+            sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          fi
+          ./build.sh build
+
+      - name: Run core tests and compare two unsigned builds
+        if: steps.build.outcome == 'success'
+        run: |
+          ./build.sh unsigned
+          second=$(mktemp -d "$RUNNER_TEMP/thenfold.XXXXXX")
+          cp -R app core build.sh "$second/"
+          (umask 077; TZ=Pacific/Honolulu ZIP=-0 ZIPOPT=-0 "$second/build.sh" unsigned)
+          cmp build/thenfold-release-unsigned.apk "$second/build/thenfold-release-unsigned.apk"
+          cmp build/thenfold-core.jar "$second/build/thenfold-core.jar"
 
       - name: Run Java core tests
-        if: ${{ !cancelled() && steps.java.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.java.outcome == 'success' && steps.build.outcome != 'success' }}
         run: ./build.sh test
 
       - name: Upload debug APK

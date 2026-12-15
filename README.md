@@ -70,15 +70,19 @@ If Thenfold cannot safely check the source or verify even one version, it offers
 
 ## Building and testing
 
-To build on Linux, you need JDK 17 or later, Android SDK Platform 36, and Android SDK Build Tools that include `aapt2`, `d8`, `zipalign`, and `apksigner`. The build script looks for a local SDK installation. Set `ANDROID_HOME` to use a specific SDK path. Thenfold runs on Android 9 and later.
+On Linux, use JDK 21, Android SDK Platform 36, Android SDK Build Tools 36.0.0, and Info-ZIP `zip`. The build script searches local installations. Set `JAVA_HOME` and `ANDROID_HOME` to select the JDK and Android SDK. Release and unsigned builds require JDK 21. Debug builds and tests also work with JDK 17. Thenfold runs on Android 9 and later.
 
 ```bash
-./build.sh        # Build the APK, then run the Java tests
-./build.sh build  # Build the APK and Java core
-./build.sh test   # Run the Java tests without the Android SDK
+./build.sh                         # Build the debug APK, then run the Java tests
+./build.sh build                   # Build the debug APK and Java core
+./build.sh test                    # Run the Java tests without the Android SDK
+./build.sh unsigned                # Build the unsigned release APK and run the Java tests
+./build.sh release KEYSTORE ALIAS  # Sign the release APK and run the Java tests
 ```
 
-The APK is signed with a local debug key and is available at `build/thenfold-debug.apk`. The `build/thenfold-core.jar` file contains the models, storage, password protection, recap scheduling, version comparisons, and Chronicle Diff for the JVM. The Android UI, photo picker, and notification delivery live in `app`. The platform-independent Java code and its tests live in `core`. The app version is set in the [Android manifest](app/src/main/AndroidManifest.xml).
+The default build signs `build/thenfold-debug.apk` with a local debug key. The `build/thenfold-core.jar` file contains the models, storage, password protection, recap scheduling, version comparisons, and Chronicle Diff for the JVM. The Android UI, photo picker, and notification delivery live in `app`. The platform-independent Java code and its tests live in `core`. The app version is set in the [Android manifest](app/src/main/AndroidManifest.xml).
+
+Both release commands build the same unsigned APK. The `unsigned` command saves it as `build/thenfold-release-unsigned.apk` without using a keystore. The `release` command signs it and saves `build/thenfold-release.apk`. For GitHub Releases, use the manifest's version name as the tag and upload the signed file as `thenfold-<versionName>-release.apk`.
 
 To test share-card rendering, history backups, and Chronicle Diff on an Android emulator or test device, build and install both APKs. The Chronicle Diff test checks the screen in both English and German.
 

@@ -1,6 +1,8 @@
 ## Current status of the F-Droid submission
 
-I submitted Thenfold to F-Droid on `2026-12-11`. A response from the maintainer, Licaon_Kter, followed shortly thereafter; my merge request was closed with a reference to point 6 of the quality guidelines. Additionally, my separate build pipeline was flagged as an issue. I will not be adjusting this for the time being, as F-Droid’s documentation states that the platform can generate its own signing key to sign my unsigned APK.
+I submitted Thenfold to F-Droid on `2026-12-11`. The maintainer, Licaon_Kter, closed the merge request with a reference to point 6 of the quality guidelines and raised a concern about the separate build pipeline.
+
+The [F-Droid recipe](metadata/de.thenfold.android.yml) now uses [developer-signed releases](https://f-droid.org/en/docs/Reproducible_Builds/). It asks F-Droid to rebuild Thenfold from source without signing it and verify the signed APK from GitHub against that build and the expected signing certificate. Only the original GitHub APK is eligible for publication if verification succeeds.
 
 [Link to the merge request](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/61759)
 

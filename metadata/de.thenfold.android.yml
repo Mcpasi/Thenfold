@@ -10,26 +10,23 @@ AutoName: Thenfold
 
 RepoType: git
 Repo: https://github.com/Mcpasi/Thenfold.git
+Binaries: https://github.com/Mcpasi/Thenfold/releases/download/%v/thenfold-%v-release.apk
 
 Builds:
   - versionName: 0.0.11-alpha.1
     versionCode: 11
+    disable: This release stored the local build time in classes.dex ZIP metadata.
     commit: 45f37a06f34b9da5845563229eebfc62a85ce161
     sudo:
       - apt-get update
       - apt-get install -y --no-install-recommends zip
     init: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
     output: build/thenfold-release-unsigned.apk
-    prebuild:
-      - grep -Fxq '    unsigned)' build.sh || sed -i '/^    if \[\[ \$mode == release
-        \]\]; then$/i\    mv -- "$work/aligned.apk" "$work/$apk_name"\n    return'
-        build.sh
-      - grep -Fxq -e '    unsigned)' -e '    mv -- "$work/aligned.apk" "$work/$apk_name"'
-        build.sh
-    build: if grep -Fxq '    unsigned)' build.sh; then ./build.sh unsigned; else ./build.sh
-      check; mv -- build/thenfold-debug.apk build/thenfold-release-unsigned.apk; fi
+    build: ./build.sh unsigned
 
+AllowedAPKSigningKeys: c2bec95561501edfd84e00edbb6d348422aefc76a503e5da0b1ce46655e05fab
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
+UpdateCheckData: 'app/src/main/AndroidManifest.xml|android:versionCode="([0-9]+)"|.|android:versionName="([^"]+)"'
 CurrentVersion: 0.0.11-alpha.1
 CurrentVersionCode: 11

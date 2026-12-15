@@ -15,11 +15,11 @@ Binaries: https://github.com/Mcpasi/Thenfold/releases/download/%v/thenfold-%v-re
 Builds:
   - versionName: 0.0.12-alpha.1
     versionCode: 12
-    disable: This release stored the local build time in classes.dex ZIP metadata.
     commit: ff27ec625e8c6a30c128fad2eca4f383782717e1
     sudo:
       - apt-get update
       - apt-get install -y --no-install-recommends zip
+      - apt-get install -y -t trixie openjdk-21-jdk-headless
     init: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
     output: build/thenfold-release-unsigned.apk
     build: ./build.sh unsigned

@@ -432,6 +432,18 @@ final class HistoryRepairTests {
         assert report.versions() == 0 && report.excludedFiles() == 2;
     }
 
+    static void allEntriesNested(Path root) throws IOException {
+        Journal source = new Journal(root, CLOCK);
+        source.save(FIRST, 0, "One", PhotoEdit.KEEP);
+        source.saveRevisit(FIRST, 1, UUID.randomUUID(), "Still here");
+        Path nested = Files.createDirectory(root.resolve("entries/entries"));
+        Files.move(root.resolve(ENTRY), nested.resolve(FIRST.toString()));
+
+        HistoryReport report = rejectedExport(source);
+        assert report.status() == HistoryReport.Status.UNSAFE && !report.canRepair();
+        assert report.versions() == 0 && report.excludedFiles() == 2;
+    }
+
     static void nestedEntryFolder(Path root) throws IOException {
         misplacedEntryFolder(root, "entries/" + OTHER + "/");
     }
@@ -658,6 +670,7 @@ final class HistoryRepairTests {
         assertUnsafe(target, oversized.array());
         Map<String, byte[]> files = unpack(complete);
         for (String invalid : new String[] {"entries/../1.rev", "entries/broken/", "entries/broken/notes.txt",
+                "entries/entries/subfolder/1.rev", "entries/entries/" + FIRST + "/notes.txt",
                 "unrelated/1.rev", FIRST + "/notes.txt"}) {
             files.put(invalid, new byte[0]);
             assertUnsafe(target, pack(files));

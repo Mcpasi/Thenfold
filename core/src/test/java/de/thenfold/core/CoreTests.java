@@ -205,6 +205,10 @@ public final class CoreTests {
                 () -> withJournal(root -> HistoryRepairTests.misplacedEntryFolder(root, "")));
         run("Export and import repair skip an entry folder misplaced inside the photos folder",
                 () -> withJournal(root -> HistoryRepairTests.misplacedEntryFolder(root, "photos/")));
+        run("A journal with all entries under entries/entries cannot be exported as empty",
+                () -> withJournal(HistoryRepairTests::allEntriesNested));
+        run("Export and import repair skip entries inside a second entries folder",
+                () -> withJournal(root -> HistoryRepairTests.misplacedEntryFolder(root, "entries/entries/")));
         run("Export and import repair skip an entry folder nested inside another entry",
                 () -> withJournal(HistoryRepairTests::nestedEntryFolder));
         run("Export and import repair skip an entry folder inside another entry's revisits folder",

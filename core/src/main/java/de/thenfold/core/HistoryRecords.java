@@ -163,8 +163,12 @@ final class HistoryRecords {
     }
 
     private void checkNestedEntry(Path file, UUID enclosingId) throws IOException {
-        if (enclosingId != null && Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS) && entryId(file) != null) {
-            // Count one level of nested records without assigning them to the enclosing entry.
+        // A second entries folder has no entry ID of its own.
+        if (enclosingId == null && !candidateName(file.getParent()).equals("entries")) {
+            return;
+        }
+        if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS) && entryId(file) != null) {
+            // Count one level of misplaced records without assigning them to an entry.
             checkEntry(file, null);
         }
     }

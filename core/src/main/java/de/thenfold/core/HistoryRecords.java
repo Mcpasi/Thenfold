@@ -119,8 +119,13 @@ final class HistoryRecords {
                 String name = candidateName(file);
                 if (name.equals("revisits")) {
                     revisitFolders.add(file);
+                    continue;
                 }
                 if (!hasRecordExtension(name)) {
+                    if (id != null && Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS) && entryId(file) != null) {
+                        // Count one level of nested records without assigning them to the enclosing entry.
+                        checkEntry(file, null);
+                    }
                     continue;
                 }
                 candidates.add(file);

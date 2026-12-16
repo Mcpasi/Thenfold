@@ -432,6 +432,10 @@ final class HistoryRepairTests {
         assert report.versions() == 0 && report.excludedFiles() == 2;
     }
 
+    static void nestedEntryFolder(Path root) throws IOException {
+        misplacedEntryFolder(root, "entries/" + OTHER + "/");
+    }
+
     static void misplacedEntryFolder(Path root, String parent) throws IOException {
         Journal source = new Journal(root.resolve("source"), CLOCK);
         source.save(FIRST, 0, "One", PhotoEdit.KEEP);
@@ -655,7 +659,8 @@ final class HistoryRepairTests {
             assertUnsafe(target, pack(files));
             files.remove(invalid);
         }
-        for (String invalid : new String[] {"../broken.rev", "subfolder/broken.rev", "broken.txt"}) {
+        for (String invalid : new String[] {"../broken.rev", "subfolder/broken.rev", OTHER + "/notes.txt",
+                "broken.txt"}) {
             files.put(ENTRY + invalid, new byte[0]);
             assertUnsafe(target, pack(files));
             files.remove(ENTRY + invalid);

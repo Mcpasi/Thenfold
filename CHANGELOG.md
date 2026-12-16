@@ -12,6 +12,7 @@
 - Revisit now rejects blank reflections made up of invisible combining grapheme joiners (U+034F), even when mixed with whitespace.
 - Revisit now treats invisible emoji tags as blank input when they appear alone or with whitespace. Complete flag emoji are saved unchanged.
 - Revisit no longer asks you to discard a blank reflection when you go back or open a memory recap, even if spaces or line breaks remain after you delete the text.
+- Fixed a crash on Android 10 when starting Thenfold or opening a password form.
 
 ## 0.0.12-alpha.1
 

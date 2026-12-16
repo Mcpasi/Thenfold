@@ -408,7 +408,7 @@ public final class MainActivity extends Activity {
             getWindow().setFlags(secure ? WindowManager.LayoutParams.FLAG_SECURE : 0,
                     WindowManager.LayoutParams.FLAG_SECURE);
             ui.setSecure(secure);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 shell.setImportantForContentCapture(secure ? View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
                         : View.IMPORTANT_FOR_CONTENT_CAPTURE_AUTO);
             }

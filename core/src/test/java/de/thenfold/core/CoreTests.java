@@ -115,7 +115,9 @@ public final class CoreTests {
         run("Reflections reject text containing only invisible direction marks",
                 CoreTests::rejectRevisitWithOnlyDirectionMarks);
         run("Reflections reject text containing only invisible joiners",
-                CoreTests::rejectRevisitWithOnlyJoiners);
+                () -> rejectRevisitWithOnlyJoiners("\u2060\u200C\u200D", "می\u200Cبینم 👩\u200D💻\u2060!"));
+        run("Reflections reject combining grapheme joiners alone or with whitespace",
+                () -> rejectRevisitWithOnlyJoiners("\u034F", "Back at the cafe\u034F\u0301."));
         run("Reflections reject text containing only variation selectors",
                 CoreTests::rejectRevisitWithOnlyVariationSelectors);
         run("A backup restores the full history on a new device", CoreTests::restoreHistory);
@@ -978,14 +980,13 @@ public final class CoreTests {
         });
     }
 
-    private static void rejectRevisitWithOnlyJoiners() throws IOException {
+    private static void rejectRevisitWithOnlyJoiners(String joiners, String reflection) throws IOException {
         withJournal(directory -> {
             UUID entry = UUID.randomUUID();
             UUID revisitId = UUID.randomUUID();
             Journal journal = journal(directory, FIRST_DATE);
             journal.save(entry, 0, "Gedanke", PhotoEdit.KEEP);
 
-            String joiners = "\u2060\u200C\u200D";
             for (char joiner : joiners.toCharArray()) {
                 expect(IllegalArgumentException.class,
                         () -> journal.saveRevisit(entry, 1, revisitId, String.valueOf(joiner)));
@@ -994,7 +995,6 @@ public final class CoreTests {
                     () -> journal.saveRevisit(entry, 1, revisitId, " \t" + joiners + "\n"));
             assert journal.revisits(entry).isEmpty();
 
-            String reflection = "می\u200Cبینم 👩\u200D💻\u2060!";
             journal.saveRevisit(entry, 1, revisitId, reflection);
             assert journal(directory, SECOND_DATE).revisits(entry).get(0).text().equals(reflection);
         });

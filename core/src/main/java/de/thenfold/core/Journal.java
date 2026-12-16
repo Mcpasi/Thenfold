@@ -386,7 +386,7 @@ public final class Journal {
      */
     public static boolean hasRevisitText(String text) {
         return text.codePoints().anyMatch(codePoint -> isNonWhitespace(codePoint)
-                && codePoint != '\u00AD'
+                && codePoint != '\u00AD' && codePoint != '\u034F'
                 && !(codePoint >= '\u200B' && codePoint <= '\u200D')
                 && codePoint != '\u2060' && codePoint != '\uFEFF' && !isBidiControl(codePoint)
                 && !UnicodeCharacters.isVariationSelector(codePoint));

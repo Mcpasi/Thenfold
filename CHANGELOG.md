@@ -9,6 +9,7 @@
 - Export now warns you if one entry folder is inside another. During export or when importing a backup with checksums, **Repair a copy** skips the nested folder and keeps the verified versions, reflections, and photos of the outer entry.
 - Export now warns you if an entry folder is inside another entry's `revisits` folder. During export or when importing a backup with checksums, **Repair a copy** skips the misplaced entry and keeps the other entry's verified versions, reflections, and photos.
 - Export now warns you if entries are stored under `entries/entries`, even if the backup would otherwise be empty. During export or when importing a backup with checksums, **Repair a copy** skips the misplaced entries and keeps the other verified entries, reflections, and photos.
+- Revisit now rejects blank reflections made up of invisible combining grapheme joiners (U+034F), even when mixed with whitespace.
 
 ## 0.0.12-alpha.1
 

@@ -6,6 +6,7 @@
 
 - Export now warns you if an entry folder is inside `photos` instead of `entries`. During export or when importing a backup with checksums, **Repair a copy** skips the misplaced folder and keeps the other verified entries, reflections, and photos.
 - Export now warns you if one entry folder is inside another. During export or when importing a backup with checksums, **Repair a copy** skips the nested folder and keeps the verified versions, reflections, and photos of the outer entry.
+- Export now warns you if an entry folder is inside another entry's `revisits` folder. During export or when importing a backup with checksums, **Repair a copy** skips the misplaced entry and keeps the other entry's verified versions, reflections, and photos.
 
 ## 0.0.12-alpha.1
 

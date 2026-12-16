@@ -436,6 +436,10 @@ final class HistoryRepairTests {
         misplacedEntryFolder(root, "entries/" + OTHER + "/");
     }
 
+    static void entryFolderInRevisits(Path root) throws IOException {
+        misplacedEntryFolder(root, "entries/" + OTHER + "/revisits/");
+    }
+
     static void misplacedEntryFolder(Path root, String parent) throws IOException {
         Journal source = new Journal(root.resolve("source"), CLOCK);
         source.save(FIRST, 0, "One", PhotoEdit.KEEP);
@@ -666,7 +670,8 @@ final class HistoryRepairTests {
             files.remove(ENTRY + invalid);
         }
         String folder = ENTRY + "revisits/";
-        for (String invalid : new String[] {"../broken.revisit", "subfolder/broken.revisit", "broken.txt"}) {
+        for (String invalid : new String[] {"../broken.revisit", "subfolder/broken.revisit", OTHER + "/notes.txt",
+                "broken.txt"}) {
             files.put(folder + invalid, new byte[0]);
             assertUnsafe(target, pack(files));
             files.remove(folder + invalid);

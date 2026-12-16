@@ -122,10 +122,7 @@ final class HistoryRecords {
                     continue;
                 }
                 if (!hasRecordExtension(name)) {
-                    if (id != null && Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS) && entryId(file) != null) {
-                        // Count one level of nested records without assigning them to the enclosing entry.
-                        checkEntry(file, null);
-                    }
+                    checkNestedEntry(file, id);
                     continue;
                 }
                 candidates.add(file);
@@ -165,6 +162,13 @@ final class HistoryRecords {
         }
     }
 
+    private void checkNestedEntry(Path file, UUID enclosingId) throws IOException {
+        if (enclosingId != null && Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS) && entryId(file) != null) {
+            // Count one level of nested records without assigning them to the enclosing entry.
+            checkEntry(file, null);
+        }
+    }
+
     private void checkRevisits(Path folder, UUID id, String prefix, int last) throws IOException {
         if (Files.isSymbolicLink(folder)) {
             throw new IOException("Unexpected link in the journal.");
@@ -174,6 +178,7 @@ final class HistoryRecords {
             for (Path file : files) {
                 String name = candidateName(file);
                 if (!hasRecordExtension(name)) {
+                    checkNestedEntry(file, id);
                     continue;
                 }
                 candidates.add(file);

@@ -207,6 +207,8 @@ public final class CoreTests {
                 () -> withJournal(root -> HistoryRepairTests.misplacedEntryFolder(root, "photos/")));
         run("Export and import repair skip an entry folder nested inside another entry",
                 () -> withJournal(HistoryRepairTests::nestedEntryFolder));
+        run("Export and import repair skip an entry folder inside another entry's revisits folder",
+                () -> withJournal(HistoryRepairTests::entryFolderInRevisits));
         run("Renaming the entire photos folder still allows export repair before and after a restart",
                 () -> withJournal(HistoryRepairTests::renamedPhotosFolder));
         run("Export and import repair isolate photos in a miscapitalized photos folder",

@@ -55,11 +55,12 @@ final class HistoryBackup implements AutoCloseable {
                     + "|photos/[0-9a-f]{64}");
     private static final String NAME_PART = "[A-Za-z0-9_-]+";
     private static final String RECORD_FILE = NAME_PART + "\\.(?i:rev|revisit)";
-    private static final String MISPLACED_ENTRY_RECORD = UUID_NAME + "/(?i:revisits/)?" + RECORD_FILE;
+    private static final String ENTRY_RECORD_FOLDER = UUID_NAME + "/(?i:revisits/)?";
+    private static final String MISPLACED_ENTRY_RECORD = ENTRY_RECORD_FOLDER + RECORD_FILE;
     private static final Pattern RECORD_CANDIDATE = Pattern.compile(
             "(?i:entries)/(?:" + NAME_PART + "/(?i:revisits/)?)?" + RECORD_FILE
                     + "|(?i:photos/)?" + MISPLACED_ENTRY_RECORD
-                    + "|entries/" + UUID_NAME + "/" + MISPLACED_ENTRY_RECORD
+                    + "|entries/" + ENTRY_RECORD_FOLDER + MISPLACED_ENTRY_RECORD
                     + "|(?i:photos)/(?:" + NAME_PART + "|" + RECORD_FILE + ")"
                     + "|" + RECORD_FILE);
     private static final Pattern DIRECTORY_NAME = Pattern.compile(

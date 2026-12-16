@@ -11,4 +11,7 @@
     <instrumentation
         android:name="de.thenfold.android.ChronicleDiffPageTests"
         android:targetPackage="de.thenfold.android" />
+    <instrumentation
+        android:name="de.thenfold.android.RevisitDraftTests"
+        android:targetPackage="de.thenfold.android" />
 </manifest>

@@ -86,7 +86,7 @@ The default build signs `build/thenfold-debug.apk` with a local debug key. The `
 
 Both release commands build the same unsigned APK. The `unsigned` command saves it as `build/thenfold-release-unsigned.apk` without using a keystore. The `release` command signs it and saves `build/thenfold-release.apk`. For GitHub Releases, use the manifest's version name as the tag and upload the signed file as `thenfold-<versionName>-release.apk`.
 
-To test share-card rendering, history backups, and Chronicle Diff on an Android emulator or test device, build and install both APKs. The Chronicle Diff test checks the screen in both English and German.
+To test share-card rendering, history backups, Chronicle Diff, and Revisit drafts on an Android emulator or test device, build and install both APKs. The Chronicle Diff test checks the screen in both English and German.
 
 ```bash
 ./build.sh android-test-apk
@@ -95,6 +95,7 @@ adb install -r build/thenfold-android-tests.apk
 adb shell am instrument -w de.thenfold.android.tests/de.thenfold.android.ShareCardRenderingTests
 adb shell am instrument -w de.thenfold.android.tests/de.thenfold.android.HistoryTransferTests
 adb shell am instrument -w de.thenfold.android.tests/de.thenfold.android.ChronicleDiffPageTests
+adb shell am instrument -w de.thenfold.android.tests/de.thenfold.android.RevisitDraftTests
 ```
 
 ## License

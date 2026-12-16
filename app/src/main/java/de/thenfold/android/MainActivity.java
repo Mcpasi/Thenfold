@@ -567,7 +567,7 @@ public final class MainActivity extends Activity {
             hideKeyboard();
             session.writeRecapRevisit(recap.revision, () -> recaps.dismiss(recap.id));
         };
-        if (hasUnsavedChanges()) {
+        if (session.hasUnsavedChanges()) {
             confirmDiscard(open);
         } else {
             open.run();
@@ -750,20 +750,12 @@ public final class MainActivity extends Activity {
         boolean editingRevisit = session.page == JournalSession.Page.REVISIT && session.revisitDraft != null;
         if (editingEntry || editingRevisit) {
             hideKeyboard();
-            if (hasUnsavedChanges()) {
+            if (session.hasUnsavedChanges()) {
                 confirmDiscard(session::back);
                 return;
             }
         }
         session.back();
-    }
-
-    private boolean hasUnsavedChanges() {
-        if (session.page == JournalSession.Page.EDITOR) {
-            return session.draft.isDirty();
-        }
-        return session.page == JournalSession.Page.REVISIT && session.revisitDraft != null
-                && !session.revisitDraft.text.isEmpty();
     }
 
     private void confirmDiscard(Runnable afterDiscard) {

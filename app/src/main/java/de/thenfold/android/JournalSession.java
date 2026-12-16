@@ -675,6 +675,13 @@ final class JournalSession {
         }, R.string.error_save_revisit);
     }
 
+    boolean hasUnsavedChanges() {
+        if (page == Page.EDITOR) {
+            return draft.isDirty();
+        }
+        return page == Page.REVISIT && revisitDraft != null && Journal.hasRevisitText(revisitDraft.text);
+    }
+
     void back() {
         if (busy) {
             return;

@@ -31,17 +31,10 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      # GitHub Actions expressions compare strings case-insensitively.
-      - name: Check for main branch
-        id: branch
-        run: |
-          if [ "$GITHUB_REF" = refs/heads/main ]; then
-            echo 'build_debug_apk=true' >> "$GITHUB_OUTPUT"
-          fi
 
       - name: Build debug APK
         id: build
-        if: steps.branch.outputs.build_debug_apk == 'true'
+        if: startsWith(github.ref, 'refs/heads/')
         run: |
           if [ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ] || [ ! -x "$ANDROID_HOME/build-tools/36.0.0/d8" ]; then
             sdkmanager 'platforms;android-36' 'build-tools;36.0.0'

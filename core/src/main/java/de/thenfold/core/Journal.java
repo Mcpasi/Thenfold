@@ -382,13 +382,14 @@ public final class Journal {
 
     /**
      * Checks for content beyond whitespace, soft hyphens, zero-width spaces, joiners,
-     * bidi controls, and variation selectors.
+     * bidi controls, emoji tags, and variation selectors.
      */
     public static boolean hasRevisitText(String text) {
         return text.codePoints().anyMatch(codePoint -> isNonWhitespace(codePoint)
                 && codePoint != '\u00AD' && codePoint != '\u034F'
                 && !(codePoint >= '\u200B' && codePoint <= '\u200D')
                 && codePoint != '\u2060' && codePoint != '\uFEFF' && !isBidiControl(codePoint)
+                && !(codePoint >= 0xE0020 && codePoint <= 0xE007F)
                 && !UnicodeCharacters.isVariationSelector(codePoint));
     }
 

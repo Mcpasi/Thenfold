@@ -10,6 +10,7 @@
 - Export now warns you if an entry folder is inside another entry's `revisits` folder. During export or when importing a backup with checksums, **Repair a copy** skips the misplaced entry and keeps the other entry's verified versions, reflections, and photos.
 - Export now warns you if entries are stored under `entries/entries`, even if the backup would otherwise be empty. During export or when importing a backup with checksums, **Repair a copy** skips the misplaced entries and keeps the other verified entries, reflections, and photos.
 - Revisit now rejects blank reflections made up of invisible combining grapheme joiners (U+034F), even when mixed with whitespace.
+- Revisit now treats invisible emoji tags as blank input when they appear alone or with whitespace. Complete flag emoji are saved unchanged.
 
 ## 0.0.12-alpha.1
 

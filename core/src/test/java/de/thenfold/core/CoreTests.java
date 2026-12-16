@@ -32,6 +32,8 @@ public final class CoreTests {
     private static final Instant SECOND_DATE = Instant.parse("2026-01-05T13:22:05Z");
     private static final byte[] FIRST_PHOTO = {11, 12, 13, 14};
     private static final byte[] SECOND_PHOTO = {21, 22, 23, 24};
+    private static final String SCOTLAND_FLAG =
+            "🏴\uDB40\uDC67\uDB40\uDC62\uDB40\uDC73\uDB40\uDC63\uDB40\uDC74\uDB40\uDC7F";
     private static final UUID REPACKED_ENTRY = UUID.fromString("cc5f2844-c8ac-4267-975b-b26c9632da8c");
 
     public static void main(String[] args) throws Exception {
@@ -120,6 +122,8 @@ public final class CoreTests {
                 () -> rejectRevisitWithOnlyJoiners("\u034F", "Back at the cafe\u034F\u0301."));
         run("Reflections reject text containing only variation selectors",
                 CoreTests::rejectRevisitWithOnlyVariationSelectors);
+        run("Revisit rejects isolated emoji tags and preserves complete flag emoji",
+                CoreTests::rejectRevisitWithOnlyEmojiTags);
         run("A backup restores the full history on a new device", CoreTests::restoreHistory);
         run("Repacked backups with directory entries in the ZIP can be restored",
                 () -> restoreRepackedHistory("", StandardCharsets.UTF_8));
@@ -1024,6 +1028,28 @@ public final class CoreTests {
         });
     }
 
+    private static void rejectRevisitWithOnlyEmojiTags() throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            UUID revisitId = UUID.randomUUID();
+            Journal journal = journal(directory, FIRST_DATE);
+            journal.save(entry, 0, "A trip to Scotland", PhotoEdit.KEEP);
+
+            String tags = SCOTLAND_FLAG.substring("🏴".length());
+            expect(IllegalArgumentException.class, () -> journal.saveRevisit(entry, 1, revisitId, tags));
+            expect(IllegalArgumentException.class,
+                    () -> journal.saveRevisit(entry, 1, revisitId, " \t" + tags + "\n"));
+            assert journal.revisits(entry).isEmpty();
+            for (int tag = 0xE0020; tag <= 0xE007F; tag++) {
+                assert !Journal.hasRevisitText(new String(Character.toChars(tag)))
+                        : "Revisit counted an invisible emoji tag as text at U+" + Integer.toHexString(tag);
+            }
+
+            journal.saveRevisit(entry, 1, revisitId, SCOTLAND_FLAG);
+            assert journal(directory, SECOND_DATE).revisits(entry).get(0).text().equals(SCOTLAND_FLAG);
+        });
+    }
+
     private static void restoreHistory() throws IOException {
         withJournal(directory -> {
             Path oldDevice = directory.resolve("old-device");
@@ -1513,10 +1539,9 @@ public final class CoreTests {
     }
 
     private static void subdivisionFlagDiff() {
-        String scotland = "🏴\uDB40\uDC67\uDB40\uDC62\uDB40\uDC73\uDB40\uDC63\uDB40\uDC74\uDB40\uDC7F";
         String wales = "🏴\uDB40\uDC67\uDB40\uDC62\uDB40\uDC77\uDB40\uDC6C\uDB40\uDC73\uDB40\uDC7F";
-        assertEmojiReplacement(scotland, wales);
-        assertEmojiReplacement("Trip", wales, "🏴", scotland);
+        assertEmojiReplacement(SCOTLAND_FLAG, wales);
+        assertEmojiReplacement("Trip", wales, "🏴", SCOTLAND_FLAG);
     }
 
     private static void skinToneDiff() {

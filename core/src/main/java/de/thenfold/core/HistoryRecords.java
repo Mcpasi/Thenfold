@@ -24,6 +24,7 @@ final class HistoryRecords {
     private final Path directory;
     private final CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder();
     private final List<Path> candidates = new ArrayList<>();
+    private final List<Path> photoFiles = new ArrayList<>();
     private final Set<String> photos = new LinkedHashSet<>();
     private final Set<String> badPhotos = new HashSet<>();
     private final List<String> records = new ArrayList<>();
@@ -57,9 +58,10 @@ final class HistoryRecords {
                     entryFolders.add(child);
                 } else if (child.getFileName().toString().equals("photos")) {
                     result.photoFolder = child;
+                    result.collectPhotoFolder(child, result.photoFiles);
                 } else {
                     // Misplaced photos count as omissions but cannot satisfy a version's photo reference.
-                    collectPhotoFolder(child, result.candidates);
+                    result.collectPhotoFolder(child, result.candidates);
                 }
             }
         }
@@ -222,34 +224,30 @@ final class HistoryRecords {
 
     HistoryReport exportReport() throws IOException {
         int omitted = candidates.size() - records.size();
-        List<Path> files = new ArrayList<>();
-        if (photoFolder != null) {
-            omitted += collectPhotoFolder(photoFolder, files);
-        }
         if (omitted == 0 || versions == 0) {
             return report(omitted, false, null);
         }
 
         // A broken version can leave photos that no retained version references.
+        List<Path> files = new ArrayList<>(photoFiles);
         files.addAll(candidates);
         omitted = files.size() - records.size() - photos.size();
         return report(omitted, false, fingerprint(files));
     }
 
     // Misplaced versions and reflections signal damage even when all referenced photos are intact.
-    private static int collectPhotoFolder(Path folder, List<Path> files) throws IOException {
-        int misplaced = 0;
+    private void collectPhotoFolder(Path folder, List<Path> files) throws IOException {
         try (DirectoryStream<Path> children = Files.newDirectoryStream(folder)) {
             for (Path file : children) {
-                if (hasRecordExtension(candidateName(file))) {
-                    misplaced++;
-                } else if (!HistoryBackup.isRecordCandidate(folder.getFileName() + "/" + file.getFileName())) {
-                    continue;
+                if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS) && entryId(file) != null) {
+                    checkEntry(file, null);
+                } else if (hasRecordExtension(candidateName(file))) {
+                    candidates.add(file);
+                } else if (HistoryBackup.isRecordCandidate(folder.getFileName() + "/" + file.getFileName())) {
+                    files.add(file);
                 }
-                files.add(file);
             }
         }
-        return misplaced;
     }
 
     private String fingerprint(List<Path> files) throws IOException {

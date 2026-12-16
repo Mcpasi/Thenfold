@@ -203,6 +203,8 @@ public final class CoreTests {
                 () -> withJournal(root -> HistoryRepairTests.misplacedEntryFolder(root, "Entries/")));
         run("Export and import repair skip an entry folder at the root of the journal or backup",
                 () -> withJournal(root -> HistoryRepairTests.misplacedEntryFolder(root, "")));
+        run("Export and import repair skip an entry folder misplaced inside the photos folder",
+                () -> withJournal(root -> HistoryRepairTests.misplacedEntryFolder(root, "photos/")));
         run("Renaming the entire photos folder still allows export repair before and after a restart",
                 () -> withJournal(HistoryRepairTests::renamedPhotosFolder));
         run("Export and import repair isolate photos in a miscapitalized photos folder",

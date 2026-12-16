@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.13-alpha.2
+
+### Fixed
+
+- Export now warns you if an entry folder is inside `photos` instead of `entries`. During export or when importing a backup with checksums, **Repair a copy** skips the misplaced folder and keeps the other verified entries, reflections, and photos.
+
 ## 0.0.12-alpha.1
 
 ### Added

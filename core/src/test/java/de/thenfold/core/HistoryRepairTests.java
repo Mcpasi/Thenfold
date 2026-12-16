@@ -433,8 +433,10 @@ final class HistoryRepairTests {
     }
 
     static void misplacedEntryFolder(Path root, String parent) throws IOException {
-        Journal source = twoEntries(root);
-        Revisit lost = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "In the renamed folder");
+        Journal source = new Journal(root.resolve("source"), CLOCK);
+        source.save(FIRST, 0, "One", PhotoEdit.KEEP);
+        Revision other = source.save(OTHER, 0, "Other", PhotoEdit.replace(input(PHOTO)));
+        Revisit lost = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "In the misplaced folder");
         Revisit kept = source.saveRevisit(OTHER, 1, UUID.randomUUID(), "Still here");
         Map<String, byte[]> files = unpack(export(source));
 
@@ -457,20 +459,21 @@ final class HistoryRepairTests {
         HistoryReport archived = rejectedImport(target, damaged);
         assert local.canRepair() && archived.canRepair()
                 : "Expected repair for both sources, got export " + local.status() + " and import " + archived.status();
-        for (HistoryReport report : Arrays.asList(local, archived)) {
+        for (HistoryReport report : Arrays.asList(rejectedExport(source), archived)) {
             assert report.status() == HistoryReport.Status.DAMAGED && report.excludedFiles() == 2;
-            assert report.versions() == 1 && report.reflections() == 1;
+            assert report.versions() == 1 && report.reflections() == 1 && report.photos() == 1;
         }
         for (byte[] copy : new byte[][] {repairedExport(source, local), repair(target, damaged, archived)}) {
             Journal restored = new Journal(Files.createTempDirectory(root, "restored-"), CLOCK);
             restored.importHistory(input(copy));
             assert restored.history(FIRST).isEmpty() && restored.revisits(FIRST).isEmpty();
             assert restored.history(OTHER).size() == 1 && restored.revisits(OTHER).size() == 1;
+            assert Arrays.equals(Files.readAllBytes(restored.photoPath(other)), PHOTO);
             assert restored.revisits(OTHER).get(0).id().equals(kept.id());
         }
         Files.write(misplaced.resolve(reflection), new byte[] {1});
         rejectExportRepair(source, local.fingerprint());
-        files.put(MANIFEST, legacyManifest(4));
+        files.put(MANIFEST, legacyManifest(5));
         assertUnsafe(target, pack(files));
     }
 
@@ -663,7 +666,8 @@ final class HistoryRepairTests {
             assertUnsafe(target, pack(files));
             files.remove(folder + invalid);
         }
-        for (String invalid : new String[] {"photos/../broken", "photos/subfolder/broken", "photos/broken.txt"}) {
+        for (String invalid : new String[] {"photos/../broken", "photos/subfolder/broken", "photos/broken.txt",
+                "photos/subfolder/1.rev", "photos/" + FIRST + "/notes.txt"}) {
             files.put(invalid, new byte[0]);
             assertUnsafe(target, pack(files));
             files.remove(invalid);

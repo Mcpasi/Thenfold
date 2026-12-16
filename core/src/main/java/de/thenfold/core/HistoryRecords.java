@@ -163,7 +163,7 @@ final class HistoryRecords {
     }
 
     private void checkNestedEntry(Path file, UUID enclosingId) throws IOException {
-        // A second entries folder has no entry ID of its own.
+        // A misplaced entries folder has no entry ID of its own.
         if (enclosingId == null && !candidateName(file.getParent()).equals("entries")) {
             return;
         }
@@ -253,9 +253,11 @@ final class HistoryRecords {
     private void collectPhotoFolder(Path folder, List<Path> files) throws IOException {
         try (DirectoryStream<Path> children = Files.newDirectoryStream(folder)) {
             for (Path file : children) {
-                if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS) && entryId(file) != null) {
+                String name = candidateName(file);
+                if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)
+                        && (name.equals("entries") || entryId(file) != null)) {
                     checkEntry(file, null);
-                } else if (hasRecordExtension(candidateName(file))) {
+                } else if (hasRecordExtension(name)) {
                     candidates.add(file);
                 } else if (HistoryBackup.isRecordCandidate(folder.getFileName() + "/" + file.getFileName())) {
                     files.add(file);

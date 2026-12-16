@@ -421,10 +421,10 @@ final class HistoryRepairTests {
         assertUnsafe(target, pack(files));
     }
 
-    static void renamedEntriesAfterRestart(Path root) throws IOException {
+    static void misplacedEntriesAfterRestart(Path root, String destination) throws IOException {
         twoEntries(root);
         Path journal = root.resolve("source");
-        Files.move(journal.resolve("entries"), journal.resolve("Entries"));
+        Files.move(journal.resolve("entries"), journal.resolve(destination));
 
         Journal reopened = new Journal(journal, CLOCK);
         HistoryReport report = rejectedExport(reopened);
@@ -690,7 +690,8 @@ final class HistoryRepairTests {
             files.remove(folder + invalid);
         }
         for (String invalid : new String[] {"photos/../broken", "photos/subfolder/broken", "photos/broken.txt",
-                "photos/subfolder/1.rev", "photos/" + FIRST + "/notes.txt"}) {
+                "photos/subfolder/1.rev", "photos/" + FIRST + "/notes.txt",
+                "photos/entries/subfolder/1.rev", "photos/entries/" + FIRST + "/notes.txt"}) {
             files.put(invalid, new byte[0]);
             assertUnsafe(target, pack(files));
             files.remove(invalid);

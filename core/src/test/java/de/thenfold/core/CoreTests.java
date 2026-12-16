@@ -198,13 +198,17 @@ public final class CoreTests {
         run("Export and import repair skip versions and reflections at the root of the journal or backup",
                 () -> withJournal(root -> HistoryRepairTests.recordsWithoutEntryFolder(root, "")));
         run("Reopening a journal with a renamed entries folder cannot produce a complete empty backup",
-                () -> withJournal(HistoryRepairTests::renamedEntriesAfterRestart));
+                () -> withJournal(root -> HistoryRepairTests.misplacedEntriesAfterRestart(root, "Entries")));
+        run("Reopening a journal with all entries under photos/entries cannot produce a complete empty backup",
+                () -> withJournal(root -> HistoryRepairTests.misplacedEntriesAfterRestart(root, "photos/entries")));
         run("Export and import repair keep only records under the correctly named entries folder",
                 () -> withJournal(root -> HistoryRepairTests.misplacedEntryFolder(root, "Entries/")));
         run("Export and import repair skip an entry folder at the root of the journal or backup",
                 () -> withJournal(root -> HistoryRepairTests.misplacedEntryFolder(root, "")));
         run("Export and import repair skip an entry folder misplaced inside the photos folder",
                 () -> withJournal(root -> HistoryRepairTests.misplacedEntryFolder(root, "photos/")));
+        run("Export and import repair skip entries stored under photos/entries",
+                () -> withJournal(root -> HistoryRepairTests.misplacedEntryFolder(root, "photos/entries/")));
         run("A journal with all entries under entries/entries cannot be exported as empty",
                 () -> withJournal(HistoryRepairTests::allEntriesNested));
         run("Export and import repair skip entries inside a second entries folder",

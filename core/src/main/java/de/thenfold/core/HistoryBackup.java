@@ -59,7 +59,7 @@ final class HistoryBackup implements AutoCloseable {
     private static final String MISPLACED_ENTRY_RECORD = ENTRY_RECORD_FOLDER + RECORD_FILE;
     private static final Pattern RECORD_CANDIDATE = Pattern.compile(
             "(?i:entries)/(?:" + NAME_PART + "/(?i:revisits/)?)?" + RECORD_FILE
-                    + "|(?i:photos/|entries/entries/)?" + MISPLACED_ENTRY_RECORD
+                    + "|(?i:photos/|entries/entries/|photos/entries/)?" + MISPLACED_ENTRY_RECORD
                     + "|entries/" + ENTRY_RECORD_FOLDER + MISPLACED_ENTRY_RECORD
                     + "|(?i:photos)/(?:" + NAME_PART + "|" + RECORD_FILE + ")"
                     + "|" + RECORD_FILE);

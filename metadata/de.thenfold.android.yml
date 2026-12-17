@@ -13,8 +13,8 @@ Repo: https://github.com/Mcpasi/Thenfold.git
 Binaries: https://github.com/Mcpasi/Thenfold/releases/download/%v/thenfold-%v-release.apk
 
 Builds:
-  - versionName: 0.0.12-alpha.1
-    versionCode: 12
+  - versionName: 0.0.13-alpha.2
+    versionCode: 13
     commit: ff27ec625e8c6a30c128fad2eca4f383782717e1
     sudo:
       - apt-get update
@@ -28,5 +28,5 @@ AllowedAPKSigningKeys: c2bec95561501edfd84e00edbb6d348422aefc76a503e5da0b1ce4665
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
 UpdateCheckData: app/src/main/AndroidManifest.xml|android:versionCode="([0-9]+)"|.|android:versionName="([^"]+)"
-CurrentVersion: 0.0.12-alpha.1
-CurrentVersionCode: 12
+CurrentVersion: 0.0.13-alpha.2
+CurrentVersionCode: 13

@@ -2,6 +2,7 @@
 
 ![Java](https://img.shields.io/badge/Language-Java-E76F00?style=for-the-badge&logo=openjdk&logoColor=white)
 ![Android](https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)
+[![Downloads](https://img.shields.io/github/downloads/Mcpasi/Thenfold/total?style=flat&logo=github&color=blue)](https://github.com/Mcpasi/Thenfold/releases)
 
 Thenfold is a journal for your thoughts, photos, and the memories that go with them. When you save an edit, Thenfold creates a new dated version. You can compare any two versions in an entry's history. Thenfold highlights text changes and shows changed photos side by side.
 

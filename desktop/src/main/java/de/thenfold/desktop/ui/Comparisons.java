@@ -14,7 +14,6 @@ import javax.swing.text.DefaultFormatterFactory;
 import java.awt.*;
 import java.io.IOException;
 import java.text.ParseException;
-import java.text.ParsePosition;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Calendar;
@@ -180,15 +179,13 @@ final class Comparisons {
         JSpinner spinner = new JSpinner(new SpinnerDateModel(start, null, null, Calendar.DAY_OF_MONTH));
         JSpinner.DateEditor editor = new JSpinner.DateEditor(spinner, "yyyy-MM-dd");
         editor.getFormat().setLenient(false);
-        // Even a non-lenient DateFormat accepts a valid date followed by unrelated text.
+        // A non-lenient DateFormat still accepts short fields and trailing text.
         DateFormatter formatter = new DateFormatter(editor.getFormat()) {
             @Override public Object stringToValue(String text) throws ParseException {
-                ParsePosition position = new ParsePosition(0);
-                Object date = getFormat().parseObject(text, position);
-                if (date == null || position.getIndex() != text.length()) {
-                    throw new ParseException("Invalid date.", position.getIndex());
+                if (!text.matches("\\d{4}-\\d{2}-\\d{2}")) {
+                    throw new ParseException("Invalid date.", 0);
                 }
-                return date;
+                return super.stringToValue(text);
             }
         };
         editor.getTextField().setFormatterFactory(new DefaultFormatterFactory(formatter));

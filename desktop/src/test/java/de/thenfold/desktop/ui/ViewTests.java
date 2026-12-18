@@ -13,6 +13,8 @@ import javax.swing.text.StyleConstants;
 import javax.swing.text.StyledDocument;
 import java.awt.Dimension;
 import java.awt.Rectangle;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -58,6 +60,20 @@ public final class ViewTests {
                         check(viewer.imageBounds().equals(new Rectangle(710, 0, 500, 1000)),
                                 "The portrait photo was cropped, distorted or left too small.");
                     }
+                }));
+        test("Double-click zoom works after reversing a mouse wheel zoom", () ->
+                SwingUtilities.invokeAndWait(() -> {
+                    PhotoViewer viewer = new PhotoViewer(new BufferedImage(400, 300, BufferedImage.TYPE_INT_RGB));
+                    viewer.setSize(800, 600);
+                    Rectangle fitted = viewer.imageBounds();
+                    for (int rotation : new int[]{-4, 4}) {
+                        viewer.dispatchEvent(new MouseWheelEvent(viewer, MouseEvent.MOUSE_WHEEL, 0, 0, 400, 300,
+                                0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, rotation));
+                    }
+                    check(viewer.imageBounds().equals(fitted), "Reversing the wheel zoom did not restore the fit.");
+                    viewer.dispatchEvent(new MouseEvent(viewer, MouseEvent.MOUSE_CLICKED, 0, 0, 400, 300,
+                            2, false, MouseEvent.BUTTON1));
+                    check(viewer.imageBounds().width > fitted.width, "Double-click did not enlarge the fitted photo.");
                 }));
         Instant now = Instant.parse("2026-03-15T12:00:00Z");
         Journal journal = new Journal(root.resolve("views"), Clock.fixed(now, ZoneOffset.UTC));

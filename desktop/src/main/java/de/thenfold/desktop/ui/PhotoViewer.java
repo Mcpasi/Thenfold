@@ -115,13 +115,18 @@ final class PhotoViewer extends JPanel {
     }
 
     private void zoomAt(double factor, int x, int y) {
-        double next = Math.max(1, Math.min(32, zoom * factor));
+        double next = Math.min(32, zoom * factor);
+        // Opposite wheel rotations can leave the zoom just above 1 due to rounding.
+        if (next <= 1 + 1e-12) {
+            fit();
+            return;
+        }
         double change = next / zoom;
         offsetX = offsetX * change + (x - getWidth() / 2.0) * (1 - change);
         offsetY = offsetY * change + (y - getHeight() / 2.0) * (1 - change);
         zoom = next;
         constrain();
-        setCursor(Cursor.getPredefinedCursor(zoom > 1 ? Cursor.MOVE_CURSOR : Cursor.DEFAULT_CURSOR));
+        setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
         repaint();
     }
 

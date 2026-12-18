@@ -7,8 +7,14 @@ import de.thenfold.core.Revision;
 import de.thenfold.desktop.io.DisplaySettings.Size;
 
 import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.FileAlreadyExistsException;
@@ -111,6 +117,8 @@ public final class DataTests {
         });
         test("Photo drafts preserve the preview, clean up on close and keep old versions intact",
                 () -> photos(root));
+        test("JPEG previews honor the camera's EXIF orientation before fitting the photo",
+                () -> orientedPhoto(root));
         test("Desktop transfers use the core ZIP format and skip identical records", () -> transfer(root));
         test("A damaged ZIP can be repaired separately without replacing its source", () -> repair(root));
         test("A failed export preserves existing files and publishes no partial backup", () -> {
@@ -175,6 +183,56 @@ public final class DataTests {
                 }
             }
             check(Arrays.equals(original, Files.readAllBytes(data.journal.photoPath(first))), "The photo changed.");
+        }
+    }
+
+    private static void orientedPhoto(Path root) throws IOException {
+        BufferedImage image = new BufferedImage(160, 80, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, 80, 40);
+        g.dispose();
+        ByteArrayOutputStream encoded = new ByteArrayOutputStream();
+        ImageIO.write(image, "jpeg", encoded);
+        byte[] jpeg = encoded.toByteArray();
+        Path file = root.resolve("camera.photo");
+        // The white quadrant starts at the top left. Check its position after each rotation or reflection.
+        for (ByteOrder order : List.of(ByteOrder.BIG_ENDIAN, ByteOrder.LITTLE_ENDIAN)) {
+            for (int orientation = 1; orientation <= 8; orientation++) {
+                writeExif(file, jpeg, order, 8, orientation);
+                BufferedImage preview = Photos.read(file, 40, 60);
+                int width = orientation >= 5 ? 30 : 40;
+                int height = orientation >= 5 ? 60 : 20;
+                check(preview.getWidth() == width && preview.getHeight() == height,
+                        "Wrong preview size for EXIF orientation " + orientation + " in " + order + ".");
+                boolean right = orientation == 2 || orientation == 3 || orientation == 6 || orientation == 7;
+                boolean bottom = orientation == 3 || orientation == 4 || orientation == 7 || orientation == 8;
+                int x = right ? 3 * width / 4 : width / 4;
+                int y = bottom ? 3 * height / 4 : height / 4;
+                check((preview.getRGB(x, y) & 255) > 240 && (preview.getRGB(width - 1 - x, y) & 255) < 15,
+                        "Wrong white corner for EXIF orientation " + orientation + " in " + order + ".");
+            }
+        }
+        writeExif(file, jpeg, ByteOrder.BIG_ENDIAN, Integer.MAX_VALUE, 6);
+        BufferedImage fallback = Photos.read(file, 200, 200);
+        check(fallback.getWidth() == 160 && fallback.getHeight() == 80,
+                "A bad EXIF directory offset should leave the original photo readable.");
+    }
+
+    private static void writeExif(Path file, byte[] jpeg, ByteOrder order, int directory, int orientation)
+            throws IOException {
+        ByteBuffer tiff = ByteBuffer.allocate(26).order(order);
+        tiff.putShort((short) (order == ByteOrder.BIG_ENDIAN ? 0x4d4d : 0x4949));
+        tiff.putShort((short) 42).putInt(directory);
+        tiff.putShort((short) 1); // One directory entry, the orientation tag with one SHORT value.
+        tiff.putShort((short) 0x0112).putShort((short) 3).putInt(1).putShort((short) orientation);
+        // Insert an EXIF APP1 segment after the JPEG writer's JFIF header.
+        int offset = 4 + Short.toUnsignedInt(ByteBuffer.wrap(jpeg).getShort(4));
+        try (OutputStream out = Files.newOutputStream(file)) {
+            out.write(jpeg, 0, offset);
+            out.write(new byte[]{(byte) 0xff, (byte) 0xe1, 0, 34, 'E', 'x', 'i', 'f', 0, 0});
+            out.write(tiff.array());
+            out.write(jpeg, offset, jpeg.length - offset);
         }
     }
 

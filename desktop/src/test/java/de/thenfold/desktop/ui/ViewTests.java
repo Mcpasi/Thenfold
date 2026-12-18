@@ -21,6 +21,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Properties;
 import java.util.UUID;
@@ -84,6 +85,21 @@ public final class ViewTests {
             check(pair.getHeight() > single.getHeight(), "The second version did not appear on the card.");
             Revision longText = journal.save(id, 2, "A story\n".repeat(300), PhotoEdit.KEEP);
             check(Cards.render(journal, ShareCard.of(first, longText)).getHeight() < 2000, "The card was too tall.");
+        });
+        test("Share cards keep the note and its indentation after leading blank lines", () -> {
+            String note = "  A winter morning\n\nA second line.";
+            String blankLines = " \r\n\t\u00a0\n".repeat(10);
+            Revision plain = journal.save(UUID.randomUUID(), 0, note, PhotoEdit.KEEP);
+            Revision padded = journal.save(UUID.randomUUID(), 0, blankLines + note, PhotoEdit.KEEP);
+            BufferedImage expected = Cards.render(journal, ShareCard.of(plain, null));
+            BufferedImage actual = Cards.render(journal, ShareCard.of(padded, null));
+            int width = expected.getWidth();
+            int height = expected.getHeight();
+            check(actual.getWidth() == width && actual.getHeight() == height,
+                    "Leading blank lines changed the size of the share card.");
+            check(Arrays.equals(expected.getRGB(0, 0, width, height, null, 0, width),
+                    actual.getRGB(0, 0, width, height, null, 0, width)),
+                    "The note rendered differently after leading blank lines.");
         });
         test("Scaling resizes styled journal text without changing exported card dimensions", () -> {
             ShareCard card = ShareCard.of(second, first);

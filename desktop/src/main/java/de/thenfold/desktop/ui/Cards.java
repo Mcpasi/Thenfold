@@ -82,6 +82,8 @@ final class Cards {
     private static int caption(Graphics2D g, String text, int y) {
         g.setColor(INK);
         g.setFont(BODY.deriveFont(29f));
+        // Skip complete blank lines before counting lines, preserving the first line's indentation.
+        text = text.replaceFirst("(?U)^\\s*\\R", "");
         int lines = 0;
         for (String paragraph : text.split("\\R", 10)) {
             AttributedString line = new AttributedString(paragraph.isEmpty() ? " " : paragraph);

@@ -11,13 +11,18 @@ Thenfold runs on Android and as a [desktop app](#thenfold-desktop). Both use the
 
 ## Thenfold Desktop
 
-Run `java -jar thenfold-desktop.jar` in the folder containing the JAR. You need Java 11 or later with desktop support and a graphical session. The [desktop build instructions](#build-and-test-the-desktop-app) explain how to create the JAR from source. The interface appears in German on German-language systems and in English elsewhere.
+Run `java -jar thenfold-desktop.jar` in the folder containing the JAR. You need Java 11 or later with desktop support and a graphical session. The [desktop build instructions](#build-and-test-the-desktop-app) explain how to create the JAR from source.
+
+Thenfold starts in full screen. Press **F11** to switch between full screen and a regular window. You can also press **Esc** or click **Exit full screen** to return to a window.
+
+Open **Settings** with the gear button to change the language and size of the interface. **Device language** checks your display language at startup and uses German on German-language systems and English elsewhere. You can also choose **Deutsch** or **English**. **Automatic** sizes text, fields, buttons and icons to fit your display. Choose **Compact**, **Large** or **Extra large** to adjust how much fits on the screen. Click **Apply** to update the open journal and save both choices.
 
 Choose **New entry** to write a thought, add a photo or do both. The sidebar lists the most recently saved entries first. Search filters the text of the versions shown in the sidebar. Select an entry and choose a version from the list under the date to see its text, photo and reflections. You can edit the latest version or write a reflection on any saved version.
 
+- Click a photo or **Enlarge photo** to open it full screen. Use the mouse wheel or **+** and **−** to zoom, then drag to move around. Double-click to zoom in or return to the whole photo. **Fit to screen** or **0** resets the view. Press **Esc** to return to the entry.
 - Use **Compare** to view changes between two versions. The download button saves a PNG card of one version or the pair being compared. Check the preview before saving, as long captions may be shortened.
 - **As of…** opens a read-only view through the selected local date. Choose **Now** to return. **Changes** opens Chronicle Diff for a range of dates.
-- Open **Settings** with the gear button to import or export a history ZIP, set a password or schedule memory recaps. Exports and repaired copies need a new filename. The data folder is shown in Settings.
+- In **Settings** you can also import or export a history ZIP, set a password or schedule memory recaps. Exports and repaired copies need a new filename. The data folder is shown in Settings.
 - Press **Ctrl+N** to start an entry, **Ctrl+S** to save an edit or reflection and **Ctrl+F** to search. On macOS, use **Command** instead of **Ctrl**.
 
 ### Desktop storage and privacy
@@ -28,7 +33,7 @@ Choose **New entry** to write a thought, add a photo or do both. The sidebar lis
 | macOS | `~/Library/Application Support/Thenfold` |
 | Windows | `%LOCALAPPDATA%\Thenfold`, falling back to `%USERPROFILE%\AppData\Local\Thenfold` |
 
-Entries, versions, reflections and original photo copies live under `journal/` in that folder. Password and recap settings stay on the device. Only one desktop window can open the same journal at a time. Moving or removing the JAR leaves the journal in place.
+Entries, versions, reflections and original photo copies live under `journal/` in that folder. Language and size preferences in `display.properties` stay on the device, as do password and recap settings. Only one desktop window can open the same journal at a time. Moving or removing the JAR leaves the journal in place.
 
 With password protection enabled, the desktop app asks for your password at startup. Click the lock button or press **Ctrl+L** (**Command+L** on macOS) before leaving the window. Switching apps does not lock the desktop journal. The password controls access through Thenfold. The journal files, ZIPs and PNG cards remain unencrypted. Recaps appear inside the open, unlocked app. A recap that falls due while the app is closed waits until the next session.
 
@@ -104,7 +109,7 @@ Build on Linux with Bash, a full JDK 17 or 21, GNU core utilities, `taskset` and
 ```bash
 ./desktop/build.sh                 # Build the JAR, then run core and desktop tests
 ./desktop/build.sh build           # Build the JAR only
-./desktop/build.sh gui-test        # Also exercise the Swing windows on a virtual display
+./desktop/build.sh gui-test        # Also test the Swing windows at 1280 × 900 and 1920 × 1080
 java -jar desktop/build/thenfold-desktop.jar
 ```
 

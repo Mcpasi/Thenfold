@@ -13,19 +13,22 @@ import java.awt.image.BufferedImage;
 
 /** Small, resolution-independent marks for the desktop controls. */
 enum Artwork implements Icon {
-    ADD, SETTINGS, CALENDAR, DIFF, PHOTO, EDIT, SEARCH, LOCK, SAVE, REPLY, BOOK, LANDSCAPE;
+    ADD, SETTINGS, CALENDAR, DIFF, PHOTO, EDIT, SEARCH, LOCK, SAVE, REPLY, BOOK, LANDSCAPE,
+    ZOOM_IN, ZOOM_OUT, RESTORE, CLOSE, MINIMIZE;
 
     @Override public int getIconWidth() {
-        return this == BOOK ? 38 : this == LANDSCAPE ? 236 : 18;
+        return Ui.scale(this == BOOK ? 38 : this == LANDSCAPE ? 236 : 18);
     }
 
     @Override public int getIconHeight() {
-        return this == LANDSCAPE ? 154 : getIconWidth();
+        return this == LANDSCAPE ? Ui.scale(154) : getIconWidth();
     }
 
     @Override public void paintIcon(Component owner, Graphics graphics, int x, int y) {
         Graphics2D g = (Graphics2D) graphics.create();
         g.translate(x, y);
+        double scale = getIconWidth() / (this == BOOK ? 38.0 : this == LANDSCAPE ? 236.0 : 18.0);
+        g.scale(scale, scale);
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setColor(owner.isEnabled() ? owner.getForeground() : Ui.MUTED);
         g.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
@@ -34,9 +37,30 @@ enum Artwork implements Icon {
                 g.drawLine(2, 9, 16, 9);
                 g.drawLine(9, 2, 9, 16);
                 break;
+            case RESTORE:
+                path(g, 6, 2, 6, 6, 2, 6);
+                path(g, 12, 2, 12, 6, 16, 6);
+                path(g, 2, 12, 6, 12, 6, 16);
+                path(g, 16, 12, 12, 12, 12, 16);
+                break;
+            case CLOSE:
+                g.drawLine(3, 3, 15, 15);
+                g.drawLine(3, 15, 15, 3);
+                break;
+            case MINIMIZE:
+                g.drawLine(2, 12, 16, 12);
+                break;
+            case ZOOM_IN:
+            case ZOOM_OUT:
             case SEARCH:
-                g.drawOval(2, 2, 10, 10);
-                g.drawLine(11, 11, 16, 16);
+                g.drawOval(1, 1, 12, 12);
+                g.drawLine(12, 12, 17, 17);
+                if (this != SEARCH) {
+                    g.drawLine(4, 7, 10, 7);
+                }
+                if (this == ZOOM_IN) {
+                    g.drawLine(7, 4, 7, 10);
+                }
                 break;
             case SETTINGS:
                 for (int i = 0; i < 8; i++) {

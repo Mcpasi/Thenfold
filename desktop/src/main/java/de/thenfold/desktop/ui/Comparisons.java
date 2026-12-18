@@ -30,7 +30,7 @@ final class Comparisons {
         JComboBox<Revision> right = Ui.versions(history, index == 0 ? history.get(1) : selected);
         dialog.add(row(left, label(" → ", STRONG, ACCENT), right), BorderLayout.NORTH);
         JPanel result = panel(14);
-        result.setPreferredSize(new Dimension(710, 380));
+        result.setPreferredSize(scaledSize(710, 380));
         dialog.add(result);
         JButton card = button("card", Artwork.SAVE, false, () -> Cards.show(dialog, journal,
                 ShareCard.of(history.get(left.getSelectedIndex()), history.get(right.getSelectedIndex()))));
@@ -56,7 +56,7 @@ final class Comparisons {
                 }
                 PhotoChange change = PhotoChange.between(before, after);
                 if (change != PhotoChange.NONE) {
-                    JPanel photos = new JPanel(new GridLayout(1, 2, 12, 0));
+                    JPanel photos = new JPanel(new GridLayout(1, 2, scale(12), 0));
                     photos.setOpaque(false);
                     photos.add(photo(dialog, before, journal));
                     photos.add(photo(dialog, after, journal));
@@ -73,21 +73,22 @@ final class Comparisons {
         showDialog(dialog);
     }
 
-    private static JLabel photo(JDialog dialog, Revision revision, Journal journal) {
-        JLabel label = label(t("version", revision.number()), BODY, MUTED);
-        label.setHorizontalAlignment(SwingConstants.CENTER);
-        label.setHorizontalTextPosition(SwingConstants.CENTER);
-        label.setVerticalTextPosition(SwingConstants.BOTTOM);
-        if (!revision.hasPhoto()) {
-            label.setText(t("noPhoto"));
-        } else {
+    private static JComponent photo(JDialog dialog, Revision revision, Journal journal) {
+        if (revision.hasPhoto()) {
             try {
-                label.setIcon(new ImageIcon(Work.await(dialog,
-                        () -> Photos.read(journal.photoPath(revision), 320, 190))));
+                JButton preview = PhotoViewer.preview(() -> PhotoViewer.open(dialog, journal.photoPath(revision)));
+                preview.setText(t("version", revision.number()));
+                preview.getAccessibleContext().setAccessibleName(t("enlarge") + " · " + preview.getText());
+                Rectangle screen = dialog.getGraphicsConfiguration().getBounds();
+                preview.setIcon(new ImageIcon(Work.await(dialog, () -> Photos.read(journal.photoPath(revision),
+                        Math.min(scale(300), screen.width * 2 / 5), Math.min(scale(160), screen.height / 3)))));
+                return preview;
             } catch (IOException error) {
-                label.setText(t("unavailablePhoto"));
+                // The rest of the comparison can still be displayed.
             }
         }
+        JLabel label = label(t(revision.hasPhoto() ? "unavailablePhoto" : "noPhoto"), BODY, MUTED);
+        label.setHorizontalAlignment(SwingConstants.CENTER);
         return label;
     }
 
@@ -115,7 +116,7 @@ final class Comparisons {
         JSpinner from = day(today.minusDays(29), "from");
         JSpinner to = day(today, "to");
         JPanel result = panel(14);
-        result.setPreferredSize(new Dimension(700, 400));
+        result.setPreferredSize(scaledSize(700, 400));
         JButton show = button("showChanges", null, true, () -> {
             try {
                 LocalDate start = value(from);

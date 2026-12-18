@@ -63,5 +63,8 @@ java_args=(-ea -Duser.language=en -Duser.country=US -Duser.home="$work/home" -cl
 java "${java_args[@]}" -Djava.awt.headless=true de.thenfold.core.CoreTests
 java "${java_args[@]}" -Djava.awt.headless=true de.thenfold.desktop.DesktopTests
 if [[ $mode == gui-test ]]; then
-    xvfb-run -a -s '-screen 0 1280x900x24' java "${java_args[@]}" de.thenfold.desktop.ui.WindowTests
+    for screen in 1280x900 1920x1080; do
+        printf 'Testing the Swing windows at %s.\n' "$screen"
+        xvfb-run -a -s "-screen 0 ${screen}x24" java "${java_args[@]}" de.thenfold.desktop.ui.WindowTests
+    done
 fi

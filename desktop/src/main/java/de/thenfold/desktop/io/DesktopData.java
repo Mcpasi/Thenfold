@@ -19,6 +19,7 @@ import java.util.Map;
 /** Device-local settings and one core journal per desktop user. */
 public final class DesktopData implements Closeable {
     public final Path directory;
+    public final Path display;
     public final Path recaps;
     public final AppLock lock;
     public final Journal journal;
@@ -26,6 +27,10 @@ public final class DesktopData implements Closeable {
 
     public static Path location() {
         return location(System.getProperty("os.name"), Path.of(System.getProperty("user.home")), System.getenv());
+    }
+
+    public static Path displayFile(Path directory) {
+        return directory.resolve("display.properties");
     }
 
     static Path location(String os, Path home, Map<String, String> environment) {
@@ -68,6 +73,7 @@ public final class DesktopData implements Closeable {
                 throw new AlreadyOpenException();
             }
             lock = new AppLock(directory.resolve("password"));
+            display = displayFile(directory);
             recaps = directory.resolve("recaps.properties");
             journal = new Journal(directory.resolve("journal"), Clock.systemUTC());
         } catch (OverlappingFileLockException busy) {

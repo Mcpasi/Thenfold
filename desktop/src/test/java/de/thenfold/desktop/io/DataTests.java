@@ -4,6 +4,7 @@ import de.thenfold.core.HistoryReport;
 import de.thenfold.core.Journal;
 import de.thenfold.core.PhotoEdit;
 import de.thenfold.core.Revision;
+import de.thenfold.desktop.io.DisplaySettings.Size;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -66,6 +67,47 @@ public final class DataTests {
             try (DesktopData reopened = new DesktopData(home)) {
                 check(reopened.journal.latestEntries().get(0).text().equals("My entry"), "The journal did not reopen.");
             }
+        });
+        test("Language and interface size persist only in the selected desktop profile", () -> {
+            Path profile = root.resolve("appearance");
+            try (DesktopData data = new DesktopData(profile)) {
+                DisplaySettings first = DisplaySettings.read(data.display);
+                check(first.language == DisplaySettings.Language.DEVICE && first.size == Size.AUTOMATIC,
+                        "A new profile should follow the device language and size automatically.");
+                new DisplaySettings(DisplaySettings.Language.ENGLISH, Size.EXTRA_LARGE).write(data.display);
+            }
+            try (DesktopData reopened = new DesktopData(profile);
+                 DesktopData other = new DesktopData(root.resolve("other"))) {
+                DisplaySettings saved = DisplaySettings.read(reopened.display);
+                check(saved.language == DisplaySettings.Language.ENGLISH && saved.size == Size.EXTRA_LARGE,
+                        "Reopening lost the display settings.");
+                DisplaySettings separate = DisplaySettings.read(other.display);
+                check(separate.language == DisplaySettings.Language.DEVICE && separate.size == Size.AUTOMATIC,
+                        "A different profile inherited the display settings.");
+                new DisplaySettings(DisplaySettings.Language.DEVICE, Size.COMPACT).write(reopened.display);
+                check(DisplaySettings.read(reopened.display).language == DisplaySettings.Language.DEVICE,
+                        "The device language was saved as a fixed language.");
+            }
+        });
+        test("Invalid display preferences fall back independently without blocking the journal", () -> {
+            Path file = root.resolve("invalid.properties");
+            Files.writeString(file, "language=UNKNOWN\nsize=LARGE");
+            DisplaySettings unknown = DisplaySettings.read(file);
+            check(unknown.language == DisplaySettings.Language.DEVICE && unknown.size == Size.LARGE,
+                    "An unknown language discarded a valid scale.");
+            for (String invalid : List.of("0", "-100", "300", "large", "")) {
+                Files.writeString(file, "language=GERMAN\nsize=" + invalid);
+                DisplaySettings settings = DisplaySettings.read(file);
+                check(settings.language == DisplaySettings.Language.GERMAN && settings.size == Size.AUTOMATIC,
+                        "A broken scale was used or discarded a valid language.");
+            }
+            Files.writeString(file, "language=ENGLISH\nscale=200");
+            DisplaySettings legacy = DisplaySettings.read(file);
+            check(legacy.language == DisplaySettings.Language.ENGLISH && legacy.size == Size.AUTOMATIC,
+                    "Older preferences should keep the language and adapt to the display.");
+            Files.writeString(file, "language=\\uXYZ");
+            check(DisplaySettings.read(file).language == DisplaySettings.Language.DEVICE,
+                    "A malformed properties file should use the defaults.");
         });
         test("Photo drafts preserve the preview, clean up on close and keep old versions intact",
                 () -> photos(root));

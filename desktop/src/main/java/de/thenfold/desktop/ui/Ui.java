@@ -1,10 +1,12 @@
 package de.thenfold.desktop.ui;
 
 import de.thenfold.core.Revision;
+import de.thenfold.desktop.io.DisplaySettings;
 
 import javax.swing.*;
 import javax.swing.border.Border;
 import javax.swing.plaf.ColorUIResource;
+import javax.swing.plaf.FontUIResource;
 import javax.swing.plaf.basic.BasicButtonUI;
 import javax.swing.plaf.metal.DefaultMetalTheme;
 import javax.swing.plaf.metal.MetalLookAndFeel;
@@ -35,26 +37,90 @@ final class Ui {
     static final Font BODY = new Font(Font.SANS_SERIF, Font.PLAIN, 14);
     static final Font STRONG = BODY.deriveFont(Font.BOLD);
     static final Font TITLE = new Font(Font.SERIF, Font.BOLD, 28);
-    static final Locale LOCALE = Locale.getDefault().getLanguage().equals("de") ? Locale.GERMAN : Locale.ENGLISH;
-    static final ResourceBundle LABELS = ResourceBundle.getBundle("de.thenfold.desktop.ui.Labels", LOCALE);
+    private static DisplaySettings settings = DisplaySettings.DEFAULTS;
+    private static int bodySize = BODY.getSize();
+    private static Locale locale = settings.language.locale();
+    private static ResourceBundle labels = loadLabels();
 
     private Ui() { }
 
+    static DisplaySettings settings() {
+        return settings;
+    }
+
+    static Locale locale() {
+        return locale;
+    }
+
+    private static ResourceBundle loadLabels() {
+        // English is the root bundle. Never fall back to the JVM's German bundle for explicit English.
+        return ResourceBundle.getBundle("de.thenfold.desktop.ui.Labels", locale,
+                ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
+    }
+
     static String t(String key, Object... args) {
-        return String.format(LOCALE, LABELS.getString(key), args);
+        return String.format(locale, labels.getString(key), args);
     }
 
     static String date(LocalDate day) {
-        return DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(LOCALE).format(day);
+        return DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(day);
     }
 
     static String stamp(Instant at) {
         return DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-                .withLocale(LOCALE).withZone(ZoneId.systemDefault()).format(at);
+                .withLocale(locale).withZone(ZoneId.systemDefault()).format(at);
     }
 
-    static void install() {
+    // Swing reports the display in logical coordinates, already accounting for OS HiDPI scaling.
+    // Use the tighter dimension so wide screens still have room for the journal vertically.
+    static int fontSize(DisplaySettings.Size size, Dimension screen) {
+        switch (size) {
+            case COMPACT:     return fitText(screen, 80, 46);
+            case AUTOMATIC:   return fitText(screen, 68, 38);
+            case LARGE:       return fitText(screen, 56, 34);
+            case EXTRA_LARGE: return fitText(screen, 46, 30);
+            default: throw new AssertionError(size);
+        }
+    }
+
+    private static int fitText(Dimension screen, int columns, int rows) {
+        return Math.max(16, Math.round(Math.min((float) screen.width / columns, (float) screen.height / rows)));
+    }
+
+    static int scale(int units) {
+        return Math.round((float) units * bodySize / BODY.getSize());
+    }
+
+    // Keep more space for content as text grows.
+    static int space(int units) {
+        return Math.round(units * (bodySize + 8) / 24f);
+    }
+
+    static Dimension scaledSize(int width, int height) {
+        return new Dimension(scale(width), scale(height));
+    }
+
+    static Font scaled(Font font) {
+        return font.deriveFont((float) scale(font.getSize()));
+    }
+
+    static void install(DisplaySettings display, Dimension screen) {
+        settings = display;
+        bodySize = fontSize(display.size, screen);
+        locale = display.language.locale();
+        labels = loadLabels();
+        // Swing's built-in English strings also live in its root bundle. Request it directly
+        // so file choosers cannot silently use the JVM's default language instead.
+        Locale swingLocale = labels.getLocale();
+        JComponent.setDefaultLocale(swingLocale);
+        FontUIResource font = new FontUIResource(scaled(BODY));
         MetalLookAndFeel.setCurrentTheme(new DefaultMetalTheme() {
+            @Override public FontUIResource getControlTextFont() { return font; }
+            @Override public FontUIResource getSystemTextFont() { return font; }
+            @Override public FontUIResource getUserTextFont() { return font; }
+            @Override public FontUIResource getMenuTextFont() { return font; }
+            @Override public FontUIResource getWindowTitleFont() { return font; }
+            @Override public FontUIResource getSubTextFont() { return font; }
             @Override protected ColorUIResource getPrimary1() { return new ColorUIResource(ACCENT); }
             @Override protected ColorUIResource getPrimary2() { return new ColorUIResource(BORDER); }
             @Override protected ColorUIResource getPrimary3() { return new ColorUIResource(SELECTED); }
@@ -67,31 +133,33 @@ final class Ui {
         } catch (UnsupportedLookAndFeelException unavailable) {
             // Keep the installed Swing look and feel.
         }
+        UIManager.getDefaults().setDefaultLocale(swingLocale);
+        UIManager.getLookAndFeelDefaults().setDefaultLocale(swingLocale);
         for (String key : new String[]{"Label", "Button", "ComboBox", "TextField", "PasswordField", "List", "Spinner"}) {
-            UIManager.put(key + ".font", BODY);
+            UIManager.put(key + ".font", font);
             UIManager.put(key + ".foreground", INK);
         }
         UIManager.put(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        UIManager.put("ScrollBar.width", 12);
+        UIManager.put("ScrollBar.width", scale(14));
         UIManager.put("ComboBox.background", SURFACE);
         UIManager.put("OptionPane.background", PAPER);
     }
 
     static Border pad(int vertical, int horizontal) {
-        return createEmptyBorder(vertical, horizontal, vertical, horizontal);
+        return createEmptyBorder(space(vertical), space(horizontal), space(vertical), space(horizontal));
     }
 
     static JLabel label(String value, Font font, Color color) {
         JLabel label = new JLabel();
         label.putClientProperty("html.disable", Boolean.TRUE);
         label.setText(value);
-        label.setFont(font);
+        label.setFont(scaled(font));
         label.setForeground(color);
         return label;
     }
 
     static JPanel panel(int gap) {
-        JPanel panel = new JPanel(new BorderLayout(gap, gap));
+        JPanel panel = new JPanel(new BorderLayout(space(gap), space(gap)));
         panel.setOpaque(false);
         return panel;
     }
@@ -102,7 +170,7 @@ final class Ui {
         panel.setLayout(new BoxLayout(panel, BoxLayout.X_AXIS));
         for (Component control : controls) {
             if (panel.getComponentCount() != 0) {
-                panel.add(Box.createHorizontalStrut(8));
+                panel.add(Box.createHorizontalStrut(space(8)));
             }
             panel.add(control);
         }
@@ -112,7 +180,7 @@ final class Ui {
     static JScrollPane scroll(Component component) {
         JScrollPane pane = new JScrollPane(component);
         pane.setBorder(null);
-        pane.getVerticalScrollBar().setUnitIncrement(20);
+        pane.getVerticalScrollBar().setUnitIncrement(scale(20));
         pane.setOpaque(false);
         pane.getViewport().setOpaque(false);
         return pane;
@@ -132,14 +200,16 @@ final class Ui {
                 int w = button.getWidth() - 1;
                 int h = button.getHeight() - 1;
                 boolean hover = state.isRollover() && state.isEnabled();
-                Color fill = primary ? ACCENT : SURFACE;
+                Color fill = !state.isEnabled() ? BORDER : primary ? ACCENT : SURFACE;
                 g.setColor(state.isPressed() ? fill.darker() : hover ? (primary ? ACCENT.brighter() : PAPER) : fill);
-                g.fillRoundRect(0, 0, w, h, 14, 14);
-                g.setColor(primary ? ACCENT : BORDER);
-                g.drawRoundRect(0, 0, w, h, 14, 14);
+                int arc = scale(14);
+                g.fillRoundRect(0, 0, w, h, arc, arc);
+                g.setColor(primary && state.isEnabled() ? ACCENT : BORDER);
+                g.drawRoundRect(0, 0, w, h, arc, arc);
                 if (button.hasFocus()) {
                     g.setColor(button.getForeground());
-                    g.drawRoundRect(3, 3, w - 6, h - 6, 10, 10);
+                    int inset = scale(3);
+                    g.drawRoundRect(inset, inset, w - 2 * inset, h - 2 * inset, scale(10), scale(10));
                 }
                 g.dispose();
                 super.paint(graphics, component);
@@ -149,9 +219,9 @@ final class Ui {
         button.setOpaque(false);
         button.setContentAreaFilled(false);
         button.setBorder(pad(10, 14));
-        button.setIconTextGap(8);
+        button.setIconTextGap(scale(8));
         button.setForeground(primary ? Color.WHITE : ACCENT);
-        button.setFont(STRONG);
+        button.setFont(scaled(STRONG));
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         button.addActionListener(event -> action.run());
         return button;
@@ -166,15 +236,18 @@ final class Ui {
         return button;
     }
 
+    static JLabel choice(String value, boolean active) {
+        JLabel item = label(value, BODY, INK);
+        item.setBorder(pad(7, 8));
+        item.setOpaque(true);
+        item.setBackground(active ? SELECTED : SURFACE);
+        return item;
+    }
+
     static JComboBox<Revision> versions(java.util.List<Revision> history, Revision selected) {
         JComboBox<Revision> combo = new JComboBox<>(history.toArray(new Revision[0]));
-        combo.setRenderer((list, revision, index, active, focus) -> {
-            JLabel text = label(t("version", revision.number()) + "   ·   " + stamp(revision.recordedAt()), BODY, INK);
-            text.setBorder(pad(6, 7));
-            text.setOpaque(true);
-            text.setBackground(active ? SELECTED : SURFACE);
-            return text;
-        });
+        combo.setRenderer((list, revision, index, active, focus) ->
+                choice(t("version", revision.number()) + " · " + stamp(revision.recordedAt()), active));
         combo.setSelectedItem(selected);
         combo.getAccessibleContext().setAccessibleName(t("history"));
         return combo;
@@ -207,12 +280,16 @@ final class Ui {
         return dialog;
     }
 
-    static void showDialog(JDialog dialog) {
+    static void fitDialog(JDialog dialog) {
         dialog.pack();
         Dimension size = dialog.getSize();
         Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
         dialog.setSize(Math.min(size.width, screen.width), Math.min(size.height, screen.height));
         dialog.setLocationRelativeTo(dialog.getOwner());
+    }
+
+    static void showDialog(JDialog dialog) {
+        fitDialog(dialog);
         dialog.setVisible(true);
     }
 

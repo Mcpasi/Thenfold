@@ -33,7 +33,7 @@ final class Editor {
         dialog = dialog(owner, title);
         text.setLineWrap(true);
         text.setWrapStyleWord(true);
-        text.setFont(BODY.deriveFont(17f));
+        text.setFont(scaled(BODY.deriveFont(17f)));
         text.setForeground(INK);
         text.setBorder(pad(13, 14));
         text.getAccessibleContext().setAccessibleName(prompt);
@@ -90,7 +90,7 @@ final class Editor {
     }
 
     private void attachPhoto(EntryDraft draft) {
-        JLabel preview = new JLabel("", SwingConstants.CENTER);
+        JButton preview = PhotoViewer.preview(() -> PhotoViewer.open(dialog, draft.photo()));
         content.add(preview, BorderLayout.SOUTH);
         removePhoto = button("remove", () -> {
             try {
@@ -99,7 +99,7 @@ final class Editor {
                 preview.setText("");
                 preview.setVisible(false);
                 removePhoto.setVisible(false);
-                dialog.pack();
+                fitDialog(dialog);
             } catch (IOException error) {
                 Work.failure(dialog, error);
             }
@@ -113,9 +113,10 @@ final class Editor {
                     BufferedImage image = Work.await(dialog, () -> draft.choose(file));
                     preview.setIcon(new ImageIcon(image));
                     preview.setText("");
+                    preview.setEnabled(true);
                     preview.setVisible(true);
                     removePhoto.setVisible(true);
-                    dialog.pack();
+                    fitDialog(dialog);
                 } catch (IOException error) {
                     message(dialog, t("invalidPhoto"));
                 }
@@ -129,6 +130,7 @@ final class Editor {
                 preview.setIcon(new ImageIcon(Work.await(dialog, () -> Photos.read(draft.photo(), 560, 180))));
             } catch (IOException error) {
                 preview.setText(t("unavailablePhoto"));
+                preview.setEnabled(false);
             }
         }
     }

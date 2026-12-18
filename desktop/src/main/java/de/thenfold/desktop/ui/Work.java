@@ -56,7 +56,7 @@ final class Work {
                 JProgressBar bar = new JProgressBar();
                 bar.setIndeterminate(true);
                 bar.setBorder(pad(15, 25));
-                bar.setPreferredSize(new Dimension(285, 42));
+                bar.setPreferredSize(scaledSize(285, 42));
                 progress.add(bar);
                 task.whenComplete((value, error) -> SwingUtilities.invokeLater(progress::dispose));
                 showDialog(progress);

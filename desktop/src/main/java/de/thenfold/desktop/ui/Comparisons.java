@@ -9,9 +9,12 @@ import de.thenfold.core.TextDiff;
 import de.thenfold.desktop.io.Photos;
 
 import javax.swing.*;
+import javax.swing.text.DateFormatter;
+import javax.swing.text.DefaultFormatterFactory;
 import java.awt.*;
 import java.io.IOException;
 import java.text.ParseException;
+import java.text.ParsePosition;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Calendar;
@@ -177,6 +180,18 @@ final class Comparisons {
         JSpinner spinner = new JSpinner(new SpinnerDateModel(start, null, null, Calendar.DAY_OF_MONTH));
         JSpinner.DateEditor editor = new JSpinner.DateEditor(spinner, "yyyy-MM-dd");
         editor.getFormat().setLenient(false);
+        // Even a non-lenient DateFormat accepts a valid date followed by unrelated text.
+        DateFormatter formatter = new DateFormatter(editor.getFormat()) {
+            @Override public Object stringToValue(String text) throws ParseException {
+                ParsePosition position = new ParsePosition(0);
+                Object date = getFormat().parseObject(text, position);
+                if (date == null || position.getIndex() != text.length()) {
+                    throw new ParseException("Invalid date.", position.getIndex());
+                }
+                return date;
+            }
+        };
+        editor.getTextField().setFormatterFactory(new DefaultFormatterFactory(formatter));
         editor.getTextField().setFocusLostBehavior(JFormattedTextField.PERSIST);
         editor.getTextField().setColumns(10);
         editor.getTextField().setBorder(pad(7, 8));

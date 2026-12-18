@@ -91,7 +91,9 @@ public final class WindowTests {
                 System.out.println("PASS: The window creates, edits, compares and revisits a saved version.");
 
                 click(frame, "asOf");
-                click(dialog("asOf"), "show");
+                JDialog asOf = dialog("asOf");
+                rejectTrailingDateText(asOf);
+                click(asOf, "show");
                 await(() -> button(frame, "now") != null);
                 check(edt(() -> button(frame, "new") == null && button(frame, "edit") == null
                         && button(frame, "reflect") == null), "The as-of view exposed editing controls.");
@@ -156,7 +158,30 @@ public final class WindowTests {
             }
         }
         System.out.println("PASS: The startup lock screen uses the saved display settings.");
-        System.out.println("Window tests passed: 9");
+        System.out.println("Window tests passed: 10");
+    }
+
+    private static void rejectTrailingDateText(JDialog asOf) throws Exception {
+        JFormattedTextField date = edt(() -> find(asOf, JFormattedTextField.class, field -> true));
+        String today = edt(date::getText);
+        edt(() -> { date.setText(today + "x"); return null; });
+        click(asOf, "show");
+        JOptionPane warning = awaitValue(() -> {
+            check(asOf.isShowing(), "The as-of dialog accepted trailing text after a valid date.");
+            for (Window child : asOf.getOwnedWindows()) {
+                if (child.isShowing()) {
+                    return find(child, JOptionPane.class, pane -> true);
+                }
+            }
+            return null;
+        });
+        edt(() -> {
+            check(t("invalidDate").equals(warning.getMessage()), "Expected the invalid date message.");
+            warning.setValue(JOptionPane.OK_OPTION);
+            date.setText(today);
+            return null;
+        });
+        System.out.println("PASS: The as-of dialog rejects trailing text after a valid date.");
     }
 
     private static void shortcut(JComponent owner, int key) throws Exception {

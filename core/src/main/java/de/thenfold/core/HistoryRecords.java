@@ -43,7 +43,9 @@ final class HistoryRecords {
                 String name = candidateName(child);
                 if (!name.equals("entries") && !name.equals("photos")) {
                     boolean isFolder = Files.isDirectory(child, LinkOption.NOFOLLOW_LINKS);
-                    if (isFolder && entryId(child) != null) {
+                    if (isFolder && name.equals("revisits")) {
+                        result.collectMisplacedRecords(child);
+                    } else if (isFolder && entryId(child) != null) {
                         // Count records in a misplaced entry folder without trusting its ID.
                         result.checkEntry(child, null);
                     } else if (!isFolder && hasRecordExtension(name)) {
@@ -179,6 +181,14 @@ final class HistoryRecords {
         }
     }
 
+    // A misplaced revisits folder gives us no reliable link to the original entry.
+    private void collectMisplacedRecords(Path folder) throws IOException {
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(folder,
+                path -> hasRecordExtension(candidateName(path)))) {
+            files.forEach(candidates::add);
+        }
+    }
+
     private void checkRevisits(Path folder, UUID id, String prefix, int last) throws IOException {
         if (Files.isSymbolicLink(folder)) {
             throw new IOException("Unexpected link in the journal.");
@@ -188,11 +198,7 @@ final class HistoryRecords {
             for (Path file : files) {
                 String name = candidateName(file);
                 if (name.equals("revisits") && Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)) {
-                    // Count records one folder too deep without attaching them to this entry.
-                    try (DirectoryStream<Path> nested = Files.newDirectoryStream(file,
-                            path -> hasRecordExtension(candidateName(path)))) {
-                        nested.forEach(candidates::add);
-                    }
+                    collectMisplacedRecords(file);
                     continue;
                 }
                 if (!hasRecordExtension(name)) {
@@ -277,6 +283,8 @@ final class HistoryRecords {
                     try (DirectoryStream<Path> nested = Files.newDirectoryStream(file, HistoryRecords::hasPhotoKey)) {
                         nested.forEach(candidates::add);
                     }
+                } else if (isFolder && name.equals("revisits")) {
+                    collectMisplacedRecords(file);
                 } else if (isFolder && (name.equals("entries") || entryId(file) != null)) {
                     checkEntry(file, null);
                 } else if (hasRecordExtension(name)) {

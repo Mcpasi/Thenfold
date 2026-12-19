@@ -280,25 +280,31 @@ final class HistoryRepairTests {
     }
 
     static void miscapitalizedRevisitsFolder(Path root) throws IOException {
+        misplacedRevisitsFolder(root, ENTRY + "Revisits/");
+    }
+
+    static void misplacedRevisitsFolder(Path root, String folder) throws IOException {
         Journal source = twoEntries(root);
-        Revisit lost = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "In the renamed folder");
+        Revisit lost = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "In the misplaced folder");
         Revisit kept = source.saveRevisit(OTHER, 1, UUID.randomUUID(), "Still here");
         Map<String, byte[]> files = unpack(export(source));
 
-        Path entry = root.resolve("source").resolve(ENTRY);
-        Files.move(entry.resolve("revisits"), entry.resolve("Revisits"));
+        Path journal = root.resolve("source");
+        Path misplaced = Files.move(journal.resolve(ENTRY + "revisits"), journal.resolve(folder));
         String name = lost.id() + ".revisit";
-        files.put(ENTRY + "Revisits/", new byte[0]);
-        files.put(ENTRY + "Revisits/" + name, files.remove(ENTRY + "revisits/" + name));
-        byte[] damaged = pack(files);
+        files.put(folder + name, files.remove(ENTRY + "revisits/" + name));
 
         Journal target = new Journal(root.resolve("target"), CLOCK);
+        HistoryReport implicitFolder = rejectedImport(target, pack(files));
+        files.put(folder, new byte[0]);
+        byte[] damaged = pack(files);
         HistoryReport local = source.inspectExport();
         HistoryReport archived = rejectedImport(target, damaged);
         assert local.canRepair() && archived.canRepair()
                 : "Expected repair for both sources, got export " + local.status() + " and import " + archived.status();
-        for (HistoryReport report : Arrays.asList(local, archived)) {
-            assert report.status() == HistoryReport.Status.DAMAGED && report.excludedFiles() == 1;
+        for (HistoryReport report : Arrays.asList(rejectedExport(source), implicitFolder, archived)) {
+            assert report.status() == HistoryReport.Status.DAMAGED && report.canRepair();
+            assert report.excludedFiles() == 1;
             assert report.versions() == 2 && report.reflections() == 1;
         }
 
@@ -309,6 +315,8 @@ final class HistoryRepairTests {
             assert restored.history(OTHER).size() == 1 && restored.revisits(OTHER).size() == 1;
             assert restored.revisits(OTHER).get(0).id().equals(kept.id());
         }
+        Files.write(misplaced.resolve(name), new byte[] {1});
+        rejectExportRepair(source, local.fingerprint());
         files.put(MANIFEST, legacyManifest(4));
         assertUnsafe(target, pack(files));
     }
@@ -677,6 +685,7 @@ final class HistoryRepairTests {
         for (String invalid : new String[] {"entries/../1.rev", "entries/broken/", "entries/broken/notes.txt",
                 "entries/entries/subfolder/1.rev", "entries/entries/" + FIRST + "/notes.txt",
                 "entries/photos/", "entries/photos/unrelated", "entries/photos/notes.txt",
+                "revisits/", "revisits/notes.txt", "revisits/subfolder/1.rev",
                 "unrelated/1.rev", FIRST + "/notes.txt"}) {
             files.put(invalid, new byte[0]);
             assertUnsafe(target, pack(files));
@@ -697,6 +706,7 @@ final class HistoryRepairTests {
         }
         for (String invalid : new String[] {"photos/../broken", "photos/subfolder/broken", "photos/broken.txt",
                 "photos/subfolder/1.rev", "photos/" + FIRST + "/notes.txt",
+                "photos/revisits/", "photos/revisits/notes.txt", "photos/revisits/subfolder/1.rev",
                 "photos/photos/", "photos/photos/unrelated", "photos/photos/notes.txt", "photos/photos/photos/broken",
                 "photos/entries/subfolder/1.rev", "photos/entries/" + FIRST + "/notes.txt"}) {
             files.put(invalid, new byte[0]);

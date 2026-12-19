@@ -64,7 +64,7 @@ final class HistoryBackup implements AutoCloseable {
                     + "|entries/" + ENTRY_RECORD_FOLDER + MISPLACED_ENTRY_RECORD
                     + "|(?i:photos)/(?:" + NAME_PART + "|" + RECORD_FILE + ")"
                     + "|(?i:(?:entries|photos)/photos)/" + PHOTO_NAME
-                    + "|" + RECORD_FILE);
+                    + "|(?i:(?:photos/)?revisits/)?" + RECORD_FILE);
     private static final Pattern DIRECTORY_NAME = Pattern.compile(
             "entries/(?:" + UUID_NAME + "/(?:revisits/)?)?|photos/");
 

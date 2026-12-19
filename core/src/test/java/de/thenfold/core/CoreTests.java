@@ -193,6 +193,10 @@ public final class CoreTests {
                 () -> withJournal(HistoryRepairTests::miscapitalizedExtensions));
         run("Export and import repair skip only the reflections in a miscapitalized revisits folder",
                 () -> withJournal(HistoryRepairTests::miscapitalizedRevisitsFolder));
+        run("Export and import repair skip reflections stored under photos/revisits",
+                () -> withJournal(root -> HistoryRepairTests.misplacedRevisitsFolder(root, "photos/revisits/")));
+        run("Export and import repair skip reflections in a revisits folder at the root of the journal or backup",
+                () -> withJournal(root -> HistoryRepairTests.misplacedRevisitsFolder(root, "revisits/")));
         run("Export and import repair skip a reflection stored alongside the versions",
                 () -> withJournal(root -> HistoryRepairTests.misplacedReflection(root, "")));
         run("Export and import repair skip a reflection nested under revisits/revisits",

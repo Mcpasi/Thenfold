@@ -728,6 +728,7 @@ final class HistoryRepairTests {
                 "entries/photos/", "entries/photos/unrelated", "entries/photos/notes.txt",
                 photoKey.substring(1), "entries/" + photoKey + "0", "unrelated/" + photoKey,
                 "revisits/", "revisits/notes.txt", "revisits/subfolder/1.rev",
+                "revisits/" + FIRST + "/", "revisits/" + FIRST + "/notes.txt",
                 "unrelated/1.rev", FIRST + "/notes.txt"}) {
             files.put(invalid, new byte[0]);
             assertUnsafe(target, pack(files));

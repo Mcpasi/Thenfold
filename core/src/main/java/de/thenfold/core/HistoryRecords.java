@@ -187,10 +187,17 @@ final class HistoryRecords {
 
     // Count misplaced files without assigning them to an entry or using them as photo sources.
     private void collectMisplacedRecords(Path folder) throws IOException {
-        boolean includePhotos = candidateName(folder).equals("photos");
-        try (DirectoryStream<Path> files = Files.newDirectoryStream(folder,
-                path -> hasRecordExtension(candidateName(path)) || (includePhotos && hasPhotoKey(path)))) {
-            files.forEach(candidates::add);
+        String name = candidateName(folder);
+        boolean topLevelRevisits = name.equals("revisits") && directory.relativize(folder).getNameCount() == 1;
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(folder)) {
+            for (Path file : files) {
+                if (hasRecordExtension(candidateName(file)) || (name.equals("photos") && hasPhotoKey(file))) {
+                    candidates.add(file);
+                } else if (topLevelRevisits && Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)
+                        && entryId(file) != null) {
+                    checkEntry(file, null);
+                }
+            }
         }
     }
 

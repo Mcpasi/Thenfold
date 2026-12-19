@@ -39,7 +39,7 @@ public final class Journal {
     private static final int REVISION_MAGIC = 0x54464c44;
     private static final int REVISIT_MAGIC = 0x54465256;
     static final String REVISIT_EXTENSION = ".revisit";
-    private static final Pattern PHOTO_KEY = Pattern.compile("[0-9a-f]{64}");
+    static final Pattern PHOTO_KEY = Pattern.compile("[0-9a-f]{64}");
     private static final Object WRITE_LOCK = new Object();
 
     private final Path directory;

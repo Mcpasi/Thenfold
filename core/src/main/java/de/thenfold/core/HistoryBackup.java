@@ -50,7 +50,7 @@ final class HistoryBackup implements AutoCloseable {
     private static final Pattern CURRENT_DIRECTORY_COMPONENTS = Pattern.compile("(^|/)(?:\\./)+");
     private static final Pattern MANIFEST_PATH = Pattern.compile("(?:(?![A-Za-z]:|\\.{1,2}/)[^/\\\\]+/)?" + MANIFEST);
     private static final String UUID_NAME = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
-    private static final String PHOTO_NAME = "[0-9a-f]{64}";
+    private static final String PHOTO_NAME = Journal.PHOTO_KEY.pattern();
     private static final Pattern RECORD_NAME = Pattern.compile(
             "entries/" + UUID_NAME + "/(?:([1-9][0-9]{0,9})\\.rev|revisits/" + UUID_NAME + "\\.revisit)"
                     + "|photos/" + PHOTO_NAME);
@@ -63,7 +63,7 @@ final class HistoryBackup implements AutoCloseable {
                     + "|(?i:photos/|entries/entries/|photos/entries/)?" + MISPLACED_ENTRY_RECORD
                     + "|entries/" + ENTRY_RECORD_FOLDER + MISPLACED_ENTRY_RECORD
                     + "|(?i:photos)/(?:" + NAME_PART + "|" + RECORD_FILE + ")"
-                    + "|(?i:photos/photos)/" + PHOTO_NAME
+                    + "|(?i:(?:entries|photos)/photos)/" + PHOTO_NAME
                     + "|" + RECORD_FILE);
     private static final Pattern DIRECTORY_NAME = Pattern.compile(
             "entries/(?:" + UUID_NAME + "/(?:revisits/)?)?|photos/");

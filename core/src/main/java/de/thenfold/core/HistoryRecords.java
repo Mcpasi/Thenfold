@@ -114,11 +114,17 @@ final class HistoryRecords {
     private void checkEntry(Path folder, UUID id) throws IOException {
         List<Integer> numbers = new ArrayList<>();
         List<Path> revisitFolders = new ArrayList<>();
+        boolean misplacedPhotos = id == null && candidateName(folder).equals("photos");
         try (DirectoryStream<Path> files = Files.newDirectoryStream(folder)) {
             for (Path file : files) {
                 String name = candidateName(file);
                 if (name.equals("revisits")) {
                     revisitFolders.add(file);
+                    continue;
+                }
+                if (misplacedPhotos && hasPhotoKey(file)) {
+                    // Count photos under entries/photos without using them to satisfy a version's reference.
+                    candidates.add(file);
                     continue;
                 }
                 if (!hasRecordExtension(name)) {
@@ -249,6 +255,10 @@ final class HistoryRecords {
         return report(omitted, false, fingerprint(files));
     }
 
+    private static boolean hasPhotoKey(Path file) {
+        return Journal.PHOTO_KEY.matcher(file.getFileName().toString()).matches();
+    }
+
     // Misplaced versions and reflections signal damage even when all referenced photos are intact.
     private void collectPhotoFolder(Path folder, List<Path> files) throws IOException {
         try (DirectoryStream<Path> children = Files.newDirectoryStream(folder)) {
@@ -256,9 +266,7 @@ final class HistoryRecords {
                 String name = candidateName(file);
                 boolean isFolder = Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS);
                 if (isFolder && name.equals("photos")) {
-                    // Count misplaced photos without using them to satisfy a version's photo reference.
-                    try (DirectoryStream<Path> nested = Files.newDirectoryStream(file,
-                            photo -> HistoryBackup.isRecordCandidate("photos/photos/" + photo.getFileName()))) {
+                    try (DirectoryStream<Path> nested = Files.newDirectoryStream(file, HistoryRecords::hasPhotoKey)) {
                         nested.forEach(candidates::add);
                     }
                 } else if (isFolder && (name.equals("entries") || entryId(file) != null)) {

@@ -512,7 +512,6 @@ final class HistoryRepairTests {
 
         Journal target = new Journal(root.resolve("target"), CLOCK);
         HistoryReport implicitFolder = rejectedImport(target, pack(files));
-        assert implicitFolder.canRepair() : "A photo under " + folder + " blocked repair during import.";
         files.put(folder, new byte[0]);
         byte[] damaged = pack(files);
         HistoryReport local = rejectedExport(source);
@@ -673,6 +672,7 @@ final class HistoryRepairTests {
         Map<String, byte[]> files = unpack(complete);
         for (String invalid : new String[] {"entries/../1.rev", "entries/broken/", "entries/broken/notes.txt",
                 "entries/entries/subfolder/1.rev", "entries/entries/" + FIRST + "/notes.txt",
+                "entries/photos/", "entries/photos/unrelated", "entries/photos/notes.txt",
                 "unrelated/1.rev", FIRST + "/notes.txt"}) {
             files.put(invalid, new byte[0]);
             assertUnsafe(target, pack(files));

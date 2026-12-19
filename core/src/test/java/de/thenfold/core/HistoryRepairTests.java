@@ -497,7 +497,7 @@ final class HistoryRepairTests {
         assertUnsafe(target, pack(files));
     }
 
-    static void miscapitalizedPhotosFolder(Path root) throws IOException {
+    static void misplacedPhotosFolder(Path root, String folder) throws IOException {
         Journal source = new Journal(root.resolve("source"), CLOCK);
         source.save(FIRST, 0, "Before the photo", PhotoEdit.KEEP);
         Revision lost = source.save(FIRST, 1, "With photo", PhotoEdit.replace(input(new byte[] {8, 9})));
@@ -506,16 +506,18 @@ final class HistoryRepairTests {
         Revisit reflection = source.saveRevisit(OTHER, 1, UUID.randomUUID(), "Still here");
         Map<String, byte[]> files = unpack(export(source));
 
-        Path misplaced = Files.createDirectory(root.resolve("source/Photos")).resolve(lost.photoKey());
+        Path misplaced = Files.createDirectory(root.resolve("source").resolve(folder)).resolve(lost.photoKey());
         Files.move(source.photoPath(lost), misplaced);
-        files.put("Photos/", new byte[0]);
-        files.put("Photos/" + lost.photoKey(), files.remove("photos/" + lost.photoKey()));
-        byte[] damaged = pack(files);
+        files.put(folder + lost.photoKey(), files.remove("photos/" + lost.photoKey()));
 
         Journal target = new Journal(root.resolve("target"), CLOCK);
+        HistoryReport implicitFolder = rejectedImport(target, pack(files));
+        assert implicitFolder.canRepair() : "A photo under " + folder + " blocked repair during import.";
+        files.put(folder, new byte[0]);
+        byte[] damaged = pack(files);
         HistoryReport local = rejectedExport(source);
         HistoryReport archived = rejectedImport(target, damaged);
-        for (HistoryReport report : Arrays.asList(archived, local)) {
+        for (HistoryReport report : Arrays.asList(implicitFolder, archived, local)) {
             assert report.status() == HistoryReport.Status.DAMAGED && report.canRepair()
                     : "Expected repair for both sources, got export " + local.status() + " with "
                     + local.excludedFiles() + " exclusions and import " + archived.status() + ".";
@@ -691,6 +693,7 @@ final class HistoryRepairTests {
         }
         for (String invalid : new String[] {"photos/../broken", "photos/subfolder/broken", "photos/broken.txt",
                 "photos/subfolder/1.rev", "photos/" + FIRST + "/notes.txt",
+                "photos/photos/", "photos/photos/unrelated", "photos/photos/notes.txt", "photos/photos/photos/broken",
                 "photos/entries/subfolder/1.rev", "photos/entries/" + FIRST + "/notes.txt"}) {
             files.put(invalid, new byte[0]);
             assertUnsafe(target, pack(files));

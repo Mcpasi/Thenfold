@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.0.14-alpha.2
+
+### Fixed
+
+- A photo stored under `photos/photos/` no longer blocks **Repair a copy** during export or when importing a backup with checksums. Thenfold skips the misplaced photo and any versions and reflections that depend on it, keeping earlier versions and other verified entries.
+
+## 0.0.14-alpha-desktop
+
+### Fixed
+
+- A photo stored under `photos/photos/` no longer blocks **Repair a copy** during export or when importing a backup with checksums. Thenfold skips the misplaced photo and any versions and reflections that depend on it, keeping earlier versions and other verified entries.
+
 ## 0.0.13-alpha.2
 
 ### Fixed

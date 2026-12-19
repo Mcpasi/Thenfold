@@ -254,8 +254,14 @@ final class HistoryRecords {
         try (DirectoryStream<Path> children = Files.newDirectoryStream(folder)) {
             for (Path file : children) {
                 String name = candidateName(file);
-                if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)
-                        && (name.equals("entries") || entryId(file) != null)) {
+                boolean isFolder = Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS);
+                if (isFolder && name.equals("photos")) {
+                    // Count misplaced photos without using them to satisfy a version's photo reference.
+                    try (DirectoryStream<Path> nested = Files.newDirectoryStream(file,
+                            photo -> HistoryBackup.isRecordCandidate("photos/photos/" + photo.getFileName()))) {
+                        nested.forEach(candidates::add);
+                    }
+                } else if (isFolder && (name.equals("entries") || entryId(file) != null)) {
                     checkEntry(file, null);
                 } else if (hasRecordExtension(name)) {
                     candidates.add(file);

@@ -207,6 +207,8 @@ public final class CoreTests {
                 () -> withJournal(root -> HistoryRepairTests.recordsWithoutEntryFolder(root, "entries")));
         run("Export and import repair skip versions and reflections stored in the photos folder",
                 () -> withJournal(root -> HistoryRepairTests.recordsWithoutEntryFolder(root, "photos")));
+        run("Export and import repair skip versions and reflections stored in nested photos folders",
+                () -> withJournal(HistoryRepairTests::recordsInNestedPhotosFolders));
         run("Export and import repair skip versions and reflections at the root of the journal or backup",
                 () -> withJournal(root -> HistoryRepairTests.recordsWithoutEntryFolder(root, "")));
         run("Reopening a journal with a renamed entries folder cannot produce a complete empty backup",

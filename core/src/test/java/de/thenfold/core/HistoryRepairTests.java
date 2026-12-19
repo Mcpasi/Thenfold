@@ -392,6 +392,12 @@ final class HistoryRepairTests {
         assertUnsafe(target, pack(files));
     }
 
+    static void recordsInNestedPhotosFolders(Path root) throws IOException {
+        for (String folder : new String[] {"photos/photos", ENTRY + "photos", ENTRY + "revisits/photos"}) {
+            recordsWithoutEntryFolder(Files.createTempDirectory(root, "misplaced-"), folder);
+        }
+    }
+
     static void recordsWithoutEntryFolder(Path root, String folder) throws IOException {
         Path journal = root.resolve("source");
         Journal source = new Journal(journal, CLOCK);
@@ -402,6 +408,7 @@ final class HistoryRepairTests {
         Revisit moved = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "Misplaced");
         Map<String, byte[]> files = unpack(export(source));
 
+        Files.createDirectories(journal.resolve(folder));
         for (String path : new String[] {ENTRY + "2.rev", ENTRY + "revisits/" + moved.id() + ".revisit"}) {
             Path file = journal.resolve(path);
             String misplaced = (folder.isEmpty() ? "" : folder + "/") + file.getFileName();
@@ -414,7 +421,8 @@ final class HistoryRepairTests {
         HistoryReport local = source.inspectExport();
         HistoryReport archived = rejectedImport(target, damaged);
         assert local.canRepair() && archived.canRepair()
-                : "Expected repair for both sources, got export " + local.status() + " and import " + archived.status();
+                : "Expected repair for records in " + folder + ", got export " + local.status()
+                + " and import " + archived.status();
         for (HistoryReport report : Arrays.asList(rejectedExport(source), archived)) {
             assert report.status() == HistoryReport.Status.DAMAGED && report.excludedFiles() == 2;
             assert report.versions() == 2 && report.reflections() == 1 && report.photos() == 1;
@@ -429,6 +437,12 @@ final class HistoryRepairTests {
         }
         Files.write(journal.resolve(folder).resolve("2.rev"), new byte[] {1});
         rejectExportRepair(source, local.fingerprint());
+        if (!folder.isEmpty()) {
+            files.put(folder + "/", new byte[0]);
+            HistoryReport repacked = rejectedImport(target, pack(files));
+            assert repacked.canRepair() && repacked.excludedFiles() == 2;
+            files.remove(folder + "/");
+        }
         files.put(MANIFEST, legacyManifest(files.size() - 1));
         assertUnsafe(target, pack(files));
     }

@@ -175,7 +175,7 @@ final class HistoryRecords {
         if (enclosingId != null) {
             String name = candidateName(folder);
             if (name.equals("photos")) {
-                collectMisplacedPhotos(folder);
+                collectMisplacedRecords(folder);
             } else if (name.equals("entries") || entryId(folder) != null) {
                 checkEntry(folder, null);
             }
@@ -185,10 +185,11 @@ final class HistoryRecords {
         }
     }
 
-    // A misplaced revisits folder gives us no reliable link to the original entry.
+    // Count misplaced files without assigning them to an entry or using them as photo sources.
     private void collectMisplacedRecords(Path folder) throws IOException {
+        boolean includePhotos = candidateName(folder).equals("photos");
         try (DirectoryStream<Path> files = Files.newDirectoryStream(folder,
-                path -> hasRecordExtension(candidateName(path)))) {
+                path -> hasRecordExtension(candidateName(path)) || (includePhotos && hasPhotoKey(path)))) {
             files.forEach(candidates::add);
         }
     }
@@ -277,21 +278,13 @@ final class HistoryRecords {
         return Journal.PHOTO_KEY.matcher(file.getFileName().toString()).matches();
     }
 
-    private void collectMisplacedPhotos(Path folder) throws IOException {
-        try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, HistoryRecords::hasPhotoKey)) {
-            files.forEach(candidates::add);
-        }
-    }
-
     // Misplaced versions and reflections signal damage even when all referenced photos are intact.
     private void collectPhotoFolder(Path folder, List<Path> files) throws IOException {
         try (DirectoryStream<Path> children = Files.newDirectoryStream(folder)) {
             for (Path file : children) {
                 String name = candidateName(file);
                 boolean isFolder = Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS);
-                if (isFolder && name.equals("photos")) {
-                    collectMisplacedPhotos(file);
-                } else if (isFolder && name.equals("revisits")) {
+                if (isFolder && (name.equals("photos") || name.equals("revisits"))) {
                     collectMisplacedRecords(file);
                 } else if (isFolder && (name.equals("entries") || entryId(file) != null)) {
                     checkEntry(file, null);

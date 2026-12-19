@@ -187,6 +187,14 @@ final class HistoryRecords {
         try (DirectoryStream<Path> files = Files.newDirectoryStream(folder)) {
             for (Path file : files) {
                 String name = candidateName(file);
+                if (name.equals("revisits") && Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)) {
+                    // Count records one folder too deep without attaching them to this entry.
+                    try (DirectoryStream<Path> nested = Files.newDirectoryStream(file,
+                            path -> hasRecordExtension(candidateName(path)))) {
+                        nested.forEach(candidates::add);
+                    }
+                    continue;
+                }
                 if (!hasRecordExtension(name)) {
                     checkNestedEntry(file, id);
                     continue;

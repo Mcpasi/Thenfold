@@ -1,9 +1,10 @@
 # Changelog
 
-## 0.0.14-alpha & 0.0.14-alpha-desktop
+## 0.0.14-alpha.2 & 0.0.14-alpha-desktop
 
 ### Fixed
 
+- Export now warns you about reflections stored under `revisits/revisits/`. During export or when importing a backup with checksums, **Repair a copy** skips those reflections and keeps the verified versions, photos, and other reflections.
 - During export or when importing a backup with checksums, **Repair a copy** now skips photos stored under `entries/photos/` or `photos/photos/` and any versions and reflections that depend on them. Earlier versions and other verified entries remain available. Export counts the misplaced photos among the omitted files and checks them for changes before saving the copy.
 
 ## 0.0.13-alpha.2

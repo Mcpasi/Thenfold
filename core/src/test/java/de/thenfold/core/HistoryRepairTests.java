@@ -313,7 +313,7 @@ final class HistoryRepairTests {
         assertUnsafe(target, pack(files));
     }
 
-    static void misplacedReflection(Path root) throws IOException {
+    static void misplacedReflection(Path root, String folder) throws IOException {
         Journal source = twoEntries(root);
         Revisit kept = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "Still here");
         Revisit moved = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "Misplaced");
@@ -321,8 +321,9 @@ final class HistoryRepairTests {
 
         String name = moved.id() + ".revisit";
         Path entry = root.resolve("source").resolve(ENTRY);
-        Path misplaced = Files.move(entry.resolve("revisits/" + name), entry.resolve(name));
-        files.put(ENTRY + name, files.remove(ENTRY + "revisits/" + name));
+        Path destination = Files.createDirectories(entry.resolve(folder));
+        Path misplaced = Files.move(entry.resolve("revisits/" + name), destination.resolve(name));
+        files.put(ENTRY + folder + name, files.remove(ENTRY + "revisits/" + name));
         byte[] damaged = pack(files);
 
         Journal target = new Journal(root.resolve("target"), CLOCK);
@@ -342,6 +343,9 @@ final class HistoryRepairTests {
         }
         Files.write(misplaced, new byte[] {1});
         rejectExportRepair(source, local.fingerprint());
+        files.put(ENTRY + folder, new byte[0]);
+        HistoryReport repacked = rejectedImport(target, pack(files));
+        assert repacked.canRepair() && repacked.excludedFiles() == 1;
         files.put(MANIFEST, legacyManifest(4));
         assertUnsafe(target, pack(files));
     }
@@ -686,7 +690,7 @@ final class HistoryRepairTests {
         }
         String folder = ENTRY + "revisits/";
         for (String invalid : new String[] {"../broken.revisit", "subfolder/broken.revisit", OTHER + "/notes.txt",
-                "broken.txt"}) {
+                "revisits/", "revisits/notes.txt", "revisits/revisits/broken.revisit", "broken.txt"}) {
             files.put(folder + invalid, new byte[0]);
             assertUnsafe(target, pack(files));
             files.remove(folder + invalid);

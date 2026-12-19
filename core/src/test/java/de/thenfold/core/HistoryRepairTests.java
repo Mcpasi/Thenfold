@@ -464,6 +464,14 @@ final class HistoryRepairTests {
         misplacedEntryFolder(root, "entries/" + OTHER + "/revisits/");
     }
 
+    static void entriesFolderInEntry(Path root) throws IOException {
+        misplacedEntryFolder(root, "entries/" + OTHER + "/entries/");
+    }
+
+    static void entriesFolderInRevisits(Path root) throws IOException {
+        misplacedEntryFolder(root, "entries/" + OTHER + "/revisits/entries/");
+    }
+
     static void misplacedEntryFolder(Path root, String parent) throws IOException {
         Journal source = new Journal(root.resolve("source"), CLOCK);
         source.save(FIRST, 0, "One", PhotoEdit.KEEP);
@@ -491,7 +499,9 @@ final class HistoryRepairTests {
         HistoryReport archived = rejectedImport(target, damaged);
         assert local.canRepair() && archived.canRepair()
                 : "Expected repair for both sources, got export " + local.status() + " and import " + archived.status();
-        for (HistoryReport report : Arrays.asList(rejectedExport(source), archived)) {
+        files.keySet().removeIf(path -> path.endsWith("/"));
+        HistoryReport implicitFolder = rejectedImport(target, pack(files));
+        for (HistoryReport report : Arrays.asList(rejectedExport(source), implicitFolder, archived)) {
             assert report.status() == HistoryReport.Status.DAMAGED && report.excludedFiles() == 2;
             assert report.versions() == 1 && report.reflections() == 1 && report.photos() == 1;
         }
@@ -700,6 +710,7 @@ final class HistoryRepairTests {
             files.remove(invalid);
         }
         for (String invalid : new String[] {"../broken.rev", "subfolder/broken.rev", OTHER + "/notes.txt",
+                "entries/", "entries/subfolder/1.rev", "entries/" + OTHER + "/notes.txt",
                 "photos/", "photos/unrelated", "photos/notes.txt", "broken.txt"}) {
             files.put(ENTRY + invalid, new byte[0]);
             assertUnsafe(target, pack(files));
@@ -707,6 +718,7 @@ final class HistoryRepairTests {
         }
         String folder = ENTRY + "revisits/";
         for (String invalid : new String[] {"../broken.revisit", "subfolder/broken.revisit", OTHER + "/notes.txt",
+                "entries/", "entries/subfolder/1.rev", "entries/" + OTHER + "/notes.txt",
                 "photos/", "photos/unrelated", "photos/notes.txt", "revisits/", "revisits/notes.txt",
                 "revisits/revisits/broken.revisit", "broken.txt"}) {
             files.put(folder + invalid, new byte[0]);

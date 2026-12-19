@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Export now warns you when an `entries` folder is inside an entry or its `revisits` folder. During export or when importing a backup with checksums, **Repair a copy** skips the misplaced entries and keeps the other verified versions, reflections, and photos.
 - Export now counts photos stored under `entries/<id>/photos/` or `entries/<id>/revisits/photos/` as omitted files and checks them for changes before saving a repaired copy. When importing a backup with checksums, **Repair a copy** skips those photos and any versions and reflections that depend on them. Other verified records remain available.
 - Export now warns you about reflections in a top-level `revisits/` folder or in `photos/revisits/`. **Repair a copy** skips these files and keeps the other verified records during export and when importing a backup with checksums.
 - Export now warns you about reflections stored under `revisits/revisits/`. During export or when importing a backup with checksums, **Repair a copy** skips those reflections and keeps the verified versions, photos, and other reflections.

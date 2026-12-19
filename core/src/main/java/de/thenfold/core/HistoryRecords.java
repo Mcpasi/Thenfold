@@ -174,11 +174,15 @@ final class HistoryRecords {
         if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
-        if (enclosingId != null && candidateName(folder).equals("photos")) {
-            collectMisplacedPhotos(folder);
-        } else if ((enclosingId != null || candidateName(folder.getParent()).equals("entries"))
-                && entryId(folder) != null) {
-            // Count one level of misplaced records without assigning them to an entry.
+        if (enclosingId != null) {
+            String name = candidateName(folder);
+            if (name.equals("photos")) {
+                collectMisplacedPhotos(folder);
+            } else if (name.equals("entries") || entryId(folder) != null) {
+                checkEntry(folder, null);
+            }
+        } else if (candidateName(folder.getParent()).equals("entries") && entryId(folder) != null) {
+            // Inside a misplaced entries folder, count only its immediate entry folders.
             checkEntry(folder, null);
         }
     }

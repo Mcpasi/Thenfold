@@ -48,7 +48,7 @@ final class HistoryRecords {
                     } else if (isFolder && entryId(child) != null) {
                         // Count records in a misplaced entry folder without trusting its ID.
                         result.checkEntry(child, null);
-                    } else if (!isFolder && hasRecordExtension(name)) {
+                    } else if (!isFolder && (hasRecordExtension(name) || hasPhotoKey(child))) {
                         result.candidates.add(child);
                     }
                     continue;
@@ -85,8 +85,7 @@ final class HistoryRecords {
                         throw new IOException("Unexpected link in the journal.");
                     }
                     checkEntry(child, canonical ? entryId(child) : null);
-                } else if (hasRecordExtension(candidateName(child))) {
-                    // Without an entry folder we cannot tell which entry owns the record.
+                } else if (hasRecordExtension(candidateName(child)) || hasPhotoKey(child)) {
                     candidates.add(child);
                 }
             }
@@ -116,7 +115,6 @@ final class HistoryRecords {
     private void checkEntry(Path folder, UUID id) throws IOException {
         List<Integer> numbers = new ArrayList<>();
         List<Path> revisitFolders = new ArrayList<>();
-        boolean misplacedPhotos = id == null && candidateName(folder).equals("photos");
         try (DirectoryStream<Path> files = Files.newDirectoryStream(folder)) {
             for (Path file : files) {
                 String name = candidateName(file);
@@ -124,12 +122,7 @@ final class HistoryRecords {
                     revisitFolders.add(file);
                     continue;
                 }
-                if (misplacedPhotos && hasPhotoKey(file)) {
-                    // Count photos under entries/photos without using them to satisfy a version's reference.
-                    candidates.add(file);
-                    continue;
-                }
-                if (!hasRecordExtension(name)) {
+                if (!hasRecordExtension(name) && !isMisplacedEntryPhoto(file, id)) {
                     checkNestedFolder(file, id);
                     continue;
                 }
@@ -170,6 +163,11 @@ final class HistoryRecords {
         }
     }
 
+    private static boolean isMisplacedEntryPhoto(Path file, UUID entryId) {
+        // Photos alongside versions or reflections and in entries/photos count only as omitted files.
+        return hasPhotoKey(file) && (entryId != null || candidateName(file.getParent()).equals("photos"));
+    }
+
     private void checkNestedFolder(Path folder, UUID enclosingId) throws IOException {
         if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) {
             return;
@@ -207,7 +205,7 @@ final class HistoryRecords {
                     collectMisplacedRecords(file);
                     continue;
                 }
-                if (!hasRecordExtension(name)) {
+                if (!hasRecordExtension(name) && !isMisplacedEntryPhoto(file, id)) {
                     checkNestedFolder(file, id);
                     continue;
                 }

@@ -58,15 +58,16 @@ final class HistoryBackup implements AutoCloseable {
     private static final String RECORD_FILE = NAME_PART + "\\.(?i:rev|revisit)";
     private static final String ENTRY_RECORD_FOLDER = UUID_NAME + "/(?i:revisits/)?";
     private static final String MISPLACED_ENTRY_RECORD = ENTRY_RECORD_FOLDER + RECORD_FILE;
+    private static final String ENTRY_DIRECTORY = "entries/(?:" + UUID_NAME + "/(?:revisits/)?)?";
     private static final Pattern RECORD_CANDIDATE = Pattern.compile(
             "(?i:entries)/(?:" + NAME_PART + "/(?i:revisits/){0,2})?" + RECORD_FILE
                     + "|(?i:photos/|entries/entries/|photos/entries/)?" + MISPLACED_ENTRY_RECORD
                     + "|entries/" + ENTRY_RECORD_FOLDER + "(?i:entries/)?" + MISPLACED_ENTRY_RECORD
                     + "|(?i:photos)/(?:" + NAME_PART + "|" + RECORD_FILE + ")"
                     + "|(?:(?i:entries|photos)/|entries/" + ENTRY_RECORD_FOLDER + ")(?i:photos)/" + PHOTO_NAME
+                    + "|(?:" + ENTRY_DIRECTORY + ")?" + PHOTO_NAME
                     + "|(?i:(?:photos/)?revisits/)?" + RECORD_FILE);
-    private static final Pattern DIRECTORY_NAME = Pattern.compile(
-            "entries/(?:" + UUID_NAME + "/(?:revisits/)?)?|photos/");
+    private static final Pattern DIRECTORY_NAME = Pattern.compile(ENTRY_DIRECTORY + "|photos/");
 
     private final Path directory;
     private List<String> files;

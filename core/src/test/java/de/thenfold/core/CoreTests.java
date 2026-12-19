@@ -237,6 +237,10 @@ public final class CoreTests {
                 () -> withJournal(root -> HistoryRepairTests.misplacedPhotosFolder(root, "photos/photos/")));
         run("Export and import repair keep verified records when a photo is stored under entries/photos",
                 () -> withJournal(root -> HistoryRepairTests.misplacedPhotosFolder(root, "entries/photos/")));
+        run("Export and import repair count and skip photos in an entry's photos folder",
+                () -> withJournal(HistoryRepairTests::photosFolderInEntry));
+        run("Export and import repair count and skip photos in a photos folder inside revisits",
+                () -> withJournal(HistoryRepairTests::photosFolderInRevisits));
         run("A truncated photo filename leaves earlier versions and other photos available for repair",
                 () -> withJournal(HistoryRepairTests::damagedPhotoName));
         run("Older backups still import and damaged reflections can be isolated",

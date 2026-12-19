@@ -130,7 +130,7 @@ final class HistoryRecords {
                     continue;
                 }
                 if (!hasRecordExtension(name)) {
-                    checkNestedEntry(file, id);
+                    checkNestedFolder(file, id);
                     continue;
                 }
                 candidates.add(file);
@@ -170,14 +170,16 @@ final class HistoryRecords {
         }
     }
 
-    private void checkNestedEntry(Path file, UUID enclosingId) throws IOException {
-        // A misplaced entries folder has no entry ID of its own.
-        if (enclosingId == null && !candidateName(file.getParent()).equals("entries")) {
+    private void checkNestedFolder(Path folder, UUID enclosingId) throws IOException {
+        if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
-        if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS) && entryId(file) != null) {
+        if (enclosingId != null && candidateName(folder).equals("photos")) {
+            collectMisplacedPhotos(folder);
+        } else if ((enclosingId != null || candidateName(folder.getParent()).equals("entries"))
+                && entryId(folder) != null) {
             // Count one level of misplaced records without assigning them to an entry.
-            checkEntry(file, null);
+            checkEntry(folder, null);
         }
     }
 
@@ -202,7 +204,7 @@ final class HistoryRecords {
                     continue;
                 }
                 if (!hasRecordExtension(name)) {
-                    checkNestedEntry(file, id);
+                    checkNestedFolder(file, id);
                     continue;
                 }
                 candidates.add(file);
@@ -273,6 +275,12 @@ final class HistoryRecords {
         return Journal.PHOTO_KEY.matcher(file.getFileName().toString()).matches();
     }
 
+    private void collectMisplacedPhotos(Path folder) throws IOException {
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, HistoryRecords::hasPhotoKey)) {
+            files.forEach(candidates::add);
+        }
+    }
+
     // Misplaced versions and reflections signal damage even when all referenced photos are intact.
     private void collectPhotoFolder(Path folder, List<Path> files) throws IOException {
         try (DirectoryStream<Path> children = Files.newDirectoryStream(folder)) {
@@ -280,9 +288,7 @@ final class HistoryRecords {
                 String name = candidateName(file);
                 boolean isFolder = Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS);
                 if (isFolder && name.equals("photos")) {
-                    try (DirectoryStream<Path> nested = Files.newDirectoryStream(file, HistoryRecords::hasPhotoKey)) {
-                        nested.forEach(candidates::add);
-                    }
+                    collectMisplacedPhotos(file);
                 } else if (isFolder && name.equals("revisits")) {
                     collectMisplacedRecords(file);
                 } else if (isFolder && (name.equals("entries") || entryId(file) != null)) {

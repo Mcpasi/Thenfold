@@ -509,6 +509,14 @@ final class HistoryRepairTests {
         assertUnsafe(target, pack(files));
     }
 
+    static void photosFolderInEntry(Path root) throws IOException {
+        misplacedPhotosFolder(root, ENTRY + "photos/");
+    }
+
+    static void photosFolderInRevisits(Path root) throws IOException {
+        misplacedPhotosFolder(root, ENTRY + "revisits/photos/");
+    }
+
     static void misplacedPhotosFolder(Path root, String folder) throws IOException {
         Journal source = new Journal(root.resolve("source"), CLOCK);
         source.save(FIRST, 0, "Before the photo", PhotoEdit.KEEP);
@@ -692,14 +700,15 @@ final class HistoryRepairTests {
             files.remove(invalid);
         }
         for (String invalid : new String[] {"../broken.rev", "subfolder/broken.rev", OTHER + "/notes.txt",
-                "broken.txt"}) {
+                "photos/", "photos/unrelated", "photos/notes.txt", "broken.txt"}) {
             files.put(ENTRY + invalid, new byte[0]);
             assertUnsafe(target, pack(files));
             files.remove(ENTRY + invalid);
         }
         String folder = ENTRY + "revisits/";
         for (String invalid : new String[] {"../broken.revisit", "subfolder/broken.revisit", OTHER + "/notes.txt",
-                "revisits/", "revisits/notes.txt", "revisits/revisits/broken.revisit", "broken.txt"}) {
+                "photos/", "photos/unrelated", "photos/notes.txt", "revisits/", "revisits/notes.txt",
+                "revisits/revisits/broken.revisit", "broken.txt"}) {
             files.put(folder + invalid, new byte[0]);
             assertUnsafe(target, pack(files));
             files.remove(folder + invalid);

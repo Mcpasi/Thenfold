@@ -50,7 +50,7 @@ public final class ShareCardRenderingTests extends Instrumentation {
             Clock clock = Clock.fixed(Instant.parse("2026-01-03T08:17:12Z"), ZoneOffset.UTC);
             Journal journal = new Journal(directory, clock);
             String note = "  A winter morning\nA second line.";
-            String blankLines = String.join("", Collections.nCopies(100, " \r\n"));
+            String blankLines = "\u200B\n" + String.join("", Collections.nCopies(100, " \r\n"));
             Revision plain = journal.save(UUID.randomUUID(), 0, note, PhotoEdit.KEEP);
             Revision padded = journal.save(UUID.randomUUID(), 0, blankLines + note, PhotoEdit.KEEP);
 

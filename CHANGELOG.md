@@ -11,6 +11,7 @@
 ### Fixed on Android
 
 - Chronicle previews now show the entry text even when the first few lines contain only non-breaking or zero-width spaces.
+- Share cards now skip leading blank lines that contain zero-width spaces so the entry text stays visible in both the preview and the shared image.
 
 ## 0.0.14-alpha.2 & 0.0.14-alpha-desktop
 

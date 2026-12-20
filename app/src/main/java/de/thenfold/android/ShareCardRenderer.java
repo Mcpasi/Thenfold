@@ -142,8 +142,8 @@ final class ShareCardRenderer {
             char character = text.charAt(i);
             if (character == '\n') {
                 start = i + 1;
-            } else if (character != '\u0085' && !Character.isWhitespace(character)
-                    && !Character.isSpaceChar(character)) {
+            } else if (character != '\u0085' && character != '\u200B'
+                    && !Character.isWhitespace(character) && !Character.isSpaceChar(character)) {
                 break;
             }
         }

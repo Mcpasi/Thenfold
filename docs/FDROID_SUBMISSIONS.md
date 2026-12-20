@@ -15,3 +15,7 @@ I was rejected again, with the instruction to come back when the time is right.
 After that, I made a different decision, one where my architecture proved to be really helpful, but I’ll cover that in another devlog.
 
 Quick note to self: The command  `- apt-get install -y -t trixie openjdk-21-jdk-headless` needs to be removed from the F-Droid recipe, since F-Droid's Runner already has Java 21 pre-installed.
+
+I’ve been looking at merge requests from F-Droid for quite some time now, and I’ve come across one in which a maintainer requires at least `10 stars` for a resubmission; I’ll be basing my resubmission on this very merge request.
+
+[Merge Request](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/63297)

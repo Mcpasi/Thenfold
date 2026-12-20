@@ -52,6 +52,8 @@ public final class CoreTests {
                 CoreTests::asOfAfterClockChange);
         run("A missing version keeps later edits and their reflections out of the as-of view",
                 CoreTests::asOfWithMissingVersion);
+        run("The as-of view stops before a text-only version whose entire text is missing",
+                CoreTests::asOfWithMissingVersionText);
         run("An invalid version filename leaves earlier versions and other entries readable in the as-of view",
                 CoreTests::asOfWithInvalidVersionName);
         run("An invalid version signature leaves earlier versions and other entries readable in the as-of view",
@@ -587,6 +589,32 @@ public final class CoreTests {
             assert reflections.size() == 1;
             assert reflections.get(0).id().equals(early.id());
             assertRevision(edited, adjusted.latestEntries().get(0));
+        });
+    }
+
+    private static void asOfWithMissingVersionText() throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            Journal first = journal(directory, FIRST_DATE);
+            Revision original = first.save(entry, 0, "", photo(FIRST_PHOTO));
+            Revisit early = first.saveRevisit(entry, 1, UUID.randomUUID(), "At the lake");
+            LocalDate day = SECOND_DATE.atZone(ZoneOffset.UTC).toLocalDate();
+            Revision textOnly = journal(directory, SECOND_DATE).save(entry, 1, "A", PhotoEdit.REMOVE);
+            Journal later = journal(directory, day.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant());
+            Revision latest = later.save(entry, 2, "A quiet morning", PhotoEdit.KEEP);
+            later.saveRevisit(entry, 3, UUID.randomUUID(), "I remember it well");
+            assertRevision(textOnly, later.latestEntries(day, ZoneOffset.UTC).get(0));
+
+            // Remove the only byte of text, leaving the complete version header intact.
+            removeLastByte(directory.resolve("entries/" + entry + "/2.rev"));
+            Revision visible = later.latestEntries(day, ZoneOffset.UTC).get(0);
+            assert visible.number() == 1 : "Expected the original photo but found version " + visible.number();
+            assertRevision(original, visible);
+            assert later.history(entry, latest.recordedAt()).size() == 1;
+            List<Revisit> reflections = later.revisits(entry, latest.recordedAt());
+            assert reflections.size() == 1 && reflections.get(0).id().equals(early.id());
+            assert later.chronicleDiff(day, day.plusDays(1), ZoneOffset.UTC).changes().isEmpty();
+            assertRevision(latest, later.latestEntries().get(0));
         });
     }
 

@@ -19,12 +19,35 @@ public final class RevisitDraftTests extends Instrumentation {
     public void onStart() {
         Bundle result = new Bundle();
         try {
+            checkNewEntryDiscardPrompt(getTargetContext());
             checkDiscardPrompt(getTargetContext());
-            result.putString("stream", "\nOK  Revisit asks for confirmation only when the draft has content.\n");
+            result.putString("stream", "\nOK  New entries and reflections prompt only when the draft has content.\n");
             finish(Activity.RESULT_OK, result);
         } catch (RuntimeException | AssertionError failure) {
             result.putString("stream", "\n" + Log.getStackTraceString(failure));
             finish(Activity.RESULT_CANCELED, result);
+        }
+    }
+
+    static void checkNewEntryDiscardPrompt(Context context) {
+        JournalSession session = new JournalSession(context);
+        session.openEditor();
+        session.draft.text = "A quiet morning.\n ";
+        if (!session.hasUnsavedChanges()) {
+            throw new AssertionError("The editor would discard a written entry without asking.");
+        }
+
+        session.draft.text = "\n ";
+        if (session.hasUnsavedChanges()) {
+            throw new AssertionError("The editor asked to discard just a line break and a space.");
+        }
+        session.draft.text = "\t\u00A0";
+        if (session.hasUnsavedChanges()) {
+            throw new AssertionError("The editor asked to discard a tab and a non-breaking space.");
+        }
+        session.draft.imported = context.getCacheDir().toPath().resolve("draft-photo");
+        if (!session.hasUnsavedChanges()) {
+            throw new AssertionError("The editor would discard a photo without asking.");
         }
     }
 

@@ -800,7 +800,10 @@ final class JournalSession {
         }
 
         boolean isDirty() {
-            return imported != null || removePhoto || !text.equals(base == null ? "" : base.text());
+            if (imported != null || removePhoto) {
+                return true;
+            }
+            return base == null ? Journal.hasText(text) : !text.equals(base.text());
         }
     }
 

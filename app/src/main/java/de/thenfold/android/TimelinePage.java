@@ -13,7 +13,6 @@ import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 
-import de.thenfold.core.Journal;
 import de.thenfold.core.Revision;
 
 import java.util.List;
@@ -127,8 +126,8 @@ final class TimelinePage extends LinearLayout {
             boolean newDay = position == 0 || !date.equals(ui.date(getItem(position - 1)));
             row.day.setVisibility(newDay ? View.VISIBLE : View.GONE);
             row.date.setText(date);
-            row.summary.setText(revision.hasPhoto() && !Journal.hasText(revision.text())
-                    ? ui.string(R.string.photo_entry) : revision.text().trim());
+            String preview = JournalUi.trimPreview(revision.text());
+            row.summary.setText(revision.hasPhoto() && preview.isEmpty() ? ui.string(R.string.photo_entry) : preview);
             row.metadata.setText(ui.string(R.string.entry_summary, ui.time(revision), ui.versions(revision.number())));
             row.photo.setVisibility(revision.hasPhoto() ? View.VISIBLE : View.GONE);
             PhotoPreview.show(row.photo, revision.hasPhoto() ? session.photoOf(revision) : null,

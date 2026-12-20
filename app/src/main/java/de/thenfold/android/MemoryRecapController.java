@@ -290,32 +290,18 @@ final class MemoryRecapController {
             this.id = id;
             this.revision = revision;
             this.photo = photo;
-            String text = revision.text();
-            int start = 0;
-            int end = text.length();
-            while (start < end && isPreviewWhitespace(text.charAt(start))) {
-                start++;
-            }
-            while (start < end && isPreviewWhitespace(text.charAt(end - 1))) {
-                end--;
-            }
-            if (text.codePointCount(start, end) > MAX_EXCERPT_CODE_POINTS) {
-                int limit = text.offsetByCodePoints(start, MAX_EXCERPT_CODE_POINTS);
-                Matcher graphemes = GRAPHEME.matcher(text).region(start, end);
-                int excerptEnd = start;
+            String text = JournalUi.trimPreview(revision.text());
+            if (text.codePointCount(0, text.length()) > MAX_EXCERPT_CODE_POINTS) {
+                int limit = text.offsetByCodePoints(0, MAX_EXCERPT_CODE_POINTS);
+                Matcher graphemes = GRAPHEME.matcher(text);
+                int excerptEnd = 0;
                 while (graphemes.find() && graphemes.end() <= limit) {
                     excerptEnd = graphemes.end();
                 }
-                excerpt = text.substring(start, excerptEnd) + "…";
+                excerpt = text.substring(0, excerptEnd) + "…";
             } else {
-                excerpt = text.substring(start, end);
+                excerpt = text;
             }
-        }
-
-        private static boolean isPreviewWhitespace(char character) {
-            // Next Line and zero-width spaces also count as whitespace at the edges of a preview.
-            return character <= ' ' || character == '\u0085' || character == '\u200B'
-                    || Character.isSpaceChar(character);
         }
     }
 }

@@ -8,6 +8,10 @@
 - The chronicle shows your entry count above **Diff** and **As of…**. Day headings include the weekday, and entries show longer text previews and larger photo thumbnails.
 - The editor highlights the active field. History, Chronicle Diff, and Settings group related controls and stack them when space is tight or you use larger text.
 
+### Fixed on Android
+
+- Chronicle previews now show the entry text even when the first few lines contain only non-breaking or zero-width spaces.
+
 ## 0.0.14-alpha.2 & 0.0.14-alpha-desktop
 
 ### Fixed

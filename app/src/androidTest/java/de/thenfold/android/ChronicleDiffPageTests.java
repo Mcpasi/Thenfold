@@ -43,7 +43,7 @@ public final class ChronicleDiffPageTests extends Instrumentation {
         Bundle result = new Bundle();
         try {
             checkPages(getTargetContext());
-            result.putString("stream", "\nOK  Chronicle Diff shows localized counts and highlights in both languages.\n");
+            result.putString("stream", "\nOK  The chronicle shows entry previews and localized comparisons in both languages.\n");
             finish(Activity.RESULT_OK, result);
         } catch (Exception | AssertionError failure) {
             result.putString("stream", "\n" + Log.getStackTraceString(failure));
@@ -65,6 +65,8 @@ public final class ChronicleDiffPageTests extends Instrumentation {
             journal.saveRevisit(id, 2, UUID.randomUUID(), "Still true");
             ChronicleDiffSelection selection = new ChronicleDiffSelection(day, day).compare(journal);
             ChronicleDiffSelection empty = new ChronicleDiffSelection(day.plusDays(1), day.plusDays(2)).compare(journal);
+            String note = "Morning walk\nSun over the hills.";
+            Revision padded = journal.save(UUID.randomUUID(), 0, "\u00A0\n\n\n" + note, PhotoEdit.KEEP);
 
             FutureTask<Void> actions = new FutureTask<>(() -> {
                 for (Locale locale : new Locale[] {Locale.ENGLISH, Locale.GERMAN}) {
@@ -73,16 +75,18 @@ public final class ChronicleDiffPageTests extends Instrumentation {
                     JournalUi ui = new JournalUi(context.createConfigurationContext(config));
                     JournalSession session = new JournalSession(context);
                     session.ready = true;
-                    session.chronicle = Collections.singletonList(second);
+                    session.chronicle = Collections.singletonList(padded);
                     ChronicleBar bar = new ChronicleBar(ui, session);
                     bar.refresh(session);
                     TimelinePage timeline = new TimelinePage(ui, session, bar, null);
                     ListView entries = (ListView) timeline.getChildAt(0);
-                    if (entries.getHeaderViewsCount() != 1 || entries.getItemAtPosition(1) != second) {
+                    if (entries.getHeaderViewsCount() != 1 || entries.getItemAtPosition(1) != padded) {
                         throw new AssertionError("The chronicle header displaced the first entry.");
                     }
                     require(bar, locale.equals(Locale.GERMAN) ? "1 Eintrag" : "1 entry");
-                    require(entries.getAdapter().getView(1, null, entries), "Bright morning");
+                    if (find(entries.getAdapter().getView(1, null, entries), note) == null) {
+                        throw new AssertionError("Leading blank lines hid the text in the chronicle preview.");
+                    }
                     require(bar, ui.string(R.string.chronicle_diff_action)).performClick();
                     if (session.page != JournalSession.Page.CHRONICLE_DIFF) {
                         throw new AssertionError("The Diff button did not open the date selection.");

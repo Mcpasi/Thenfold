@@ -142,6 +142,24 @@ final class JournalUi {
         return context.getResources().getQuantityString(R.plurals.revisit_count, count, count);
     }
 
+    static String trimPreview(String text) {
+        int start = 0;
+        int end = text.length();
+        while (start < end && isPreviewWhitespace(text.charAt(start))) {
+            start++;
+        }
+        while (start < end && isPreviewWhitespace(text.charAt(end - 1))) {
+            end--;
+        }
+        return text.substring(start, end);
+    }
+
+    private static boolean isPreviewWhitespace(char character) {
+        // Next Line and zero-width spaces also count as whitespace at the edges of a preview.
+        return character <= ' ' || character == '\u0085' || character == '\u200B'
+                || Character.isSpaceChar(character);
+    }
+
     LinearLayout column() {
         LinearLayout layout = new LinearLayout(context);
         layout.setOrientation(LinearLayout.VERTICAL);

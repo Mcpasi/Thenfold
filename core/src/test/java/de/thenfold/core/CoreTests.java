@@ -52,6 +52,8 @@ public final class CoreTests {
                 CoreTests::asOfAfterClockChange);
         run("A missing version keeps later edits and their reflections out of the as-of view",
                 CoreTests::asOfWithMissingVersion);
+        run("An invalid version filename leaves earlier versions and other entries readable in the as-of view",
+                CoreTests::asOfWithInvalidVersionName);
         run("An invalid version signature leaves earlier versions and other entries readable in the as-of view",
                 () -> asOfWithDamagedRevisionHeader(record -> {
                     record[0] ^= 1;
@@ -585,6 +587,40 @@ public final class CoreTests {
             assert reflections.size() == 1;
             assert reflections.get(0).id().equals(early.id());
             assertRevision(edited, adjusted.latestEntries().get(0));
+        });
+    }
+
+    private static void asOfWithInvalidVersionName() throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            Journal first = journal(directory, FIRST_DATE);
+            Revision original = first.save(entry, 0, "At the lake", photo(FIRST_PHOTO));
+            Revisit early = first.saveRevisit(entry, 1, UUID.randomUUID(), "A quiet morning");
+            Journal later = journal(directory, SECOND_DATE);
+            Revision other = later.save(UUID.randomUUID(), 0, "Another entry", PhotoEdit.KEEP);
+            later.save(entry, 1, "New photo", photo(SECOND_PHOTO));
+            Revision latest = later.save(entry, 2, "New caption", PhotoEdit.KEEP);
+            later.saveRevisit(entry, 3, UUID.randomUUID(), "About the new photo");
+
+            Path file = directory.resolve("entries/" + entry + "/2.rev");
+            Path misnamed = Files.move(file, file.resolveSibling("02.rev"));
+            LocalDate day = SECOND_DATE.atZone(ZoneOffset.UTC).toLocalDate();
+            List<Revision> past = later.latestEntries(day, ZoneOffset.UTC);
+            assert past.size() == 2;
+            assertRevision(other, past.get(0));
+            assertRevision(original, past.get(1));
+            assert later.history(entry, SECOND_DATE).size() == 1;
+            List<Revisit> reflections = later.revisits(entry, day, ZoneOffset.UTC);
+            assert reflections.size() == 1;
+            assert reflections.get(0).id().equals(early.id());
+            List<ChronicleDiff.Change> changes = later.chronicleDiff(day, day, ZoneOffset.UTC).changes();
+            assert changes.size() == 1 && changes.get(0).entryId().equals(other.entryId());
+            expect(Journal.InvalidRecordException.class, later::latestEntries);
+            expect(Journal.InvalidHistoryException.class, () -> backup(later));
+
+            // An extra misnamed file must not hide a complete sequence of versions.
+            Files.copy(misnamed, file);
+            assertRevision(latest, later.history(entry, day, ZoneOffset.UTC).get(2));
         });
     }
 

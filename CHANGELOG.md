@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- A misnamed version file no longer prevents **As of…** or **Chronicle Diff** from loading. If the file leaves a gap, both views still show earlier versions, their reflections, and other entries.
 - Export now warns you about entry folders stored directly under the top-level `revisits/` folder. Previously, it could report an empty backup as complete. During export or when importing a backup with checksums, **Repair a copy** skips the misplaced entries and keeps the other verified records.
 - Export now warns you about versions and reflections stored in `photos/photos/`, `entries/<id>/photos/`, or `entries/<id>/revisits/photos/`. During export or when importing a backup with checksums, **Repair a copy** skips these files and keeps the other verified records.
 - Photos stored at the top level, directly in `entries/`, or alongside versions or reflections no longer block **Repair a copy** when importing a backup with checksums. Export now counts these misplaced photos as omitted files and checks them for changes before saving a repaired copy.

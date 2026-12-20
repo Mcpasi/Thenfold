@@ -152,7 +152,7 @@ public final class Journal {
                     if (!name.equals(id.toString())) {
                         continue;
                     }
-                    List<Integer> numbers = numbers(folder);
+                    List<Integer> numbers = numbers(folder, null);
                     for (int i = 0; i < numbers.size(); i++) {
                         if (!versions.includes(i == numbers.size() - 1)) {
                             continue;
@@ -487,7 +487,7 @@ public final class Journal {
 
     private static List<Integer> numbers(Path folder, Predicate<Instant> visible, List<Instant> dates)
             throws IOException {
-        List<Integer> numbers = numbers(folder);
+        List<Integer> numbers = listRevisionNumbers(folder, visible != null);
         if (visible == null) {
             return numbers;
         }
@@ -522,14 +522,21 @@ public final class Journal {
         return numbers;
     }
 
-    private static List<Integer> numbers(Path folder) throws IOException {
+    private static List<Integer> listRevisionNumbers(Path folder, boolean skipInvalidNames) throws IOException {
         List<Integer> numbers = new ArrayList<>();
         if (Files.notExists(folder)) {
             return numbers;
         }
         try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, "*.rev")) {
             for (Path file : files) {
-                numbers.add(revisionNumber(file));
+                try {
+                    numbers.add(revisionNumber(file));
+                } catch (InvalidRecordException invalid) {
+                    if (!skipInvalidNames) {
+                        throw invalid;
+                    }
+                    // Historical views stop at the first gap in the correctly named versions.
+                }
             }
         }
         Collections.sort(numbers);

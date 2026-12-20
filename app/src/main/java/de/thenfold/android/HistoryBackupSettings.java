@@ -23,14 +23,15 @@ final class HistoryBackupSettings extends LinearLayout {
         super(ui.context);
         this.ui = ui;
         setOrientation(VERTICAL);
-        ui.add(this, ui.heading(ui.string(R.string.history_backup), 23), 0);
-        ui.add(this, ui.text(ui.string(R.string.history_backup_description), 14, ui.muted), 4);
-        LinearLayout row = ui.row();
+        ui.panel(this);
+        ui.add(this, ui.section(R.string.history_backup, R.drawable.ic_archive), 0);
+        ui.add(this, ui.text(ui.string(R.string.history_backup_description), 14, ui.muted), 8);
+        LinearLayout row = ui.pair();
         Button export = ui.button(R.string.export_history, false, exportHistory);
         Button importFile = ui.button(R.string.import_history, false, importHistory);
         ui.addWeighted(row, export, 0);
         ui.addWeighted(row, importFile, 8);
-        ui.add(this, row, 12);
+        ui.add(this, row, 14);
 
         feedback = ui.column();
         feedback.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
@@ -51,9 +52,6 @@ final class HistoryBackupSettings extends LinearLayout {
         ui.add(feedback, importCopy, 10);
         ui.add(this, feedback, 12);
         actions = new Button[] {export, importFile, repair, importCopy};
-        for (Button button : actions) {
-            button.setSingleLine(false);
-        }
     }
 
     void refresh(boolean busy, HistoryTransfer result) {

@@ -37,12 +37,13 @@ final class ChronicleDiffPage extends ListView {
         setDivider(null);
         setSelector(new ColorDrawable(Color.TRANSPARENT));
         setItemsCanFocus(true);
-        setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(16));
+        setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(16));
+        setScrollBarStyle(SCROLLBARS_OUTSIDE_OVERLAY);
         setClipToPadding(false);
 
         ChronicleDiffSelection selection = session.diffSelection;
         LinearLayout header = ui.column();
-        LinearLayout dates = ui.row();
+        LinearLayout dates = ui.pair();
         dates.setGravity(Gravity.TOP);
         from = dateButton(dates, R.string.diff_from, selection.from, 0,
                 value -> session.selectDiffDates(value, selection.to));
@@ -56,9 +57,9 @@ final class ChronicleDiffPage extends ListView {
             TextView hint = valid ? ui.text(ui.string(R.string.diff_period_hint), 15, ui.muted)
                     : ui.text(ui.string(R.string.diff_date_error), 15, ui.color(R.color.removed));
             hint.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
-            ui.add(header, hint, 14);
+            ui.add(header, hint, 16);
             compare = ui.button(R.string.show_changes, true, session::compareChronicle);
-            ui.add(header, compare, 14);
+            ui.add(header, compare, 18);
         } else {
             compare = null;
             addSummary(header, result);
@@ -77,7 +78,8 @@ final class ChronicleDiffPage extends ListView {
                 select.accept(value);
             }
         }));
-        button.setSingleLine(false);
+        ui.withIcon(button, R.drawable.ic_calendar);
+        button.setPaddingRelative(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
         button.setContentDescription(ui.string(label) + ", " + ui.shortDate(date));
         ui.add(field, button, 5);
         ui.addWeighted(dates, field, margin);
@@ -91,7 +93,7 @@ final class ChronicleDiffPage extends ListView {
     }
 
     private void addSummary(LinearLayout header, ChronicleDiff result) {
-        LinearLayout totals = ui.row();
+        LinearLayout totals = ui.pair();
         totals.setGravity(Gravity.TOP);
         ui.addWeighted(totals, words(result.addedWords(), R.plurals.words_added,
                 R.color.added, R.color.added_surface), 0);
@@ -100,12 +102,11 @@ final class ChronicleDiffPage extends ListView {
         ui.add(header, totals, 16);
 
         LinearLayout stats = ui.column();
-        stats.setBackground(ui.card(ui.surface, 16));
-        stats.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
-        addCount(stats, R.plurals.diff_entries, result.changedEntries());
-        addCount(stats, R.plurals.diff_thoughts, result.thoughtChanges());
-        addCount(stats, R.plurals.diff_reflections, result.reflections());
-        addCount(stats, R.plurals.diff_photos, result.photoChanges());
+        ui.panel(stats);
+        addCount(stats, R.plurals.diff_entries, result.changedEntries(), R.drawable.ic_layers);
+        addCount(stats, R.plurals.diff_thoughts, result.thoughtChanges(), R.drawable.ic_write);
+        addCount(stats, R.plurals.diff_reflections, result.reflections(), R.drawable.ic_reflect);
+        addCount(stats, R.plurals.diff_photos, result.photoChanges(), R.drawable.ic_photo);
         ui.add(header, stats, 10);
         if (result.changes().isEmpty()) {
             ui.add(header, ui.text(ui.string(R.string.diff_empty), 16, ui.muted), 18);
@@ -132,9 +133,12 @@ final class ChronicleDiffPage extends ListView {
         return view;
     }
 
-    private void addCount(LinearLayout stats, int label, int count) {
+    private void addCount(LinearLayout stats, int label, int count, int icon) {
         String text = getResources().getQuantityString(label, count, count);
-        ui.add(stats, ui.text(text, 16, ui.ink), stats.getChildCount() == 0 ? 0 : 5);
+        TextView row = ui.text(text, 15, ui.ink);
+        row.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);
+        row.setCompoundDrawablePadding(ui.dp(10));
+        ui.add(stats, row, stats.getChildCount() == 0 ? 0 : 8);
     }
 
     private final class Changes extends BaseAdapter {
@@ -169,13 +173,13 @@ final class ChronicleDiffPage extends ListView {
             setOrientation(VERTICAL);
             setPadding(0, 0, 0, ui.dp(10));
             LinearLayout card = ui.column();
-            card.setBackground(ui.card(ui.surface, 16));
-            card.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
+            ui.panel(card);
             date = ui.label("");
             date.setTextColor(ui.accent);
             date.setAccessibilityHeading(true);
             source = ui.text("", 14, ui.muted);
             text = ui.text("", 17, ui.ink);
+            text.setLineSpacing(ui.dp(5), 1f);
             photo = ui.label("");
             ui.add(card, date, 0);
             ui.add(card, source, 3);

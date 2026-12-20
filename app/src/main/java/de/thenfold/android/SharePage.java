@@ -1,7 +1,6 @@
 package de.thenfold.android;
 
 import android.app.AlertDialog;
-import android.view.Gravity;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -41,23 +40,30 @@ final class SharePage extends ScrollView {
         addView(content, new LayoutParams(MATCH_PARENT, WRAP_CONTENT));
 
         boolean pair = versions.size() == 2;
+        LinearLayout options = ui.column();
+        ui.panel(options);
         twoVersions = new Switch(ui.context);
         twoVersions.setText(R.string.share_two_versions);
         twoVersions.setTextColor(ui.ink);
         twoVersions.setTextSize(16);
         twoVersions.setMinHeight(ui.dp(48));
+        twoVersions.setSwitchPadding(ui.dp(12));
         twoVersions.setChecked(pair);
         twoVersions.setOnCheckedChangeListener((control, checked) -> setTwoVersions(checked));
         if (session.history.size() > 1) {
-            ui.add(content, twoVersions, 0);
+            ui.add(options, twoVersions, 0);
+            ui.divider(options);
         }
 
-        addSelector(content, pair ? R.string.older_version : R.string.choose_version, 0);
+        addSelector(options, pair ? R.string.older_version : R.string.choose_version, 0);
         if (pair) {
-            addSelector(content, R.string.newer_version, 1);
+            addSelector(options, R.string.newer_version, 1);
         }
+        ui.add(content, options, 0);
 
-        shortened = ui.text(ui.string(R.string.share_text_shortened), 14, ui.muted);
+        shortened = ui.text(ui.string(R.string.share_text_shortened), 14, ui.accent);
+        shortened.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
+        shortened.setBackground(ui.shape(ui.accentLight, 14));
         ui.add(content, shortened, 16);
         image = new ImageView(ui.context);
         image.setAdjustViewBounds(true);
@@ -97,8 +103,7 @@ final class SharePage extends ScrollView {
             ui.add(content, ui.text(version, 16, ui.ink), spacing);
             return;
         }
-        Button button = ui.button(version + " ▾", false, () -> chooseVersion(label, position, choices));
-        button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        Button button = ui.selector(version, () -> chooseVersion(label, position, choices));
         button.setContentDescription(pair ? ui.string(label) + ", " + version : version);
         ui.add(content, button, spacing);
         selectors.add(button);

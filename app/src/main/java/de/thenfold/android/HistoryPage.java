@@ -1,6 +1,7 @@
 package de.thenfold.android;
 
 import android.app.AlertDialog;
+import android.graphics.Color;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -32,17 +33,19 @@ final class HistoryPage extends ScrollView {
         JournalSession.Comparison comparison = session.comparison;
         Revision before = comparison.before;
         Revision after = comparison.after;
+        LinearLayout versions = ui.pair();
+        ui.panel(versions);
+        versions.setGravity(Gravity.TOP);
+        ui.add(content, versions, 0);
         if (after == null) {
-            ui.add(content, ui.heading(ui.string(R.string.version_number, before.number()), 24), 0);
-            addVersionDetails(content, before);
+            versions.setOrientation(LinearLayout.VERTICAL);
+            ui.add(versions, ui.heading(ui.string(R.string.version_number, before.number()), 24), 0);
+            addVersionDetails(versions, before);
             return;
         }
 
-        LinearLayout versions = ui.row();
-        versions.setGravity(Gravity.TOP);
         ui.addWeighted(versions, versionSelector(R.string.older_version, before, after), 0);
-        ui.addWeighted(versions, versionSelector(R.string.newer_version, after, before), 10);
-        ui.add(content, versions, 0);
+        ui.addWeighted(versions, versionSelector(R.string.newer_version, after, before), 12);
 
         if (!comparison.textDiff.isEmpty()) {
             addTextDiff(content, comparison.textDiff);
@@ -55,8 +58,9 @@ final class HistoryPage extends ScrollView {
     private LinearLayout versionSelector(int label, Revision revision, Revision other) {
         LinearLayout column = ui.column();
         ui.add(column, ui.label(ui.string(label)), 0);
-        Button choose = ui.button(ui.string(R.string.version_number, revision.number()) + " ▾",
-                false, () -> chooseVersion(revision, other));
+        Button choose = ui.selector(ui.string(R.string.version_number, revision.number()),
+                () -> chooseVersion(revision, other));
+        choose.setPaddingRelative(ui.dp(10), ui.dp(8), ui.dp(6), ui.dp(8));
         choose.setContentDescription(ui.string(label) + ", " + ui.string(R.string.version_number, revision.number()));
         ui.add(column, choose, 6);
         addVersionDetails(column, revision);
@@ -64,19 +68,23 @@ final class HistoryPage extends ScrollView {
     }
 
     private void addVersionDetails(LinearLayout column, Revision revision) {
-        ui.add(column, ui.text(ui.timestamp(revision.recordedAt()), 13, ui.muted), 4);
+        ui.add(column, ui.text(ui.timestamp(revision.recordedAt()), 13, ui.muted), 8);
         if (!session.isAsOf()) {
             String prompt = ui.string(R.string.revisit_prompt);
             Button write = ui.button(prompt, false, () -> session.writeRevisit(revision));
-            write.setSingleLine(false);
+            write.setBackground(ui.ripple(ui.paper, 14));
+            write.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8));
             write.setContentDescription(ui.string(R.string.version_label, revision.number(), prompt));
-            ui.add(column, write, 8);
+            ui.add(column, write, 12);
         }
 
         int count = session.revisitsOf(revision).size();
         if (count > 0) {
             String label = ui.revisitCount(count);
             Button view = ui.button(label, false, () -> session.viewRevisits(revision));
+            view.setBackground(ui.ripple(Color.TRANSPARENT, 14));
+            view.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6));
+            ui.withIcon(view, R.drawable.ic_reflect);
             view.setContentDescription(ui.string(R.string.version_label, revision.number(), label));
             ui.add(column, view, 4);
         }
@@ -113,12 +121,12 @@ final class HistoryPage extends ScrollView {
     }
 
     private void addTextDiff(LinearLayout content, List<TextDiff.Part> diff) {
-        ui.add(content, ui.heading(ui.string(R.string.text_changes), 24), 24);
+        ui.add(content, ui.section(R.string.text_changes, R.drawable.ic_compare), 22);
         if (diff.stream().allMatch(part -> part.kind() == TextDiff.Kind.UNCHANGED)) {
             ui.add(content, ui.text(ui.string(R.string.text_unchanged), 15, ui.muted), 6);
             return;
         }
-        LinearLayout legend = ui.row();
+        LinearLayout legend = ui.pair();
         int removed = ui.color(R.color.removed);
         int added = ui.color(R.color.added);
         int removedBackground = ui.color(R.color.removed_surface);
@@ -133,8 +141,9 @@ final class HistoryPage extends ScrollView {
 
         TextView text = ui.text("", 17, ui.ink);
         DiffDisplay.showText(ui, text, diff);
-        text.setBackground(ui.card(ui.surface, 16));
-        text.setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(14));
+        text.setBackground(ui.card(ui.surface, 20));
+        text.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
+        text.setLineSpacing(ui.dp(5), 1f);
         ui.add(content, text, 10);
     }
 
@@ -146,7 +155,7 @@ final class HistoryPage extends ScrollView {
     }
 
     private void addPhotoDiff(LinearLayout content, Revision before, Revision after) {
-        ui.add(content, ui.heading(ui.string(R.string.photo_changes), 24), 24);
+        ui.add(content, ui.section(R.string.photo_changes, R.drawable.ic_photo), 22);
         PhotoChange change = PhotoChange.between(before, after);
         ui.add(content, ui.text(ui.string(DiffDisplay.photoCaption(change)), 15, ui.muted), 6);
         if (change == PhotoChange.NONE) {

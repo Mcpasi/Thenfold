@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp" android:height="104dp"
+    android:viewportWidth="320" android:viewportHeight="104">
+    <!-- A strip of sky stays clear for the title on the left. -->
+    <path android:fillColor="@color/sun" android:fillAlpha=".14"
+        android:pathData="M201,47a43,43 0,1 0,86 0a43,43 0,1 0,-86 0" />
+    <path android:fillColor="@color/sun" android:fillAlpha=".23"
+        android:pathData="M211,47a33,33 0,1 0,66 0a33,33 0,1 0,-66 0" />
+    <path android:fillColor="@color/sun"
+        android:pathData="M221,47a23,23 0,1 0,46 0a23,23 0,1 0,-46 0" />
+    <path android:fillColor="@color/sky" android:fillAlpha=".8"
+        android:pathData="M246,37q11,-2 16,-1q7,-6 17,-1q11,0 16,2zM184,43q10,-3 17,-2q7,-4 16,0l17,2z" />
+    <path android:strokeColor="@color/accent" android:strokeWidth="1.4"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M173,34q5,-1 8,3q1,-4 6,-6M189,23q4,0 6,3q2,-3 5,-3M206,29q3,0 5,2q1,-3 4,-4" />
+    <path android:fillColor="@color/ridge_far"
+        android:pathData="M70,104Q145,89 175,66L192,56L201,58L216,51Q220,49 224,52L249,60L287,40L300,42L320,34V104Z" />
+    <path android:fillColor="@color/ridge"
+        android:pathData="M110,104Q178,72 196,70C223,69 228,60 260,58Q277,57 291,50L320,45V104Z" />
+    <path android:fillColor="@color/hill"
+        android:pathData="M46,104C110,102 142,71 179,69C210,67 212,80 253,82L271,104Z" />
+    <path android:fillColor="@color/valley"
+        android:pathData="M223,104L230,82C264,71 276,70 320,53V104Z" />
+    <path android:fillColor="@color/reflection"
+        android:pathData="M229,80C272,78 264,84 238,86C192,91 304,85 263,104H191C273,86 184,94 219,87C235,84 271,81 229,80Z" />
+    <path android:fillColor="@color/valley"
+        android:pathData="M0,104C98,104 121,88 159,86Q186,82 218,95L210,104Z" />
+    <path android:fillColor="@color/trees"
+        android:pathData="M134,104Q166,91 186,94L206,100L212,104ZM242,104Q273,88 320,80V104Z" />
+    <group android:translateX="272" android:translateY="55" android:scaleX=".7" android:scaleY=".7">
+        <path android:fillColor="@color/trees"
+            android:pathData="M-1,24H1V54H-1ZM0,0L-6,17L-3,16L-9,28L-5,26L-12,41L-6,39L-14,50L0,47L14,50L6,39L12,41L5,26L9,28L3,16L6,17Z" />
+    </group>
+    <path android:fillColor="@color/trees"
+        android:pathData="M293,24L286,46L289,44L282,59L287,57L278,74L284,71L275,85L292,81V94H295V81L311,85L302,71L308,74L299,57L304,59L297,44L300,46Z
+            M313,42L306,61L310,59L302,74L306,72L299,87H327L320,72L324,74L316,59L320,61Z
+            M166,76L162,85L164,84L160,92L162,91L158,101H175L170,91L173,92L168,84L170,85Z
+            M181,65L176,78L178,77L172,87L175,86L169,97H193L187,86L190,87L184,77L186,78Z" />
+    <path android:fillColor="@color/sky" android:fillAlpha=".3"
+        android:pathData="M121,104Q145,95 169,98Q179,100 185,104Z" />
+</vector>

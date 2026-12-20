@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chronicle">Chronik</string>
+    <plurals name="entry_count">
+        <item quantity="one">%d Eintrag</item>
+        <item quantity="other">%d Einträge</item>
+    </plurals>
     <string name="as_of">Stand vom …</string>
     <string name="as_of_date">Stand vom %1$s</string>
     <string name="show_as_of">Anzeigen</string>
     <string name="chronicle_now">Jetzt</string>
     <string name="empty_as_of">Bis zu diesem Datum gab es keine Einträge.</string>
     <string name="new_entry">Neuer Eintrag</string>
-    <string name="new_action">+ Neu</string>
+    <string name="new_action">Neu</string>
     <string name="empty_title">Platz für Erinnerungen</string>
     <string name="empty_description">Halte einen Gedanken fest oder speichere ein Foto mit einer Erinnerung.</string>
     <string name="entry">Eintrag</string>
@@ -19,7 +23,7 @@
     <string name="cancel">Abbrechen</string>
     <string name="retry">Erneut versuchen</string>
     <string name="settings">Einstellungen</string>
-    <string name="memory_recaps">Automatische Erinnerungsrückblicke</string>
+    <string name="memory_recaps">Automatische Rückblicke</string>
     <string name="memory_recap">Erinnerungsrückblick</string>
     <string name="memory_recap_frequency">Häufigkeit</string>
     <string name="memory_recap_off">Aus</string>

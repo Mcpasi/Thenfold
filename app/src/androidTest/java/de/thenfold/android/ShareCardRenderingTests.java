@@ -3,6 +3,7 @@ package de.thenfold.android;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.os.Bundle;
 import android.util.Log;
 
@@ -35,7 +36,7 @@ public final class ShareCardRenderingTests extends Instrumentation {
         Bundle result = new Bundle();
         try {
             keepsTextAfterLeadingBlankLines(getTargetContext());
-            result.putString("stream", "\nOK  A share card keeps entry text after leading blank lines.\n");
+            result.putString("stream", "\nOK  Share cards keep entry text and look the same in light and dark mode.\n");
             finish(Activity.RESULT_OK, result);
         } catch (IOException | RuntimeException | AssertionError failure) {
             result.putString("stream", "\n" + Log.getStackTraceString(failure));
@@ -63,6 +64,18 @@ public final class ShareCardRenderingTests extends Instrumentation {
             }
             if (!actual.image.sameAs(expected.image)) {
                 throw new AssertionError("The share card did not render the same note after leading blank lines.");
+            }
+
+            Configuration otherMode = new Configuration(context.getResources().getConfiguration());
+            boolean dark = (otherMode.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+            otherMode.uiMode = (otherMode.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
+                    | (dark ? Configuration.UI_MODE_NIGHT_NO : Configuration.UI_MODE_NIGHT_YES);
+            Context other = context.createConfigurationContext(otherMode);
+            ShareCardRenderer.Preview alternate = ShareCardRenderer.render(other, ZoneOffset.UTC, Locale.ENGLISH,
+                    ShareCard.of(plain, null), journal::photoPath);
+            if (context.getColor(R.color.paper) == other.getColor(R.color.paper)
+                    || !alternate.image.sameAs(expected.image)) {
+                throw new AssertionError("The window theme should change the journal but leave the shared image intact.");
             }
         } finally {
             try (Stream<Path> files = Files.walk(directory)) {

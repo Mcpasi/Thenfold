@@ -1,11 +1,13 @@
 package de.thenfold.android;
 
 import android.graphics.Color;
-import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
+import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -20,50 +22,74 @@ import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
 final class TimelinePage extends LinearLayout {
-    TimelinePage(JournalUi ui, JournalSession session) {
+    TimelinePage(JournalUi ui, JournalSession session, ChronicleBar cover, Button firstEntry) {
         super(ui.context);
         setOrientation(VERTICAL);
 
         if (session.chronicle.isEmpty()) {
             if (session.ready || !session.busy) {
-                addView(ui.scroll(emptyState(ui, session)), new LayoutParams(MATCH_PARENT, 0, 1));
+                addView(ui.scroll(emptyState(ui, session, cover, firstEntry)), new LayoutParams(MATCH_PARENT, 0, 1));
             }
             return;
         }
 
         ListView list = new ListView(ui.context);
         list.setDivider(null);
-        list.setSelector(ui.ripple(Color.TRANSPARENT, 18, 0x18773E49));
+        list.setSelector(new ColorDrawable(Color.TRANSPARENT));
+        list.setItemsCanFocus(true);
         list.setBackgroundColor(ui.paper);
-        list.setPadding(ui.dp(20), 0, ui.dp(20), ui.dp(14));
+        list.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), ui.dp(14));
+        list.setScrollBarStyle(SCROLLBARS_OUTSIDE_OVERLAY);
         list.setClipToPadding(false);
+        if (cover != null) {
+            list.addHeaderView(cover, null, false);
+        }
         Entries adapter = new Entries(ui, session, session.chronicle);
         list.setAdapter(adapter);
-        list.setOnItemClickListener((parent, view, position, id) -> session.openEntry(adapter.getItem(position)));
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            Object item = parent.getItemAtPosition(position);
+            if (item instanceof Revision) {
+                session.openEntry((Revision) item);
+            }
+        });
         addView(list, new LayoutParams(MATCH_PARENT, 0, 1));
     }
 
-    private static LinearLayout emptyState(JournalUi ui, JournalSession session) {
-        LinearLayout content = ui.contentColumn();
-        LinearLayout card = ui.column();
-        card.setBackground(ui.card(ui.surface, 22));
-        card.setPadding(ui.dp(20), ui.dp(24), ui.dp(20), ui.dp(24));
-        if (session.ready && session.isAsOf()) {
-            ui.add(card, ui.heading(ui.string(R.string.empty_as_of), 25), 0);
-        } else if (session.ready) {
-            ImageView mark = new ImageView(ui.context);
-            mark.setImageResource(R.drawable.ic_thenfold);
-            mark.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            card.addView(mark, new LayoutParams(ui.dp(38), ui.dp(38)));
-            ui.add(card, ui.heading(ui.string(R.string.empty_title), 25), 14);
-            ui.add(card, ui.text(ui.string(R.string.empty_description), 16, ui.muted), 6);
-        } else {
-            ui.add(card, ui.text(ui.string(R.string.error_loading), 16, ui.ink), 0);
-            LinearLayout actions = ui.row();
-            ui.addCompact(actions, ui.button(R.string.retry, false, () -> session.load(null)), 0);
-            ui.add(card, actions, 12);
+    private static LinearLayout emptyState(JournalUi ui, JournalSession session, ChronicleBar cover, Button firstEntry) {
+        LinearLayout content = ui.column();
+        content.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), ui.dp(24));
+        if (cover != null) {
+            ui.add(content, cover, 0);
         }
-        ui.add(content, card, 0);
+        LinearLayout card = ui.column();
+        card.setGravity(Gravity.CENTER);
+        card.setPadding(ui.dp(10), ui.dp(24), ui.dp(10), ui.dp(32));
+        ImageView mark = new ImageView(ui.context);
+        mark.setImageResource(R.drawable.journal_illustration);
+        mark.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        card.addView(mark, new LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
+        if (session.ready) {
+            int label = session.isAsOf() ? R.string.empty_as_of : R.string.empty_title;
+            TextView title = ui.heading(ui.string(label), 24);
+            title.setGravity(Gravity.CENTER);
+            ui.add(card, title, 8);
+        }
+        if (firstEntry != null) {
+            TextView description = ui.text(ui.string(R.string.empty_description), 16, ui.muted);
+            description.setGravity(Gravity.CENTER);
+            description.setMaxWidth(ui.dp(320));
+            description.setPadding(0, ui.dp(6), 0, 0);
+            card.addView(description);
+            LayoutParams action = new LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
+            action.topMargin = ui.dp(20);
+            card.addView(firstEntry, action);
+        } else if (!session.ready) {
+            TextView error = ui.text(ui.string(R.string.error_loading), 16, ui.ink);
+            error.setGravity(Gravity.CENTER);
+            ui.add(card, error, 0);
+            ui.add(card, ui.button(R.string.retry, false, () -> session.load(null)), 12);
+        }
+        content.addView(card, new LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1));
         return content;
     }
 
@@ -99,18 +125,20 @@ final class TimelinePage extends LinearLayout {
             Revision revision = getItem(position);
             String date = ui.date(revision);
             boolean newDay = position == 0 || !date.equals(ui.date(getItem(position - 1)));
-            row.date.setVisibility(newDay ? View.VISIBLE : View.GONE);
+            row.day.setVisibility(newDay ? View.VISIBLE : View.GONE);
             row.date.setText(date);
             row.summary.setText(revision.hasPhoto() && !Journal.hasText(revision.text())
                     ? ui.string(R.string.photo_entry) : revision.text().trim());
             row.metadata.setText(ui.string(R.string.entry_summary, ui.time(revision), ui.versions(revision.number())));
             row.photo.setVisibility(revision.hasPhoto() ? View.VISIBLE : View.GONE);
-            PhotoPreview.show(row.photo, session.photoOf(revision), 192, ImageView.ScaleType.CENTER_CROP);
+            PhotoPreview.show(row.photo, revision.hasPhoto() ? session.photoOf(revision) : null,
+                    192, ImageView.ScaleType.CENTER_CROP);
             return row;
         }
     }
 
     private static final class EntryRow extends LinearLayout {
+        final LinearLayout day;
         final TextView date;
         final TextView summary;
         final TextView metadata;
@@ -119,32 +147,45 @@ final class TimelinePage extends LinearLayout {
         EntryRow(JournalUi ui) {
             super(ui.context);
             setOrientation(VERTICAL);
-            setPadding(0, 0, 0, ui.dp(8));
+            setPadding(0, 0, 0, ui.dp(10));
+            day = ui.row();
+            day.setPadding(0, ui.dp(14), 0, ui.dp(10));
             date = ui.label("");
             date.setAccessibilityHeading(true);
-            date.setPadding(0, ui.dp(12), 0, ui.dp(8));
-            ui.add(this, date, 0);
+            date.setTextColor(ui.accent);
+            date.setTextSize(15);
+            ui.addCompact(day, date, 0);
+            View rule = new View(ui.context);
+            rule.setBackgroundColor(ui.border);
+            LayoutParams line = new LayoutParams(0, ui.dp(1), 1);
+            line.setMarginStart(ui.dp(12));
+            day.addView(rule, line);
+            ui.add(this, day, 0);
 
             LinearLayout card = ui.row();
-            card.setMinimumHeight(ui.dp(76));
-            card.setBackground(ui.card(ui.surface, 16));
-            card.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
+            card.setMinimumHeight(ui.dp(82));
+            card.setBackground(ui.card(ui.surface, 20));
+            card.setDuplicateParentStateEnabled(true);
+            card.setForeground(ui.ripple(Color.TRANSPARENT, 20));
+            card.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
 
             LinearLayout copy = ui.column();
             summary = ui.text("", 17, ui.ink);
-            summary.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            summary.setMaxLines(2);
+            summary.setMaxLines(3);
             summary.setEllipsize(TextUtils.TruncateAt.END);
             metadata = ui.text("", 13, ui.muted);
-            ui.add(copy, summary, 0);
-            ui.add(copy, metadata, 4);
+            metadata.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_clock, 0, 0, 0);
+            metadata.setCompoundDrawablePadding(ui.dp(6));
+            ui.add(copy, metadata, 0);
+            ui.add(copy, summary, 6);
             ui.addWeighted(card, copy, 0);
 
             photo = new ImageView(ui.context);
-            photo.setBackground(ui.shape(ui.photoBackground, 10));
+            photo.setBackground(ui.shape(ui.photoBackground, 14));
             photo.setClipToOutline(true);
             photo.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            LayoutParams thumb = new LayoutParams(ui.dp(58), ui.dp(58));
+            int side = ui.dp(ui.narrow ? 56 : 76);
+            LayoutParams thumb = new LayoutParams(side, side);
             thumb.setMarginStart(ui.dp(12));
             card.addView(photo, thumb);
             ui.add(this, card, 0);

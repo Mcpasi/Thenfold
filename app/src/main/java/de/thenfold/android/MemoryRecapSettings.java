@@ -32,18 +32,21 @@ final class MemoryRecapSettings extends LinearLayout {
         this.ui = ui;
         this.recaps = recaps;
         setOrientation(VERTICAL);
+        ui.panel(this);
 
-        ui.add(this, ui.heading(ui.string(R.string.memory_recaps), 23), 0);
-        frequency = ui.settingRow(() -> choose(R.string.memory_recap_frequency, recaps.schedule().frequency(),
+        ui.add(this, ui.section(R.string.memory_recaps, R.drawable.ic_history), 0);
+        frequency = ui.settingRow(0, () -> choose(R.string.memory_recap_frequency, recaps.schedule().frequency(),
                 Frequency.values(), FREQUENCY_LABELS, changeFrequency));
-        ui.add(this, frequency, 8);
+        ui.add(this, frequency, 4);
         randomHint = ui.text(ui.string(R.string.memory_recap_random_hint), 14, ui.muted);
-        ui.add(this, randomHint, 4);
-        versions = ui.settingRow(() -> choose(R.string.memory_recap_versions, recaps.schedule().versions(),
+        randomHint.setPadding(0, 0, 0, ui.dp(12));
+        ui.add(this, randomHint, 0);
+        ui.divider(this);
+        versions = ui.settingRow(0, () -> choose(R.string.memory_recap_versions, recaps.schedule().versions(),
                 Versions.values(), VERSION_LABELS, recaps::setVersions));
-        ui.add(this, versions, 8);
+        ui.add(this, versions, 0);
         earlierHint = ui.text(ui.string(R.string.memory_recap_earlier_hint), 14, ui.muted);
-        ui.add(this, earlierHint, 4);
+        ui.add(this, earlierHint, 0);
 
         notificationHint = ui.text(ui.string(R.string.memory_recap_notifications_off), 14, ui.muted);
         ui.add(this, notificationHint, 8);

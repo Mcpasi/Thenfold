@@ -25,13 +25,15 @@ final class RevisitPage extends ScrollView {
 
         Revision source = session.revisitSource;
         JournalSession.RevisitDraft draft = session.revisitDraft;
-        ui.add(content, ui.label(ui.versionLabel(source)), 0);
+        TextView version = ui.label(ui.versionLabel(source));
+        version.setTextColor(ui.accent);
+        ui.add(content, version, 0);
         if (draft == null) {
             editor = null;
         } else {
             editor = ui.textEditor(draft.text, R.string.revisit_hint, value -> draft.text = value);
             editor.setMinLines(4);
-            TextView label = ui.label(ui.string(R.string.revisit_field));
+            TextView label = ui.section(R.string.revisit_field, R.drawable.ic_write);
             label.setLabelFor(editor.getId());
             ui.add(content, label, 16);
             ui.add(content, editor, 8);
@@ -39,7 +41,7 @@ final class RevisitPage extends ScrollView {
             content.requestFocus();
         }
 
-        ui.add(content, ui.heading(ui.string(R.string.revisit_then), 23), 20);
+        ui.add(content, ui.section(R.string.revisit_then, R.drawable.ic_history), 20);
         LinearLayout original = card(ui.surface);
         if (Journal.hasText(source.text())) {
             addText(original, source.text(), 0);
@@ -50,7 +52,7 @@ final class RevisitPage extends ScrollView {
         ui.add(content, original, 8);
 
         if (draft == null) {
-            ui.add(content, ui.heading(ui.string(R.string.revisit_responses), 23), 20);
+            ui.add(content, ui.section(R.string.revisit_responses, R.drawable.ic_reflect), 20);
             for (Revisit revisit : session.revisitsOf(source)) {
                 LinearLayout response = card(ui.accentLight);
                 ui.add(response, ui.label(ui.timestamp(revisit.recordedAt())), 0);
@@ -68,14 +70,12 @@ final class RevisitPage extends ScrollView {
 
     private LinearLayout card(int color) {
         LinearLayout card = ui.column();
-        card.setBackground(ui.card(color, 16));
-        card.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
+        card.setBackground(ui.card(color, 20));
+        card.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
         return card;
     }
 
     private void addText(LinearLayout card, String value, int margin) {
-        TextView text = ui.text(value, 17, ui.ink);
-        text.setTextIsSelectable(true);
-        ui.add(card, text, margin);
+        ui.add(card, ui.prose(value), margin);
     }
 }

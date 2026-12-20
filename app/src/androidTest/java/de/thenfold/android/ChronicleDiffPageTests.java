@@ -11,6 +11,7 @@ import android.text.style.StrikethroughSpan;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ListView;
 import android.widget.TextView;
 
 import de.thenfold.core.Journal;
@@ -23,6 +24,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Locale;
 import java.util.UUID;
@@ -71,9 +73,16 @@ public final class ChronicleDiffPageTests extends Instrumentation {
                     JournalUi ui = new JournalUi(context.createConfigurationContext(config));
                     JournalSession session = new JournalSession(context);
                     session.ready = true;
-                    ChronicleBar bar = new ChronicleBar(ui);
-                    bar.show(session);
+                    session.chronicle = Collections.singletonList(second);
+                    ChronicleBar bar = new ChronicleBar(ui, session);
                     bar.refresh(session);
+                    TimelinePage timeline = new TimelinePage(ui, session, bar, null);
+                    ListView entries = (ListView) timeline.getChildAt(0);
+                    if (entries.getHeaderViewsCount() != 1 || entries.getItemAtPosition(1) != second) {
+                        throw new AssertionError("The chronicle header displaced the first entry.");
+                    }
+                    require(bar, locale.equals(Locale.GERMAN) ? "1 Eintrag" : "1 entry");
+                    require(entries.getAdapter().getView(1, null, entries), "Bright morning");
                     require(bar, ui.string(R.string.chronicle_diff_action)).performClick();
                     if (session.page != JournalSession.Page.CHRONICLE_DIFF) {
                         throw new AssertionError("The Diff button did not open the date selection.");

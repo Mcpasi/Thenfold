@@ -32,21 +32,25 @@ final class EntryEditor extends ScrollView {
 
         JournalSession.Draft draft = session.draft;
         text = ui.textEditor(draft.text, R.string.thought_hint, value -> draft.text = value);
-        text.setMinLines(5);
-        TextView fieldLabel = ui.label(ui.string(R.string.thought_or_caption));
+        text.setMinLines(getResources().getConfiguration().screenHeightDp < 540 ? 4 : 7);
+        TextView fieldLabel = ui.section(R.string.thought_or_caption, R.drawable.ic_write);
         fieldLabel.setLabelFor(text.getId());
         ui.add(content, fieldLabel, 0);
-        ui.add(content, text, 8);
+        ui.add(content, text, 12);
 
-        ui.add(content, ui.heading(ui.string(R.string.photo), 23), 22);
+        ui.add(content, ui.section(R.string.photo, R.drawable.ic_photo), 22);
         images = ui.column();
         ui.add(content, images, 0);
-        LinearLayout actions = ui.row();
-        choose = ui.button(R.string.choose_photo, false, choosePhoto);
+        LinearLayout actions = ui.pair();
+        choose = ui.withIcon(ui.button(R.string.choose_photo, false, choosePhoto), R.drawable.ic_plus);
         remove = ui.button(R.string.remove_photo, false, session::removePhoto);
-        ui.addCompact(actions, choose, 0);
-        ui.addCompact(actions, remove, 8);
-        ui.add(content, actions, 8);
+        remove.setVisibility(View.GONE);
+        remove.setTextColor(ui.color(R.color.removed));
+        remove.setBackground(ui.ripple(ui.color(R.color.removed_surface), 15));
+        ui.withIcon(remove, R.drawable.ic_trash);
+        ui.addWeighted(actions, choose, 0);
+        ui.addWeighted(actions, remove, 8);
+        ui.add(content, actions, 12);
 
         content.setFocusableInTouchMode(true);
         content.requestFocus();
@@ -60,12 +64,13 @@ final class EntryEditor extends ScrollView {
             if (currentPhoto != null) {
                 ui.addPhoto(images, currentPhoto, 190, 8);
             }
+            choose.setText(currentPhoto == null ? R.string.choose_photo : R.string.replace_photo);
+            ui.withIcon(choose, currentPhoto == null ? R.drawable.ic_plus : R.drawable.ic_photo);
+            remove.setVisibility(currentPhoto == null ? View.GONE : View.VISIBLE);
             shownPhoto = currentPhoto;
         }
-        choose.setText(currentPhoto == null ? R.string.choose_photo : R.string.replace_photo);
-        remove.setVisibility(currentPhoto == null ? View.GONE : View.VISIBLE);
-        choose.setEnabled(!session.busy);
-        remove.setEnabled(!session.busy);
+        ui.setActionEnabled(choose, !session.busy);
+        ui.setActionEnabled(remove, !session.busy);
         text.setEnabled(!session.busy);
     }
 }

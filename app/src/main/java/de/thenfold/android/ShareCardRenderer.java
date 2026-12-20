@@ -57,9 +57,9 @@ final class ShareCardRenderer {
                 .appendLiteral(" · UTC")
                 .appendOffset("+HH:MM", "")
                 .toFormatter(locale).withZone(zone);
-        versionPaint = textPaint(42, R.color.accent, Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        datePaint = textPaint(32, R.color.muted, Typeface.DEFAULT);
-        bodyPaint = textPaint(BODY_SIZE, R.color.ink, Typeface.DEFAULT);
+        versionPaint = textPaint(42, R.color.brand, Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        datePaint = textPaint(32, R.color.card_muted, Typeface.DEFAULT);
+        bodyPaint = textPaint(BODY_SIZE, R.color.card_ink, Typeface.DEFAULT);
     }
 
     static Preview render(Context context, ZoneId zone, Locale locale, ShareCard card,
@@ -84,7 +84,7 @@ final class ShareCardRenderer {
         Bitmap image = Bitmap.createBitmap(WIDTH, height, Bitmap.Config.ARGB_8888);
         image.setHasAlpha(false);
         Canvas canvas = new Canvas(image);
-        canvas.drawColor(context.getColor(R.color.paper));
+        canvas.drawColor(context.getColor(R.color.card_paper));
         drawHeader(canvas);
         int top = HEADER_HEIGHT + MARGIN;
         for (Panel panel : panels) {
@@ -151,15 +151,15 @@ final class ShareCardRenderer {
     }
 
     private void drawHeader(Canvas canvas) {
-        fill.setColor(context.getColor(R.color.accent));
+        fill.setColor(context.getColor(R.color.brand));
         canvas.drawRect(0, 0, WIDTH, HEADER_HEIGHT, fill);
-        TextPaint name = textPaint(72, R.color.surface, Typeface.create("serif", Typeface.NORMAL));
+        TextPaint name = textPaint(72, R.color.card_surface, Typeface.create("serif", Typeface.NORMAL));
         float baseline = (HEADER_HEIGHT - name.ascent() - name.descent()) / 2;
         canvas.drawText(context.getString(R.string.app_name), MARGIN, baseline, name);
     }
 
     private void drawPanel(Canvas canvas, Panel panel, int top) {
-        fill.setColor(context.getColor(R.color.surface));
+        fill.setColor(context.getColor(R.color.card_surface));
         canvas.drawRoundRect(MARGIN, top, WIDTH - MARGIN, top + panel.height, 30, 30, fill);
         int left = MARGIN + PANEL_PADDING;
         int y = top + PANEL_PADDING;

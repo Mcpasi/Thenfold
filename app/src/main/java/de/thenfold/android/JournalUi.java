@@ -11,8 +11,10 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.Layout;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextWatcher;
@@ -26,6 +28,7 @@ import android.widget.Button;
 import android.widget.DatePicker;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -56,6 +59,7 @@ final class JournalUi {
     final int accentLight;
     final int border;
     final int photoBackground;
+    final boolean narrow;
 
     private final float density;
     private DateTimeFormatter date;
@@ -66,9 +70,11 @@ final class JournalUi {
 
     JournalUi(Context context) {
         this.context = context;
-        Locale locale = context.getResources().getConfiguration().getLocales().get(0);
+        Configuration config = context.getResources().getConfiguration();
+        Locale locale = config.getLocales().get(0);
+        narrow = config.screenWidthDp < 320 * config.fontScale;
         ZoneId zone = ZoneId.systemDefault();
-        date = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale).withZone(zone);
+        date = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale).withZone(zone);
         shortDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).withZone(zone);
         time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).withZone(zone);
         density = context.getResources().getDisplayMetrics().density;
@@ -152,8 +158,23 @@ final class JournalUi {
 
     LinearLayout contentColumn() {
         LinearLayout layout = column();
-        layout.setPadding(dp(20), dp(12), dp(20), dp(24));
+        layout.setPadding(dp(16), dp(12), dp(16), dp(28));
         return layout;
+    }
+
+    void panel(LinearLayout layout) {
+        layout.setBackground(card(surface, 20));
+        layout.setPadding(dp(16), dp(16), dp(16), dp(16));
+    }
+
+    void divider(LinearLayout column) {
+        View rule = new View(context);
+        rule.setBackgroundColor(border);
+        column.addView(rule, new LinearLayout.LayoutParams(MATCH_PARENT, dp(1)));
+    }
+
+    LinearLayout pair() {
+        return narrow ? column() : row();
     }
 
     ScrollView scroll(LinearLayout content) {
@@ -171,11 +192,19 @@ final class JournalUi {
 
     void addCompact(LinearLayout layout, View child, int space) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
-        params.setMarginStart(dp(space));
+        if (layout.getOrientation() == LinearLayout.VERTICAL) {
+            params.topMargin = dp(space);
+        } else {
+            params.setMarginStart(dp(space));
+        }
         layout.addView(child, params);
     }
 
     void addWeighted(LinearLayout row, View child, int space) {
+        if (row.getOrientation() == LinearLayout.VERTICAL) {
+            add(row, child, space);
+            return;
+        }
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1);
         params.setMarginStart(dp(space));
         row.addView(child, params);
@@ -193,7 +222,23 @@ final class JournalUi {
     TextView heading(CharSequence text, int size) {
         TextView view = text(text, size, ink);
         view.setTypeface(Typeface.create("serif", Typeface.NORMAL));
+        view.setLetterSpacing(-.022f);
+        view.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NORMAL);
         view.setAccessibilityHeading(true);
+        return view;
+    }
+
+    TextView section(int title, int icon) {
+        TextView view = heading(string(title), 21);
+        view.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);
+        view.setCompoundDrawablePadding(dp(10));
+        return view;
+    }
+
+    TextView prose(String value) {
+        TextView view = text(value, 18, ink);
+        view.setLineSpacing(dp(4), 1.08f);
+        view.setTextIsSelectable(true);
         return view;
     }
 
@@ -211,13 +256,11 @@ final class JournalUi {
         text.setTextSize(17);
         text.setHint(hint);
         text.setHintTextColor(muted);
-        text.setHighlightColor(accentLight);
+        text.setLineSpacing(dp(4), 1.08f);
         text.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
                 | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         text.setGravity(Gravity.TOP | Gravity.START);
-        text.setBackgroundTintList(null);
-        text.setBackground(card(surface, 16));
-        text.setPadding(dp(14), dp(12), dp(14), dp(12));
+        styleField(text);
         text.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
@@ -233,6 +276,20 @@ final class JournalUi {
         return text;
     }
 
+    void styleField(EditText field) {
+        GradientDrawable active = shape(surface, 16);
+        active.setStroke(dp(2), accent);
+        GradientDrawable normal = shape(surface, 16);
+        normal.setStroke(dp(1), color(R.color.field_border));
+        StateListDrawable outline = new StateListDrawable();
+        outline.addState(new int[] {android.R.attr.state_focused}, active);
+        outline.addState(new int[0], normal);
+        field.setBackgroundTintList(null);
+        field.setBackground(outline);
+        field.setHighlightColor(color(R.color.selection));
+        field.setPadding(dp(16), dp(14), dp(16), dp(14));
+    }
+
     Button button(int text, boolean primary, Runnable click) {
         return button(string(text), primary, click);
     }
@@ -241,19 +298,47 @@ final class JournalUi {
         Button button = new Button(context);
         button.setText(text);
         button.setTextSize(14);
-        button.setTextColor(primary ? Color.WHITE : accent);
+        button.setTextColor(primary ? color(R.color.on_accent) : accent);
         button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         button.setAllCaps(false);
+        button.setSingleLine(false);
         button.setLetterSpacing(0);
         button.setMinWidth(0);
         button.setMinimumWidth(0);
         button.setMinHeight(dp(48));
         button.setMinimumHeight(dp(48));
-        button.setPadding(dp(14), dp(6), dp(14), dp(6));
+        button.setPadding(dp(14), dp(8), dp(14), dp(8));
         button.setStateListAnimator(null);
         button.setBackgroundTintList(null);
-        button.setBackground(ripple(primary ? accent : accentLight, 14, primary ? 0x30FFFFFF : 0x25773E49));
+        button.setBackground(ripple(primary ? accent : accentLight, primary ? 24 : 15));
         button.setOnClickListener(view -> click.run());
+        return button;
+    }
+
+    Button withIcon(Button button, int icon) {
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);
+        button.setCompoundDrawableTintList(button.getTextColors());
+        button.setCompoundDrawablePadding(dp(7));
+        button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        return button;
+    }
+
+    Button selector(CharSequence text, Runnable click) {
+        Button button = button(text, false, click);
+        button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_expand, 0);
+        button.setCompoundDrawablePadding(dp(6));
+        return button;
+    }
+
+    ImageButton iconButton(int icon, int label, Runnable click) {
+        ImageButton button = new ImageButton(context);
+        button.setImageResource(icon);
+        button.setBackground(ripple(Color.TRANSPARENT, 24));
+        button.setContentDescription(string(label));
+        button.setOnClickListener(view -> click.run());
+        button.setMinimumWidth(dp(48));
+        button.setMinimumHeight(dp(48));
         return button;
     }
 
@@ -264,16 +349,14 @@ final class JournalUi {
         }
     }
 
-    Button settingRow(Runnable click) {
-        Button row = button("", false, click);
+    Button settingRow(int icon, Runnable click) {
+        Button row = selector("", click);
         row.setTextSize(16);
         row.setTextColor(ink);
-        row.setSingleLine(false);
-        row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        row.setBackground(card(surface, 16));
-        row.setForeground(ripple(Color.TRANSPARENT, 16, 0x25773E49));
-        row.setPaddingRelative(dp(16), dp(12), dp(16), dp(12));
-        row.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_expand, 0);
+        row.setLineSpacing(dp(3), 1f);
+        row.setBackground(ripple(Color.TRANSPARENT, 12));
+        row.setPadding(0, dp(12), 0, dp(12));
+        row.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, R.drawable.ic_expand, 0);
         row.setCompoundDrawablePadding(dp(12));
         return row;
     }
@@ -300,7 +383,8 @@ final class JournalUi {
         return shape;
     }
 
-    RippleDrawable ripple(int color, int radius, int highlight) {
+    RippleDrawable ripple(int color, int radius) {
+        int highlight = color == accent ? color(R.color.on_accent) & 0x30FFFFFF : color(R.color.highlight);
         return new RippleDrawable(ColorStateList.valueOf(highlight), shape(color, radius), shape(Color.WHITE, radius));
     }
 
@@ -352,7 +436,7 @@ final class JournalUi {
         PhotoPreview.show(view, path, maxSide, scale);
         view.setContentDescription(string(interactive ? R.string.view_photo : R.string.photo));
         if (interactive) {
-            view.setForeground(ripple(Color.TRANSPARENT, 16, 0x30773E49));
+            view.setForeground(ripple(Color.TRANSPARENT, 16));
             view.setFocusable(true);
             view.setOnClickListener(v -> showPhoto(path));
         }

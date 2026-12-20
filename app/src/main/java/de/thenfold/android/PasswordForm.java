@@ -61,14 +61,19 @@ final class PasswordForm extends LinearLayout {
         LinearLayout content = ui.contentColumn();
         content.setGravity(Gravity.CENTER);
         LinearLayout panel = ui.column();
-        int width = Math.min(380, ui.context.getResources().getConfiguration().screenWidthDp - 40);
+        panel.setGravity(Gravity.CENTER_HORIZONTAL);
+        int width = Math.min(380, ui.context.getResources().getConfiguration().screenWidthDp - 32);
         content.addView(panel, new LayoutParams(width > 0 ? ui.dp(width) : LayoutParams.MATCH_PARENT,
                 LayoutParams.WRAP_CONTENT));
         ImageView mark = new ImageView(ui.context);
-        mark.setImageResource(R.drawable.ic_thenfold);
+        mark.setImageResource(R.drawable.ic_book);
+        mark.setBackground(ui.shape(ui.accentLight, 34));
+        mark.setScaleType(ImageView.ScaleType.CENTER);
         mark.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        panel.addView(mark, new LayoutParams(ui.dp(54), ui.dp(54)));
-        ui.add(panel, ui.heading(ui.string(R.string.unlock_thenfold), 31), 10);
+        panel.addView(mark, new LayoutParams(ui.dp(68), ui.dp(68)));
+        TextView title = ui.heading(ui.string(R.string.unlock_thenfold), 26);
+        title.setGravity(Gravity.CENTER);
+        ui.add(panel, title, 16);
         PasswordForm form = new PasswordForm(ui, access, AppAccess.Action.UNLOCK);
         ui.add(panel, form, 18);
         Button submit = ui.button(R.string.unlock, true, () -> { });
@@ -196,8 +201,7 @@ final class PasswordForm extends LinearLayout {
         field.setTextColor(ui.ink);
         field.setHintTextColor(ui.muted);
         field.setMinimumHeight(ui.dp(50));
-        field.setBackground(ui.card(ui.surface, 14));
-        field.setPaddingRelative(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8));
+        ui.styleField(field);
         return field;
     }
 }

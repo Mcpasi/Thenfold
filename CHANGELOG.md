@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.15-alpha.2
+
+### Changed on Android
+
+- Thenfold now follows your device’s light or dark theme. Shared cards keep their original colors in both modes.
+- The chronicle shows your entry count above **Diff** and **As of…**. Day headings include the weekday, and entries show longer text previews and larger photo thumbnails.
+- The editor highlights the active field. History, Chronicle Diff, and Settings group related controls and stack them when space is tight or you use larger text.
+
 ## 0.0.14-alpha.2 & 0.0.14-alpha-desktop
 
 ### Fixed

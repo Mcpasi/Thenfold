@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="paper">#1C1719</color>
+    <color name="surface">#2B2326</color>
+    <color name="ink">#FFF2EA</color>
+    <color name="muted">#CDBBBE</color>
+    <color name="accent">#FFB2C4</color>
+    <color name="on_accent">#4E1428</color>
+    <color name="accent_light">#492D37</color>
+    <color name="highlight">#33FFB2C4</color>
+    <color name="selection">#59FFB2C4</color>
+    <color name="border">#44363B</color>
+    <color name="field_border">#8A757B</color>
+    <color name="photo_placeholder">#382D30</color>
+    <color name="added">#AAE3BC</color>
+    <color name="added_surface">#223E31</color>
+    <color name="removed">#FFB7B6</color>
+    <color name="removed_surface">#552A32</color>
+
+    <color name="sky">#482E3C</color>
+    <color name="reflection">#D59680</color>
+    <color name="sun">#FFDAA6</color>
+    <color name="ridge_far">#AF6464</color>
+    <color name="ridge">#934B58</color>
+    <color name="hill">#723D52</color>
+    <color name="valley">#502C43</color>
+    <color name="trees">#2E2031</color>
+</resources>

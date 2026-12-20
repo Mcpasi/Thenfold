@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="180dp" android:height="128dp"
+    android:viewportWidth="180" android:viewportHeight="128">
+    <path android:fillColor="@color/accent" android:fillAlpha=".08"
+        android:pathData="M20,103a70,9 0,1 0,140 0a70,9 0,1 0,-140 0" />
+    <!-- Sprigs behind the covers -->
+    <path android:fillColor="#839479"
+        android:pathData="M39,70Q12,65 10,43Q32,46 39,70ZM37,59Q20,44 28,25Q44,38 37,59ZM36,82Q15,84 6,66Q25,63 36,82Z
+            M130,58Q127,32 155,20Q154,43 130,58ZM140,71Q146,44 173,48Q161,70 140,71ZM125,49Q110,28 124,11Q139,33 125,49Z" />
+    <path android:strokeColor="#566B54" android:strokeWidth="1.6" android:strokeLineCap="round"
+        android:pathData="M48,83Q33,67 32,40M19,53Q32,67 41,73M117,77Q132,48 145,34M131,63Q128,52 125,30M129,80Q145,65 158,56" />
+    <path android:fillColor="#713449" android:pathData="M24,52L82,58Q90,55 96,58L154,52L160,101Q123,97 96,107Q89,111 82,107Q58,97 20,101Z" />
+    <path android:fillColor="#B55F69" android:pathData="M26,48L89,58L152,48L156,96Q123,90 89,104Q55,90 24,96Z" />
+    <path android:fillColor="#E7C3A8" android:pathData="M30,44L89,55L148,44L152,93Q120,88 89,102Q59,88 27,93Z" />
+    <path android:fillColor="#FBE8D3" android:pathData="M34,40Q67,37 89,53V100Q57,84 30,89Z" />
+    <path android:fillColor="#FFF9EC" android:pathData="M89,53Q110,37 143,40L148,89Q121,84 89,100Z" />
+    <path android:strokeWidth="1.7" android:strokeColor="#D8AF95" android:strokeLineCap="round"
+        android:pathData="M44,54Q62,53 78,62M43,64Q61,63 78,72M42,74Q58,73 68,78M100,62Q116,53 133,54M100,72Q117,63 134,64M100,82Q111,76 120,75" />
+    <path android:fillColor="#A84857" android:pathData="M108,45L114,43L116,103L111,100L107,106Z" />
+    <path android:fillColor="#D99548" android:pathData="M72,9Q74,20 82,21Q74,22 72,33Q70,22 62,21Q70,20 72,9ZM51,23Q52,29 56,30Q52,31 51,37Q50,31 46,30Q50,29 51,23ZM98,19Q99,25 103,26Q99,27 98,33Q97,27 93,26Q97,25 98,19Z" />
+</vector>

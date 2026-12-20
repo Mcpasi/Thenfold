@@ -7,7 +7,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
-import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
@@ -27,6 +26,7 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
@@ -72,7 +72,7 @@ public final class MainActivity extends Activity {
     private FrameLayout body;
     private LinearLayout toolbar;
     private ChronicleBar dateBar;
-    private LinearLayout recapSlot;
+    private ScrollView recapSlot;
     private ProgressBar progress;
     private EntryEditor editor;
     private ChronicleDiffPage diffPage;
@@ -276,36 +276,44 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.setDecorFitsSystemWindows(false);
         } else {
-            window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                    | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+            int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+            if ((getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                    != Configuration.UI_MODE_NIGHT_YES) {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            window.getDecorView().setSystemUiVisibility(flags);
         }
 
         shell = ui.column();
         shell.setBackgroundColor(ui.paper);
+        int gutter = ui.dp(Math.max(0, (getResources().getConfiguration().screenWidthDp - 720) / 2));
         shell.setOnApplyWindowInsetsListener((view, insets) -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 Insets edges = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 int bottom = Math.max(edges.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom);
-                view.setPadding(edges.left, edges.top, edges.right, bottom);
+                view.setPadding(edges.left + gutter, edges.top, edges.right + gutter, bottom);
                 return WindowInsets.CONSUMED;
             }
-            view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            view.setPadding(insets.getSystemWindowInsetLeft() + gutter, insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight() + gutter, insets.getSystemWindowInsetBottom());
             return insets.consumeSystemWindowInsets();
         });
         toolbar = ui.row();
-        toolbar.setMinimumHeight(ui.dp(60));
-        toolbar.setPadding(ui.dp(14), ui.dp(6), ui.dp(16), ui.dp(6));
+        toolbar.setMinimumHeight(ui.dp(64));
         ui.add(shell, toolbar, 0);
 
-        recapSlot = ui.column();
-        recapSlot.setPadding(ui.dp(20), 0, ui.dp(20), ui.dp(8));
+        recapSlot = new ScrollView(this) {
+            @Override
+            protected void onMeasure(int width, int height) {
+                // Leave room for the open page even with the keyboard or large text.
+                int limit = MeasureSpec.getSize(height) / 2;
+                super.onMeasure(width, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST));
+            }
+        };
+        recapSlot.setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(8));
         recapSlot.setVisibility(View.GONE);
         ui.add(shell, recapSlot, 0);
-
-        dateBar = new ChronicleBar(ui);
-        ui.add(shell, dateBar, 0);
 
         body = new FrameLayout(this);
         shell.addView(body, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
@@ -361,16 +369,24 @@ public final class MainActivity extends Activity {
             revisitPage = null;
             settingsPage = null;
             sharePage = null;
-            dateBar.show(session);
             body.removeAllViews();
-            body.addView(buildPage(), new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+            View page = buildPage();
+            if (session.isAsOf() && dateBar != null) {
+                LinearLayout snapshot = ui.column();
+                ui.add(snapshot, dateBar, 0);
+                snapshot.addView(page, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
+                page = snapshot;
+            }
+            body.addView(page, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
             body.addView(progress, new FrameLayout.LayoutParams(MATCH_PARENT, ui.dp(3), Gravity.TOP));
         }
         progress.setVisibility(session.busy ? View.VISIBLE : View.GONE);
         ui.setActionEnabled(primaryAction, session.ready && !session.busy
                 && (sharePage == null || session.sharePreview != null));
         ui.setActionEnabled(settingsAction, !session.busy);
-        dateBar.refresh(session);
+        if (dateBar != null) {
+            dateBar.refresh(session);
+        }
         if (diffPage != null) {
             diffPage.setBusy(session.busy);
         }
@@ -434,7 +450,7 @@ public final class MainActivity extends Activity {
         recapSlot.setVisibility(View.GONE);
         toolbar.removeAllViews();
         toolbar.setVisibility(View.GONE);
-        dateBar.clear();
+        dateBar = null;
         body.removeAllViews();
         if (state == AppAccess.State.LOCKED) {
             body.addView(PasswordForm.lockScreen(ui, access), new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
@@ -475,38 +491,51 @@ public final class MainActivity extends Activity {
     }
 
     private View buildPage() {
+        dateBar = null;
+        if (session.page == JournalSession.Page.CHRONICLE
+                || (session.isAsOf() && session.page != JournalSession.Page.SETTINGS)) {
+            dateBar = new ChronicleBar(ui, session);
+        }
         switch (session.page) {
             case CHRONICLE_DIFF:
-                header(R.string.chronicle_diff, 0, null);
+                header(R.string.chronicle_diff);
                 diffPage = new ChronicleDiffPage(ui, session);
                 return diffPage;
             case ENTRY:
-                header(R.string.entry, session.isAsOf() ? 0 : R.string.edit, session::openEditor);
+                header(R.string.entry);
+                if (!session.isAsOf()) {
+                    toolbarAction(R.string.edit, R.drawable.ic_write, session::openEditor);
+                }
                 return entryPage();
             case EDITOR:
-                header(session.draft.base == null ? R.string.new_entry : R.string.edit_entry,
-                        R.string.save, () -> {
-                            hideKeyboard();
-                            session.save();
-                        });
+                header(session.draft.base == null ? R.string.new_entry : R.string.edit_entry);
+                toolbarAction(R.string.save, R.drawable.ic_check, () -> {
+                    hideKeyboard();
+                    session.save();
+                });
                 editor = new EntryEditor(ui, session, this::choosePhoto);
                 return editor;
             case HISTORY:
-                header(R.string.history, R.string.share_action, session::openShare);
+                header(R.string.history);
+                toolbarAction(R.string.share_action, R.drawable.ic_share, session::openShare);
                 return new HistoryPage(ui, session);
             case REVISIT:
-                header(R.string.revisit_title, session.revisitDraft == null ? 0 : R.string.save, () -> {
-                    hideKeyboard();
-                    session.saveRevisit();
-                });
+                header(R.string.revisit_title);
+                if (session.revisitDraft != null) {
+                    toolbarAction(R.string.save, R.drawable.ic_check, () -> {
+                        hideKeyboard();
+                        session.saveRevisit();
+                    });
+                }
                 revisitPage = new RevisitPage(ui, session);
                 return revisitPage;
             case SHARE:
-                header(R.string.share_card, R.string.share_action, session::prepareShare);
+                header(R.string.share_card);
+                toolbarAction(R.string.share_action, R.drawable.ic_share, session::prepareShare);
                 sharePage = new SharePage(ui, session);
                 return sharePage;
             case SETTINGS:
-                header(R.string.settings, 0, null);
+                header(R.string.settings);
                 settingsPage = new SettingsPage(ui, access, language, selection -> {
                     selection.save(this);
                     recreate();
@@ -517,15 +546,24 @@ public final class MainActivity extends Activity {
                 return settingsPage;
             case CHRONICLE:
             default:
-                if (session.isAsOf()) {
-                    header(R.string.chronicle, 0, null);
-                } else {
-                    header(R.string.app_name, R.string.new_action, session::openEditor);
-                    primaryAction.setContentDescription(getString(R.string.new_entry));
-                }
-                settingsAction = addToolbarIcon(R.drawable.ic_settings, R.string.settings, session::openSettings);
-                return new TimelinePage(ui, session);
+                return chroniclePage();
         }
+    }
+
+    private View chroniclePage() {
+        header(session.isAsOf() ? R.string.chronicle : R.string.app_name);
+        Button firstEntry = null;
+        if (session.ready && !session.isAsOf()) {
+            if (session.chronicle.isEmpty()) {
+                firstEntry = ui.withIcon(ui.button(R.string.new_entry, true, session::openEditor), R.drawable.ic_write);
+                primaryAction = firstEntry;
+            } else {
+                toolbarAction(R.string.new_action, R.drawable.ic_plus, session::openEditor);
+                primaryAction.setContentDescription(getString(R.string.new_entry));
+            }
+        }
+        settingsAction = addToolbarIcon(R.drawable.ic_settings, R.string.settings, session::openSettings);
+        return new TimelinePage(ui, session, session.isAsOf() ? null : dateBar, firstEntry);
     }
 
     private void renderRecap(boolean zoneChanged) {
@@ -536,7 +574,7 @@ public final class MainActivity extends Activity {
             recapCard = recap == null ? null : new MemoryRecapCard(ui, recap, () -> openRecap(recap),
                     () -> recaps.dismiss(recap.id));
             if (recapCard != null) {
-                ui.add(recapSlot, recapCard, 0);
+                recapSlot.addView(recapCard, new ScrollView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
             }
         }
         recapSlot.setVisibility(recapCard == null ? View.GONE : View.VISIBLE);
@@ -589,36 +627,42 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void header(int title, int action, Runnable onAction) {
+    private void header(int title) {
         toolbar.removeAllViews();
         primaryAction = null;
         settingsAction = null;
         boolean home = session.page == JournalSession.Page.CHRONICLE;
+        toolbar.setPaddingRelative(ui.dp(home ? 18 : 6), ui.dp(8), ui.dp(home ? 8 : 16), ui.dp(8));
         if (home) {
             ImageView mark = new ImageView(this);
-            mark.setImageResource(R.drawable.ic_thenfold);
+            mark.setImageResource(R.drawable.ic_book);
             mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            toolbar.addView(mark, new LinearLayout.LayoutParams(ui.dp(34), ui.dp(34)));
+            toolbar.addView(mark, new LinearLayout.LayoutParams(ui.dp(30), ui.dp(30)));
         } else {
             addToolbarIcon(R.drawable.ic_back, R.string.back, this::goBack);
         }
-        TextView heading = home ? ui.heading(getString(title), 23) : ui.text(getString(title), 20, ui.ink);
+        TextView heading = ui.heading(getString(title), home ? 24 : 21);
+        if (home) {
+            heading.setTextColor(ui.accent);
+        }
         heading.setMaxLines(2);
         heading.setEllipsize(TextUtils.TruncateAt.END);
-        heading.setAccessibilityHeading(true);
         ui.addWeighted(toolbar, heading, home ? 9 : 5);
-        if (action != 0) {
-            primaryAction = ui.button(action, session.page != JournalSession.Page.ENTRY, onAction);
-            ui.addCompact(toolbar, primaryAction, 8);
+    }
+
+    private void toolbarAction(int label, int icon, Runnable onClick) {
+        primaryAction = ui.withIcon(ui.button(label, true, onClick), icon);
+        if (ui.narrow) {
+            primaryAction.setText(null);
+            primaryAction.setContentDescription(getString(label));
+            primaryAction.setTooltipText(getString(label));
+            primaryAction.setCompoundDrawablePadding(0);
         }
+        ui.addCompact(toolbar, primaryAction, 8);
     }
 
     private ImageButton addToolbarIcon(int icon, int label, Runnable onClick) {
-        ImageButton button = new ImageButton(this);
-        button.setImageResource(icon);
-        button.setBackground(ui.ripple(Color.TRANSPARENT, 12, 0x25773E49));
-        button.setContentDescription(getString(label));
-        button.setOnClickListener(view -> onClick.run());
+        ImageButton button = ui.iconButton(icon, label, onClick);
         toolbar.addView(button, new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
         return button;
     }
@@ -627,25 +671,28 @@ public final class MainActivity extends Activity {
         Revision first = session.history.get(0);
         Revision latest = session.latest();
         LinearLayout content = ui.contentColumn();
-        ui.add(content, ui.heading(ui.date(first), 31), 0);
-        ui.add(content, ui.text(ui.string(R.string.entry_date, ui.time(first)), 14, ui.muted), 3);
+        ui.add(content, ui.heading(ui.date(first), 26), 0);
+        TextView details = ui.label(ui.string(R.string.entry_date, ui.time(first)) + " · " + ui.versions(latest.number()));
+        details.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_clock, 0, 0, 0);
+        details.setCompoundDrawablePadding(ui.dp(6));
+        ui.add(content, details, 8);
         if (latest.number() > 1) {
             ui.add(content, ui.text(ui.string(R.string.entry_edited, ui.shortDate(latest), ui.time(latest)), 14, ui.muted), 2);
         }
 
-        LinearLayout versions = ui.row();
-        ui.addWeighted(versions, ui.label(ui.versions(latest.number())), 0);
-        ui.addCompact(versions, ui.button(R.string.history, false, session::openHistory), 8);
-        ui.addCompact(versions, ui.button(R.string.share_action, false, session::openShare), 8);
-        ui.add(content, versions, 10);
+        LinearLayout versions = ui.pair();
+        ui.addWeighted(versions, ui.withIcon(ui.button(R.string.history, false, session::openHistory),
+                R.drawable.ic_history), 0);
+        ui.addWeighted(versions, ui.withIcon(ui.button(R.string.share_action, false, session::openShare),
+                R.drawable.ic_share), 8);
+        ui.add(content, versions, 16);
         if (latest.hasPhoto()) {
             ui.addPhoto(content, session.photoOf(latest), 245, 16);
         }
         if (Journal.hasText(latest.text())) {
-            TextView text = ui.text(latest.text(), 18, ui.ink);
-            text.setTextIsSelectable(true);
-            text.setBackground(ui.card(ui.surface, 18));
-            text.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
+            TextView text = ui.prose(latest.text());
+            text.setBackground(ui.card(ui.surface, 20));
+            text.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16));
             ui.add(content, text, 16);
         }
         return ui.scroll(content);

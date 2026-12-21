@@ -1,0 +1,7 @@
+repository: https://github.com/Mcpasi/Thenfold
+match: '^thenfold-[0-9][0-9A-Za-z.+-]*-release\.apk$'
+
+metadata_sources: [fastlane, github]
+license: GPL-3.0-only
+tags: [journal, diary, writing, photography, offline]
+icon: ./fastlane/metadata/android/en-US/images/icon.png

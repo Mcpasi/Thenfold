@@ -5,6 +5,8 @@
 ![Desktop](https://img.shields.io/badge/Desktop-Linux%20%7C%20macOS%20%7C%20Windows-773E49?style=for-the-badge)
 [![Downloads](https://img.shields.io/github/downloads/Mcpasi/Thenfold/total?style=for-the-badge&logo=github&color=blue)](https://github.com/Mcpasi/Thenfold/releases)
 
+[![Get Thenfold on Zapstore](https://raw.githubusercontent.com/zapstore/zapstore/1.1.0/assets/images/badge.png)](https://zapstore.dev/apps/de.thenfold.android)
+
 Thenfold is a journal for your thoughts, photos, and the memories that go with them. When you save an edit, Thenfold creates a new dated version. You can compare any two versions in an entry's history. Thenfold highlights text changes and shows changed photos side by side.
 
 Thenfold runs on Android and as a [desktop app](#thenfold-desktop). Both use the same Java journal and history ZIP format. Each installation keeps its own data. To move memories between devices, export your history on one device and import the ZIP on the other.

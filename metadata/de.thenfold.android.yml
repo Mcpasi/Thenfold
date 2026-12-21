@@ -15,7 +15,7 @@ Binaries: https://github.com/Mcpasi/Thenfold/releases/download/%v/thenfold-%v-re
 Builds:
   - versionName: 0.0.15-alpha.2
     versionCode: 15
-    commit: 7a164a150e68050362a7d42eff47e0e97a294171
+    commit: d8b007f3bce0b710f8c4aef9bdacd16dcba5c9fe
     sudo:
       - apt-get update
       - apt-get install -y --no-install-recommends zip

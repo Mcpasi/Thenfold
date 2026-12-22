@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **As of…** and **Chronicle Diff** now skip reflections with invalid UTF-8 text, including those cut off in the middle of a character.
 - If a damaged reflection file has no text left or contains only whitespace, **As of…** now skips the blank reflection and **Chronicle Diff** no longer counts it. Other reflections remain visible.
 - If a damaged version has only whitespace left and no photo, **As of…** and **Chronicle Diff** now show only earlier versions of that entry and their reflections.
 

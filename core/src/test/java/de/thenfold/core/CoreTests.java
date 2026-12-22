@@ -76,9 +76,12 @@ public final class CoreTests {
                 () -> asOfWithDamagedRevisitHeader(record ->
                         Arrays.copyOf(record, 2 * Integer.BYTES + Long.BYTES - 1)));
         run("The as-of view skips a truncated reflection with only whitespace left",
-                () -> asOfWithBlankRevisit(" \t\n\u00A0"));
+                () -> asOfWithTruncatedRevisit(" \t\n\u00A0A", "The lake froze over"));
         run("The as-of view skips a truncated reflection with no text",
-                () -> asOfWithBlankRevisit(""));
+                () -> asOfWithTruncatedRevisit("A", "The lake froze over"));
+        // Cutting the last byte of é makes both reflections look identical with lenient decoding.
+        run("The as-of view skips malformed UTF-8 in reflections but keeps a literal replacement character",
+                () -> asOfWithTruncatedRevisit("Café", "Caf\uFFFD"));
         run("A reflection with version number zero leaves other reflections readable in the as-of view",
                 () -> asOfWithDamagedRevisitHeader(record -> {
                     ByteBuffer.wrap(record).putInt(Integer.BYTES, 0);
@@ -723,24 +726,25 @@ public final class CoreTests {
         });
     }
 
-    private static void asOfWithBlankRevisit(String whitespace) throws IOException {
+    private static void asOfWithTruncatedRevisit(String textToTruncate, String intactText) throws IOException {
         withJournal(directory -> {
             UUID entry = UUID.randomUUID();
             journal(directory, FIRST_DATE).save(entry, 0, "At the lake", PhotoEdit.KEEP);
             Journal later = journal(directory, SECOND_DATE);
-            Revisit damaged = later.saveRevisit(entry, 1, UUID.randomUUID(), whitespace + "A");
-            Revisit intact = later.saveRevisit(entry, 1, UUID.randomUUID(), "The lake froze over");
+            Revisit damaged = later.saveRevisit(entry, 1, UUID.randomUUID(), textToTruncate);
+            Revisit intact = later.saveRevisit(entry, 1, UUID.randomUUID(), intactText);
             LocalDate day = SECOND_DATE.atZone(ZoneOffset.UTC).toLocalDate();
             assert later.revisits(entry, day, ZoneOffset.UTC).size() == 2;
 
-            // Remove the only visible character but keep the timestamp and any leading whitespace.
             removeLastByte(directory.resolve("entries/" + entry + "/revisits/" + damaged.id() + ".revisit"));
             List<Revisit> past = later.revisits(entry, day, ZoneOffset.UTC);
             assert past.size() == 1 : "Expected one intact reflection but found " + past.size();
             assert past.get(0).id().equals(intact.id());
+            assert past.get(0).text().equals(intact.text());
             assert later.revisits(entry, SECOND_DATE).size() == 1;
             ChronicleDiff diff = later.chronicleDiff(day, day, ZoneOffset.UTC);
             assert diff.reflections() == 1 && diff.changes().size() == 1;
+            assert later.revisits(entry).size() == 2 : "The current journal should remain readable.";
             expect(Journal.InvalidHistoryException.class, () -> backup(later));
         });
     }

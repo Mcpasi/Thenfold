@@ -12,6 +12,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
@@ -234,26 +235,18 @@ public final class Journal {
             return Collections.emptyList();
         }
 
+        // Historical views skip damaged reflections. Keep the current journal readable even with malformed text.
+        CharsetDecoder decoder = visible == null ? null : StandardCharsets.UTF_8.newDecoder();
         List<Revisit> revisits = new ArrayList<>();
         try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, "*" + REVISIT_EXTENSION)) {
             for (Path file : files) {
-                UUID revisitId;
+                Revisit revisit;
                 try {
-                    revisitId = revisitId(file);
-                } catch (InvalidRecordException invalid) {
+                    revisit = readRevisit(entryId, revisitId(file), file, decoder);
+                } catch (EOFException | CharacterCodingException | InvalidRecordException invalid) {
                     if (visible == null) {
                         throw invalid;
                     }
-                    continue;
-                }
-                Revisit revisit;
-                try {
-                    revisit = readRevisit(entryId, revisitId, file, null);
-                } catch (EOFException | InvalidRevisitHeaderException invalidHeader) {
-                    if (visible == null) {
-                        throw invalidHeader;
-                    }
-                    // A damaged header makes the reflection's version or timestamp unreliable.
                     continue;
                 }
                 if (visible == null || (visible.test(revisit.recordedAt())

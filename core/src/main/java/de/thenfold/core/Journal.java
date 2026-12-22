@@ -466,7 +466,8 @@ public final class Journal {
             Path folder = Files.createDirectories(entry.resolve("revisits"));
             Path file = folder.resolve(revisitId + REVISIT_EXTENSION);
             if (!Files.notExists(file)) {
-                Revisit saved = readRevisit(entryId, revisitId, file, null);
+                // Replacing malformed bytes with U+FFFD could falsely confirm a retry.
+                Revisit saved = readRevisit(entryId, revisitId, file, StandardCharsets.UTF_8.newDecoder());
                 if (saved.revisionNumber() != revisionNumber || !saved.text().equals(text)) {
                     throw new IOException("The revisit ID is already in use.");
                 }

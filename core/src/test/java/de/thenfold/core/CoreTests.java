@@ -124,6 +124,8 @@ public final class CoreTests {
                 MemoryRecapTests::clearsThePendingRecapWhenSettingsChange);
         run("Reflections remain separate and sorted by date", CoreTests::orderRevisits);
         run("Reflections require text and a saved version", CoreTests::validateRevisit);
+        run("Retrying a Revisit save distinguishes a literal replacement character from damaged UTF-8",
+                CoreTests::retryRevisitWithDamagedText);
         run("Revisit rejects unpaired surrogates and preserves complete emoji",
                 CoreTests::rejectUnpairedSurrogatesInRevisit);
         run("Reflections reject text containing only invisible whitespace", CoreTests::rejectBlankRevisit);
@@ -1029,6 +1031,26 @@ public final class CoreTests {
             expect(IOException.class, () -> later.saveRevisit(entry, 1, revisitId, "Ein anderer Rückblick."));
             assert later.revisits(entry).size() == 1;
             assert later.revisits(entry).get(0).text().equals(reflection);
+        });
+    }
+
+    private static void retryRevisitWithDamagedText() throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            UUID revisitId = UUID.randomUUID();
+            String text = "The sign read \uFFFD";
+            Journal first = journal(directory, FIRST_DATE);
+            first.save(entry, 0, "At the lake", PhotoEdit.KEEP);
+            first.saveRevisit(entry, 1, revisitId, text);
+
+            Journal reopened = journal(directory, SECOND_DATE);
+            assert reopened.saveRevisit(entry, 1, revisitId, text).recordedAt().equals(FIRST_DATE);
+
+            // A lenient decoder turns the truncated final character back into the same U+FFFD.
+            Path file = directory.resolve("entries/" + entry + "/revisits/" + revisitId + ".revisit");
+            byte[] damaged = removeLastByte(file);
+            expect(IOException.class, () -> reopened.saveRevisit(entry, 1, revisitId, text));
+            assert Arrays.equals(Files.readAllBytes(file), damaged) : "A retry must leave the damaged file intact.";
         });
     }
 

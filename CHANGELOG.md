@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.16-alpha.2 & 0.0.16-alpha-desktop
+
+### Fixed
+
+- If a damaged reflection file has no text left or contains only whitespace, **As of…** now skips the blank reflection and **Chronicle Diff** no longer counts it. Other reflections remain visible.
+
 ## 0.0.15-alpha.2
 
 ### Changed on Android

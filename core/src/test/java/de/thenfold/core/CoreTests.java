@@ -73,6 +73,10 @@ public final class CoreTests {
         run("A truncated reflection timestamp leaves other reflections readable in the as-of view",
                 () -> asOfWithDamagedRevisitHeader(record ->
                         Arrays.copyOf(record, 2 * Integer.BYTES + Long.BYTES - 1)));
+        run("The as-of view skips a truncated reflection with only whitespace left",
+                () -> asOfWithBlankRevisit(" \t\n\u00A0"));
+        run("The as-of view skips a truncated reflection with no text",
+                () -> asOfWithBlankRevisit(""));
         run("A reflection with version number zero leaves other reflections readable in the as-of view",
                 () -> asOfWithDamagedRevisitHeader(record -> {
                     ByteBuffer.wrap(record).putInt(Integer.BYTES, 0);
@@ -714,6 +718,28 @@ public final class CoreTests {
             assertRevision(latest, later.latestEntries().get(0));
             expect(IOException.class, () -> later.history(entry));
             expect(IOException.class, () -> backup(later));
+        });
+    }
+
+    private static void asOfWithBlankRevisit(String whitespace) throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            journal(directory, FIRST_DATE).save(entry, 0, "At the lake", PhotoEdit.KEEP);
+            Journal later = journal(directory, SECOND_DATE);
+            Revisit damaged = later.saveRevisit(entry, 1, UUID.randomUUID(), whitespace + "A");
+            Revisit intact = later.saveRevisit(entry, 1, UUID.randomUUID(), "The lake froze over");
+            LocalDate day = SECOND_DATE.atZone(ZoneOffset.UTC).toLocalDate();
+            assert later.revisits(entry, day, ZoneOffset.UTC).size() == 2;
+
+            // Remove the only visible character but keep the timestamp and any leading whitespace.
+            removeLastByte(directory.resolve("entries/" + entry + "/revisits/" + damaged.id() + ".revisit"));
+            List<Revisit> past = later.revisits(entry, day, ZoneOffset.UTC);
+            assert past.size() == 1 : "Expected one intact reflection but found " + past.size();
+            assert past.get(0).id().equals(intact.id());
+            assert later.revisits(entry, SECOND_DATE).size() == 1;
+            ChronicleDiff diff = later.chronicleDiff(day, day, ZoneOffset.UTC);
+            assert diff.reflections() == 1 && diff.changes().size() == 1;
+            expect(Journal.InvalidHistoryException.class, () -> backup(later));
         });
     }
 
@@ -1502,6 +1528,7 @@ public final class CoreTests {
             Revisit restored = target.revisits(entry).get(0);
             assert restored.id().equals(revisit) && restored.revisionNumber() == 1;
             assert restored.text().equals("\u00AD");
+            assert target.revisits(entry, FIRST_DATE).get(0).text().equals("\u00AD");
         });
     }
 

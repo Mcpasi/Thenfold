@@ -256,7 +256,8 @@ public final class Journal {
                     continue;
                 }
                 if (visible == null || (visible.test(revisit.recordedAt())
-                        && Collections.binarySearch(visibleVersions, revisit.revisionNumber()) >= 0)) {
+                        && Collections.binarySearch(visibleVersions, revisit.revisionNumber()) >= 0
+                        && hasStoredText(revisit.text()))) {
                     revisits.add(revisit);
                 }
             }
@@ -378,6 +379,11 @@ public final class Journal {
 
     public static boolean hasText(String text) {
         return text.codePoints().anyMatch(Journal::isNonWhitespace);
+    }
+
+    static boolean hasStoredText(String text) {
+        // Early releases allowed NEXT LINE on its own and used the same text check for reflections.
+        return hasText(text) || text.indexOf('\u0085') >= 0;
     }
 
     /**

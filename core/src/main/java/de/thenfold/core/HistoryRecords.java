@@ -150,7 +150,7 @@ final class HistoryRecords {
             } catch (EOFException | CharacterCodingException | Journal.InvalidRecordException damaged) {
                 break;
             }
-            if (revision.hasPhoto() ? !checkPhoto(revision.photoKey()) : !hasText(revision.text())) {
+            if (revision.hasPhoto() ? !checkPhoto(revision.photoKey()) : !Journal.hasStoredText(revision.text())) {
                 break;
             }
             records.add(prefix + number + ".rev");
@@ -227,7 +227,7 @@ final class HistoryRecords {
                 } catch (EOFException | CharacterCodingException | Journal.InvalidRecordException damaged) {
                     continue;
                 }
-                if (revisit.revisionNumber() > last || !hasText(revisit.text())) {
+                if (revisit.revisionNumber() > last || !Journal.hasStoredText(revisit.text())) {
                     continue;
                 }
                 records.add(prefix + "revisits/" + file.getFileName());
@@ -254,11 +254,6 @@ final class HistoryRecords {
         }
         photos.add(name);
         return true;
-    }
-
-    private static boolean hasText(String text) {
-        // Early releases allowed NEXT LINE on its own and used the same text check for reflections.
-        return Journal.hasText(text) || text.indexOf('\u0085') >= 0;
     }
 
     List<String> files() {

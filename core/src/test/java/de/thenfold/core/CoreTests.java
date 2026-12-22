@@ -134,9 +134,11 @@ public final class CoreTests {
         run("Reflections reject text containing only invisible direction marks",
                 CoreTests::rejectRevisitWithOnlyDirectionMarks);
         run("Reflections reject text containing only invisible joiners",
-                () -> rejectRevisitWithOnlyJoiners("\u2060\u200C\u200D", "می\u200Cبینم 👩\u200D💻\u2060!"));
+                () -> rejectBlankRevisitCharacters("\u2060\u200C\u200D", "می\u200Cبینم 👩\u200D💻\u2060!"));
         run("Reflections reject combining grapheme joiners alone or with whitespace",
-                () -> rejectRevisitWithOnlyJoiners("\u034F", "Back at the cafe\u034F\u0301."));
+                () -> rejectBlankRevisitCharacters("\u034F", "Back at the cafe\u034F\u0301."));
+        run("Revisit rejects ISO control characters alone or with whitespace",
+                () -> rejectBlankRevisitCharacters("\u0000\u001B\u007F\u009F", "First line\u0000\nSecond line"));
         run("Reflections reject text containing only variation selectors",
                 CoreTests::rejectRevisitWithOnlyVariationSelectors);
         run("Revisit rejects isolated emoji tags and preserves complete flag emoji",
@@ -1149,19 +1151,20 @@ public final class CoreTests {
         });
     }
 
-    private static void rejectRevisitWithOnlyJoiners(String joiners, String reflection) throws IOException {
+    private static void rejectBlankRevisitCharacters(String characters, String reflection) throws IOException {
         withJournal(directory -> {
             UUID entry = UUID.randomUUID();
             UUID revisitId = UUID.randomUUID();
             Journal journal = journal(directory, FIRST_DATE);
             journal.save(entry, 0, "Gedanke", PhotoEdit.KEEP);
 
-            for (char joiner : joiners.toCharArray()) {
+            for (char character : characters.toCharArray()) {
                 expect(IllegalArgumentException.class,
-                        () -> journal.saveRevisit(entry, 1, revisitId, String.valueOf(joiner)));
+                        () -> journal.saveRevisit(entry, 1, revisitId, String.valueOf(character)));
             }
-            expect(IllegalArgumentException.class,
-                    () -> journal.saveRevisit(entry, 1, revisitId, " \t" + joiners + "\n"));
+            String blank = " \t" + characters + "\n";
+            assert !Journal.hasRevisitText(blank) : "The draft should count as blank.";
+            expect(IllegalArgumentException.class, () -> journal.saveRevisit(entry, 1, revisitId, blank));
             assert journal.revisits(entry).isEmpty();
 
             journal.saveRevisit(entry, 1, revisitId, reflection);

@@ -53,7 +53,9 @@ public final class CoreTests {
         run("A missing version keeps later edits and their reflections out of the as-of view",
                 CoreTests::asOfWithMissingVersion);
         run("The as-of view stops before a text-only version whose entire text is missing",
-                CoreTests::asOfWithMissingVersionText);
+                () -> asOfWithBlankVersionText(""));
+        run("The as-of view stops before a text-only version with only whitespace left",
+                () -> asOfWithBlankVersionText(" \t\n\u00A0"));
         run("An invalid version filename leaves earlier versions and other entries readable in the as-of view",
                 CoreTests::asOfWithInvalidVersionName);
         run("An invalid version signature leaves earlier versions and other entries readable in the as-of view",
@@ -596,20 +598,20 @@ public final class CoreTests {
         });
     }
 
-    private static void asOfWithMissingVersionText() throws IOException {
+    private static void asOfWithBlankVersionText(String whitespace) throws IOException {
         withJournal(directory -> {
             UUID entry = UUID.randomUUID();
             Journal first = journal(directory, FIRST_DATE);
-            Revision original = first.save(entry, 0, "", photo(FIRST_PHOTO));
+            Revision original = first.save(entry, 0, whitespace, photo(FIRST_PHOTO));
             Revisit early = first.saveRevisit(entry, 1, UUID.randomUUID(), "At the lake");
             LocalDate day = SECOND_DATE.atZone(ZoneOffset.UTC).toLocalDate();
-            Revision textOnly = journal(directory, SECOND_DATE).save(entry, 1, "A", PhotoEdit.REMOVE);
+            Revision textOnly = journal(directory, SECOND_DATE).save(entry, 1, whitespace + "A", PhotoEdit.REMOVE);
             Journal later = journal(directory, day.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant());
             Revision latest = later.save(entry, 2, "A quiet morning", PhotoEdit.KEEP);
             later.saveRevisit(entry, 3, UUID.randomUUID(), "I remember it well");
             assertRevision(textOnly, later.latestEntries(day, ZoneOffset.UTC).get(0));
 
-            // Remove the only byte of text, leaving the complete version header intact.
+            // Remove the only visible character but keep the header and any leading whitespace.
             removeLastByte(directory.resolve("entries/" + entry + "/2.rev"));
             Revision visible = later.latestEntries(day, ZoneOffset.UTC).get(0);
             assert visible.number() == 1 : "Expected the original photo but found version " + visible.number();

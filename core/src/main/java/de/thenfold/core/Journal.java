@@ -8,6 +8,7 @@ import java.io.EOFException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -112,7 +113,7 @@ public final class Journal {
             if (versions.isEmpty()) {
                 return;
             }
-            // Only read the text of versions in range and their immediate predecessors.
+            // Only load the full text of versions in range and their immediate predecessors.
             Revision previous = null;
             for (int number : versions) {
                 if (!fromStart.test(dates.get(number - 1))) {
@@ -382,8 +383,24 @@ public final class Journal {
     }
 
     static boolean hasStoredText(String text) {
+        return text.codePoints().anyMatch(Journal::isStoredTextCharacter);
+    }
+
+    private static boolean isStoredTextCharacter(int codePoint) {
         // Early releases allowed NEXT LINE on its own and used the same text check for reflections.
-        return hasText(text) || text.indexOf('\u0085') >= 0;
+        return codePoint == '\u0085' || isNonWhitespace(codePoint);
+    }
+
+    private static boolean hasStoredText(InputStream input) throws IOException {
+        // Stop at the first character that counts as text when scanning historical versions.
+        InputStreamReader reader = new InputStreamReader(input, StandardCharsets.UTF_8);
+        int character;
+        while ((character = reader.read()) != -1) {
+            if (isStoredTextCharacter(character)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -509,14 +526,13 @@ public final class Journal {
                 if (!visible.test(date)) {
                     return numbers.subList(0, index);
                 }
-                // Check for a valid photo reference or at least one byte of text.
                 int photoKeyLength = input.readUnsignedShort();
                 if (photoKeyLength > 0) {
                     String photoKey = readText(input, photoKeyLength, null);
                     if (!PHOTO_KEY.matcher(photoKey).matches()) {
                         return numbers.subList(0, index);
                     }
-                } else if (input.read() == -1) {
+                } else if (!hasStoredText(input)) {
                     return numbers.subList(0, index);
                 }
                 if (dates != null) {

@@ -5,6 +5,7 @@
 ### Fixed
 
 - If a damaged reflection file has no text left or contains only whitespace, **As of…** now skips the blank reflection and **Chronicle Diff** no longer counts it. Other reflections remain visible.
+- If a damaged version has only whitespace left and no photo, **As of…** and **Chronicle Diff** now show only earlier versions of that entry and their reflections.
 
 ## 0.0.15-alpha.2
 

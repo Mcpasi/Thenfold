@@ -124,6 +124,8 @@ public final class CoreTests {
                 MemoryRecapTests::clearsThePendingRecapWhenSettingsChange);
         run("Reflections remain separate and sorted by date", CoreTests::orderRevisits);
         run("Reflections require text and a saved version", CoreTests::validateRevisit);
+        run("Revisit rejects unpaired surrogates and preserves complete emoji",
+                CoreTests::rejectUnpairedSurrogatesInRevisit);
         run("Reflections reject text containing only invisible whitespace", CoreTests::rejectBlankRevisit);
         run("Reflections reject text containing only Unicode line breaks", CoreTests::rejectRevisitWithOnlyNextLines);
         run("Reflections reject text containing only soft hyphens", CoreTests::rejectRevisitWithOnlySoftHyphens);
@@ -1027,6 +1029,25 @@ public final class CoreTests {
             expect(IOException.class, () -> later.saveRevisit(entry, 1, revisitId, "Ein anderer Rückblick."));
             assert later.revisits(entry).size() == 1;
             assert later.revisits(entry).get(0).text().equals(reflection);
+        });
+    }
+
+    private static void rejectUnpairedSurrogatesInRevisit() throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            UUID revisitId = UUID.randomUUID();
+            Journal journal = journal(directory, FIRST_DATE);
+            journal.save(entry, 0, "At the lake", PhotoEdit.KEEP);
+
+            expect(IllegalArgumentException.class, () -> journal.saveRevisit(entry, 1, revisitId, "Waves \uD83C"));
+            expect(IllegalArgumentException.class, () -> journal.saveRevisit(entry, 1, revisitId, "Waves \uDF0A!"));
+            assert journal.revisits(entry).isEmpty();
+
+            String reflection = "Waves 🌊!";
+            journal.saveRevisit(entry, 1, revisitId, reflection);
+            Journal reopened = journal(directory, SECOND_DATE);
+            assert reopened.revisits(entry).get(0).text().equals(reflection);
+            assert reopened.saveRevisit(entry, 1, revisitId, reflection).recordedAt().equals(FIRST_DATE);
         });
     }
 

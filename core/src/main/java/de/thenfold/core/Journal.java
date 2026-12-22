@@ -456,6 +456,10 @@ public final class Journal {
         if (revisionNumber <= 0 || !hasRevisitText(text)) {
             throw new IllegalArgumentException("A revisit needs a saved version and some text.");
         }
+        // String.getBytes would silently replace unpaired surrogates and change the saved text.
+        if (text.codePoints().anyMatch(codePoint -> Character.getType(codePoint) == Character.SURROGATE)) {
+            throw new IllegalArgumentException("A reflection cannot contain unpaired surrogates.");
+        }
         Path entry = entries.resolve(entryId.toString());
         return withWriteLock(() -> {
             read(entryId, revisionNumber, entry);

@@ -11,6 +11,8 @@ Thenfold is a journal for your thoughts, photos, and the memories that go with t
 
 Thenfold runs on Android and as a [desktop app](#thenfold-desktop). Both use the same Java journal and history ZIP format. Each installation keeps its own data. To move memories between devices, export your history on one device and import the ZIP on the other.
 
+**Note:** No further .jar desktop versions will be released in this repository; however, development of the desktop version is continuing. I will publish it to a different repository soon. In the meantime, please download version `0.0.14-alpha-desktop` or build the latest version from the source code.
+
 ## Thenfold Desktop
 
 Run `java -jar thenfold-desktop.jar` in the folder containing the JAR. You need Java 11 or later with desktop support and a graphical session. The [desktop build instructions](#build-and-test-the-desktop-app) explain how to create the JAR from source.

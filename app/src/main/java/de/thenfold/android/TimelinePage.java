@@ -6,6 +6,7 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AbsListView;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.ImageView;
@@ -26,6 +27,7 @@ final class TimelinePage extends LinearLayout {
         setOrientation(VERTICAL);
 
         if (session.chronicle.isEmpty()) {
+            session.chroniclePosition = null;
             if (session.ready || !session.busy) {
                 addView(ui.scroll(emptyState(ui, session, cover, firstEntry)), new LayoutParams(MATCH_PARENT, 0, 1));
             }
@@ -45,6 +47,14 @@ final class TimelinePage extends LinearLayout {
         }
         Entries adapter = new Entries(ui, session, session.chronicle);
         list.setAdapter(adapter);
+        // A save, import or change of date replaces the list and invalidates its row positions.
+        ScrollPosition scroll = session.chroniclePosition;
+        if (scroll == null || scroll.entries != session.chronicle) {
+            session.chroniclePosition = new ScrollPosition(session.chronicle);
+        } else if (scroll.row != ListView.INVALID_POSITION) {
+            list.setSelectionFromTop(scroll.row, scroll.top - list.getListPaddingTop());
+        }
+        list.setOnScrollListener(session.chroniclePosition);
         list.setOnItemClickListener((parent, view, position, id) -> {
             Object item = parent.getItemAtPosition(position);
             if (item instanceof Revision) {
@@ -52,6 +62,34 @@ final class TimelinePage extends LinearLayout {
             }
         });
         addView(list, new LayoutParams(MATCH_PARENT, 0, 1));
+    }
+
+    static final class ScrollPosition implements AbsListView.OnScrollListener {
+        private final List<Revision> entries;
+        private int row = ListView.INVALID_POSITION;
+        private int top;
+
+        ScrollPosition(List<Revision> entries) {
+            this.entries = entries;
+        }
+
+        @Override
+        public void onScroll(AbsListView view, int firstVisibleItem, int visibleItemCount, int totalItemCount) {
+            if (visibleItemCount == 0) {
+                return;
+            }
+            View first = view.getChildAt(0);
+            if (firstVisibleItem == 0 && first.getTop() == view.getListPaddingTop()) {
+                row = ListView.INVALID_POSITION;
+                return;
+            }
+            // Outside touch mode Android skips the non-selectable cover. Restore from the entry below it.
+            int child = first instanceof ChronicleBar && visibleItemCount > 1 ? 1 : 0;
+            row = firstVisibleItem + child;
+            top = view.getChildAt(child).getTop();
+        }
+
+        @Override public void onScrollStateChanged(AbsListView view, int scrollState) { }
     }
 
     private static LinearLayout emptyState(JournalUi ui, JournalSession session, ChronicleBar cover, Button firstEntry) {

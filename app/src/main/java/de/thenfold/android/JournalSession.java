@@ -59,6 +59,7 @@ final class JournalSession {
 
     Page page = Page.CHRONICLE;
     List<Revision> chronicle = Collections.emptyList();
+    TimelinePage.ScrollPosition chroniclePosition;
     ChronicleDiffSelection diffSelection;
     List<Revision> history = Collections.emptyList();
     Draft draft;

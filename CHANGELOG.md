@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.17-alpha.2
+
+### Fixed on Android
+
+- The chronicle now keeps your place when you open an entry and go back without making changes.
+
 ## 0.0.16-alpha.2 & 0.0.16-alpha-desktop
 
 ### Fixed

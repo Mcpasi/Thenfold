@@ -43,7 +43,7 @@ public final class ChronicleDiffPageTests extends Instrumentation {
         Bundle result = new Bundle();
         try {
             checkPages(getTargetContext());
-            result.putString("stream", "\nOK  The chronicle shows entry previews and localized comparisons in both languages.\n");
+            result.putString("stream", "\nOK  The chronicle keeps its scroll position and shows previews and comparisons in both languages.\n");
             finish(Activity.RESULT_OK, result);
         } catch (Exception | AssertionError failure) {
             result.putString("stream", "\n" + Log.getStackTraceString(failure));
@@ -73,6 +73,7 @@ public final class ChronicleDiffPageTests extends Instrumentation {
                     Configuration config = new Configuration(context.getResources().getConfiguration());
                     config.setLocale(locale);
                     JournalUi ui = new JournalUi(context.createConfigurationContext(config));
+                    checkScrollPosition(ui, padded);
                     JournalSession session = new JournalSession(context);
                     session.ready = true;
                     session.chronicle = Collections.singletonList(padded);
@@ -146,6 +147,54 @@ public final class ChronicleDiffPageTests extends Instrumentation {
                 }
             }
         }
+    }
+
+    static void checkScrollPosition(JournalUi ui, Revision entry) {
+        JournalSession session = new JournalSession(ui.context);
+        session.ready = true;
+        session.chronicle = Collections.nCopies(30, entry);
+        ListView list = chronicleList(ui, session);
+        list.scrollListBy(ui.dp(16));
+        int coverTop = list.getChildAt(0).getTop();
+        list = chronicleList(ui, session);
+        if (list.getFirstVisiblePosition() != 0 || list.getChildAt(0).getTop() != coverTop) {
+            throw new AssertionError("The chronicle lost the partially visible cover.");
+        }
+
+        list.setSelectionFromTop(12, -ui.dp(16));
+        layout(ui, list);
+        int top = list.getChildAt(0).getTop();
+        if (list.getFirstVisiblePosition() != 12 || top >= 0) {
+            throw new AssertionError("Expected a partially visible entry at position 12, got "
+                    + list.getFirstVisiblePosition() + " at " + top + " px.");
+        }
+
+        session.history = Collections.singletonList(entry);
+        session.page = JournalSession.Page.ENTRY;
+        session.back();
+        ListView restored = chronicleList(ui, session);
+        if (restored.getFirstVisiblePosition() != 12 || restored.getChildAt(0).getTop() != top) {
+            throw new AssertionError("Back from an entry lost the chronicle's scroll position.");
+        }
+
+        session.chronicle = Collections.nCopies(31, entry);
+        if (chronicleList(ui, session).getFirstVisiblePosition() != 0) {
+            throw new AssertionError("A changed chronicle reused the previous list's scroll position.");
+        }
+    }
+
+    private static ListView chronicleList(JournalUi ui, JournalSession session) {
+        TimelinePage page = new TimelinePage(ui, session, new ChronicleBar(ui, session), null);
+        layout(ui, page);
+        return (ListView) page.getChildAt(0);
+    }
+
+    private static void layout(JournalUi ui, View page) {
+        int width = ui.dp(360);
+        int height = ui.dp(480);
+        page.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+        page.layout(0, 0, width, height);
     }
 
     private static View header(ChronicleDiffPage page) {

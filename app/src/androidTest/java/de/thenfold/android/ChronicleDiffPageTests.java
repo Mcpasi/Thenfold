@@ -3,6 +3,7 @@ package de.thenfold.android;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.text.Spanned;
@@ -18,6 +19,7 @@ import de.thenfold.core.Journal;
 import de.thenfold.core.PhotoEdit;
 import de.thenfold.core.Revision;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -28,7 +30,10 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 public final class ChronicleDiffPageTests extends Instrumentation {
@@ -140,6 +145,7 @@ public final class ChronicleDiffPageTests extends Instrumentation {
             });
             runOnMainSync(actions);
             actions.get();
+            checkUnchangedSave(context, directory);
         } finally {
             try (Stream<Path> files = Files.walk(directory)) {
                 for (Path file : files.sorted(Comparator.reverseOrder()).toArray(Path[]::new)) {
@@ -147,6 +153,63 @@ public final class ChronicleDiffPageTests extends Instrumentation {
                 }
             }
         }
+    }
+
+    private void checkUnchangedSave(Context context, Path directory) throws Exception {
+        // Keep the session's saves in the temporary journal.
+        JournalSession session = new JournalSession(new ContextWrapper(context) {
+            @Override public Context getApplicationContext() { return this; }
+            @Override public File getFilesDir() { return directory.toFile(); }
+        });
+        Journal journal = new Journal(directory.resolve("journal"), Clock.systemUTC());
+        for (int i = 0; i < 20; i++) {
+            journal.save(UUID.randomUUID(), 0, "Entry " + i, PhotoEdit.KEEP);
+        }
+        session.chronicle = journal.latestEntries();
+        session.ready = true;
+
+        int top = runAndWait(session, () -> {
+            JournalUi ui = new JournalUi(context);
+            ListView list = chronicleList(ui, session);
+            list.setSelectionFromTop(12, -ui.dp(16));
+            layout(ui, list);
+            session.openEntry((Revision) list.getItemAtPosition(13));
+            return list.getChildAt(0).getTop();
+        });
+        runAndWait(session, () -> {
+            session.openEditor();
+            session.save();
+            return null;
+        });
+        runAndWait(session, () -> {
+            if (session.page != JournalSession.Page.ENTRY || session.history.size() != 1) {
+                throw new AssertionError("Saving an unchanged entry did not return to the original version.");
+            }
+            session.back();
+            ListView list = chronicleList(new JournalUi(context), session);
+            if (list.getFirstVisiblePosition() != 12 || list.getChildAt(0).getTop() != top) {
+                throw new AssertionError("Saving an unchanged entry lost the chronicle's scroll position.");
+            }
+            return null;
+        });
+    }
+
+    private <T> T runAndWait(JournalSession session, Callable<T> action) throws Exception {
+        FutureTask<T> task = new FutureTask<>(action);
+        CountDownLatch done = new CountDownLatch(1);
+        runOnMainSync(() -> {
+            task.run();
+            session.observe(() -> {
+                if (!session.busy) {
+                    done.countDown();
+                }
+            });
+        });
+        T result = task.get();
+        if (!done.await(10, TimeUnit.SECONDS) || session.message != 0) {
+            throw new AssertionError("The journal action timed out or failed.");
+        }
+        return result;
     }
 
     static void checkScrollPosition(JournalUi ui, Revision entry) {

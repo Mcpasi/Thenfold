@@ -4,7 +4,7 @@
 
 ### Fixed on Android
 
-- The chronicle now keeps your place when you open an entry and go back without making changes.
+- The chronicle now keeps your place when you return from an unchanged entry, even if you tapped **Save** in the editor.
 
 ## 0.0.16-alpha.2 & 0.0.16-alpha-desktop
 

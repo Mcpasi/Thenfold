@@ -477,17 +477,18 @@ final class JournalSession {
             return journal().save(saving.id, saving.baseNumber(), text,
                     saving.removePhoto ? PhotoEdit.REMOVE : PhotoEdit.KEEP);
         }, result -> {
-            List<Revision> revisions = saving.base == null ? new ArrayList<>() : new ArrayList<>(history);
+            // The chronicle keeps its scroll position as long as the list stays the same.
             if (result.number() > saving.baseNumber()) {
+                List<Revision> revisions = saving.base == null ? new ArrayList<>() : new ArrayList<>(history);
                 revisions.add(result);
-            }
-            history = revisions;
+                history = revisions;
 
-            List<Revision> entries = new ArrayList<>(chronicle);
-            entries.removeIf(entry -> entry.entryId().equals(result.entryId()));
-            entries.add(result);
-            entries.sort(Revision.NEWEST_FIRST);
-            chronicle = entries;
+                List<Revision> entries = new ArrayList<>(chronicle);
+                entries.removeIf(entry -> entry.entryId().equals(result.entryId()));
+                entries.add(result);
+                entries.sort(Revision.NEWEST_FIRST);
+                chronicle = entries;
+            }
             removeDraftFile(saving.imported);
             draft = null;
             page = Page.ENTRY;

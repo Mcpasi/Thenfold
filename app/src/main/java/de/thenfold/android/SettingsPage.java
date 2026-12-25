@@ -69,6 +69,7 @@ final class SettingsPage extends ScrollView {
         ui.panel(about);
         ui.add(about, ui.section(R.string.about_thenfold, R.drawable.ic_info), 0);
         ui.add(about, ui.text(ui.string(R.string.about_developer), 16, ui.ink), 8);
+        ui.add(about, ui.text(ui.string(R.string.about_license), 14, ui.muted), 4);
         ui.add(about, ui.text(ui.string(R.string.about_github_description), 14, ui.muted), 4);
         Button github = ui.button(R.string.about_github_action, false, openGitHubProject);
         ui.withIcon(github, R.drawable.ic_external);

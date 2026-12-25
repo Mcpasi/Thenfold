@@ -102,6 +102,7 @@
     <string name="error_document_picker">Die Dateiauswahl ist auf diesem Gerät nicht verfügbar.</string>
     <string name="about_thenfold">Über Thenfold</string>
     <string name="about_developer">Entwickelt von Pascal Kuster (Mcpasi)</string>
+    <string name="about_license">Thenfold steht unter der GNU General Public License, Version 3 (GPL-3.0-only).</string>
     <string name="about_github_description">Du kannst die Entwicklung von Thenfold auf GitHub verfolgen.</string>
     <string name="about_github_action">Projekt auf GitHub öffnen</string>
     <string name="error_github_link">Keine App kann den GitHub-Link öffnen.</string>

@@ -105,6 +105,7 @@
     <string name="error_document_picker">The file picker is unavailable on this device.</string>
     <string name="about_thenfold">About Thenfold</string>
     <string name="about_developer">Developed by Pascal Kuster (Mcpasi)</string>
+    <string name="about_license">Thenfold is licensed under the GNU General Public License, version 3 (GPL-3.0-only).</string>
     <string name="about_github_description">You can follow the development of Thenfold on GitHub.</string>
     <string name="about_github_action">Open project on GitHub</string>
     <string name="github_project_url" translatable="false">https://github.com/Mcpasi/Thenfold</string>

@@ -26,6 +26,7 @@ import java.util.function.Consumer;
 
 final class ChronicleDiffPage extends ListView {
     private final JournalUi ui;
+    private final ChronicleDiffSelection selection;
     private final Button from;
     private final Button to;
     private final Button compare;
@@ -41,7 +42,7 @@ final class ChronicleDiffPage extends ListView {
         setScrollBarStyle(SCROLLBARS_OUTSIDE_OVERLAY);
         setClipToPadding(false);
 
-        ChronicleDiffSelection selection = session.diffSelection;
+        selection = session.diffSelection;
         LinearLayout header = ui.column();
         LinearLayout dates = ui.pair();
         dates.setGravity(Gravity.TOP);
@@ -66,7 +67,32 @@ final class ChronicleDiffPage extends ListView {
         }
         addHeaderView(header, null, false);
         setAdapter(new Changes(result == null ? Collections.emptyList() : result.changes()));
+        if (selection.listState != null) {
+            onRestoreInstanceState(selection.listState);
+        }
         setBusy(session.busy);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        if (getChildCount() > 0) {
+            selection.listState = onSaveInstanceState();
+            // ListView omits the offset when the first row (our summary) is still visible.
+            selection.headerScroll = getFirstVisiblePosition() == 0 ? getListPaddingTop() - getChildAt(0).getTop() : 0;
+        }
+        super.onDetachedFromWindow();
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        // A single scrollListBy call moves less than one viewport, which can shrink on rotation.
+        int step = getHeight() - getPaddingTop() - getPaddingBottom() - 1;
+        while (selection.headerScroll > 0 && step > 0) {
+            int distance = Math.min(selection.headerScroll, step);
+            selection.headerScroll -= distance;
+            scrollListBy(distance);
+        }
     }
 
     private Button dateButton(LinearLayout dates, int label, LocalDate date, int margin,

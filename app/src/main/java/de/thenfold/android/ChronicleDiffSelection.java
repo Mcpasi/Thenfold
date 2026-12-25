@@ -1,6 +1,7 @@
 package de.thenfold.android;
 
 import android.os.Bundle;
+import android.os.Parcelable;
 
 import de.thenfold.core.ChronicleDiff;
 import de.thenfold.core.Journal;
@@ -19,6 +20,8 @@ final class ChronicleDiffSelection {
     final LocalDate to;
     final ZoneId zone;
     final ChronicleDiff result;
+    Parcelable listState;
+    int headerScroll;
 
     ChronicleDiffSelection(LocalDate from, LocalDate to) {
         this(from, to, ZoneId.systemDefault(), null);

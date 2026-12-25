@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.text.Spanned;
@@ -49,8 +50,15 @@ public final class ChronicleDiffPageTests extends Instrumentation {
     public void onStart() {
         Bundle result = new Bundle();
         try {
-            checkPages(getTargetContext());
-            result.putString("stream", "\nOK  The chronicle keeps its scroll position and shows previews and comparisons in both languages.\n");
+            Activity activity = startActivitySync(new Intent(getTargetContext(), MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            try {
+                checkPages(activity);
+            } finally {
+                runOnMainSync(activity::finish);
+            }
+            result.putString("stream", "\nOK  The chronicle and Chronicle Diff keep their scroll positions."
+                    + " Previews and comparisons work in both languages.\n");
             finish(Activity.RESULT_OK, result);
         } catch (Exception | AssertionError failure) {
             result.putString("stream", "\n" + Log.getStackTraceString(failure));
@@ -58,7 +66,8 @@ public final class ChronicleDiffPageTests extends Instrumentation {
         }
     }
 
-    private void checkPages(Context context) throws Exception {
+    private void checkPages(Activity activity) throws Exception {
+        Context context = activity.getApplicationContext();
         Path directory = Files.createTempDirectory(context.getCacheDir().toPath(), "chronicle-diff-test-");
         try {
             UUID id = UUID.randomUUID();
@@ -74,8 +83,13 @@ public final class ChronicleDiffPageTests extends Instrumentation {
             ChronicleDiffSelection empty = new ChronicleDiffSelection(day.plusDays(1), day.plusDays(2)).compare(journal);
             String note = "Morning walk\nSun over the hills.";
             Revision padded = journal.save(UUID.randomUUID(), 0, "\u00A0\n\n\n" + note, PhotoEdit.KEEP);
+            for (int i = 0; i < 12; i++) {
+                before.save(UUID.randomUUID(), 0, "Change " + i, PhotoEdit.KEEP);
+            }
+            ChronicleDiffSelection manyChanges = new ChronicleDiffSelection(day.minusDays(1), day).compare(journal);
 
             FutureTask<Void> actions = new FutureTask<>(() -> {
+                checkDiffScrollPosition(activity, manyChanges, selection);
                 for (Locale locale : new Locale[] {Locale.ENGLISH, Locale.GERMAN}) {
                     Configuration config = new Configuration(context.getResources().getConfiguration());
                     config.setLocale(locale);
@@ -155,6 +169,48 @@ public final class ChronicleDiffPageTests extends Instrumentation {
                     Files.delete(file);
                 }
             }
+        }
+    }
+
+    private static void checkDiffScrollPosition(Activity activity, ChronicleDiffSelection results,
+                                                ChronicleDiffSelection freshResults) {
+        JournalUi ui = new JournalUi(activity);
+        JournalSession session = new JournalSession(activity);
+        session.diffSelection = results;
+        ViewGroup content = activity.findViewById(android.R.id.content);
+        ChronicleDiffPage page = new ChronicleDiffPage(ui, session);
+        content.addView(page);
+        layout(ui, page);
+        page.scrollListBy(ui.dp(120));
+        int summaryTop = page.getChildAt(0).getTop();
+        content.removeView(page);
+
+        page = new ChronicleDiffPage(ui, session);
+        content.addView(page);
+        layout(ui, page);
+        if (summaryTop >= 0 || page.getFirstVisiblePosition() != 0 || page.getChildAt(0).getTop() != summaryTop) {
+            throw new AssertionError("Rebuilding Chronicle Diff moved the partially visible summary.");
+        }
+        for (int i = 0; i < 10 && page.getFirstVisiblePosition() < 2; i++) {
+            page.scrollListBy(ui.dp(160));
+        }
+        int row = page.getFirstVisiblePosition();
+        int top = page.getChildAt(0).getTop();
+        content.removeView(page);
+        if (row < 2) {
+            throw new AssertionError("Could not scroll past the comparison summary and first change.");
+        }
+
+        ChronicleDiffPage restored = new ChronicleDiffPage(ui, session);
+        layout(ui, restored);
+        if (restored.getFirstVisiblePosition() != row || restored.getChildAt(0).getTop() != top) {
+            throw new AssertionError("Rebuilding Chronicle Diff lost the current change or its scroll offset.");
+        }
+        session.diffSelection = freshResults;
+        ChronicleDiffPage fresh = new ChronicleDiffPage(ui, session);
+        layout(ui, fresh);
+        if (fresh.getFirstVisiblePosition() != 0 || fresh.getChildAt(0).getTop() != fresh.getListPaddingTop()) {
+            throw new AssertionError("A new comparison did not start at the summary.");
         }
     }
 

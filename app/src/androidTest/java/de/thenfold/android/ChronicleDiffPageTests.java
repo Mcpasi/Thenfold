@@ -12,6 +12,7 @@ import android.text.style.StrikethroughSpan;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
 import android.widget.ListView;
 import android.widget.TextView;
 
@@ -34,6 +35,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 public final class ChronicleDiffPageTests extends Instrumentation {
@@ -79,6 +81,7 @@ public final class ChronicleDiffPageTests extends Instrumentation {
                     config.setLocale(locale);
                     JournalUi ui = new JournalUi(context.createConfigurationContext(config));
                     checkScrollPosition(ui, padded);
+                    checkDraftSelection(ui, padded);
                     JournalSession session = new JournalSession(context);
                     session.ready = true;
                     session.chronicle = Collections.singletonList(padded);
@@ -153,6 +156,37 @@ public final class ChronicleDiffPageTests extends Instrumentation {
                 }
             }
         }
+    }
+
+    static void checkDraftSelection(JournalUi ui, Revision source) {
+        JournalSession session = new JournalSession(ui.context);
+        session.openEditor();
+        checkSelection(() -> new EntryEditor(ui, session, () -> { }), 6, 6);
+        session.back();
+        session.page = JournalSession.Page.HISTORY;
+        session.writeRevisit(source);
+        checkSelection(() -> new RevisitPage(ui, session), 6, 10);
+    }
+
+    private static void checkSelection(Supplier<View> page, int start, int end) {
+        EditText field = draftField(page.get());
+        if (field.isFocused() || !field.requestFocus()) {
+            throw new AssertionError("A new draft should wait for the user to focus the text field.");
+        }
+        field.setText("Quiet walk home");
+        field.setSelection(start, end);
+        field.clearFocus();
+
+        EditText restored = draftField(page.get());
+        if (!restored.isFocused() || restored.getSelectionStart() != start || restored.getSelectionEnd() != end
+                || !"Quiet walk home".contentEquals(restored.getText())) {
+            throw new AssertionError("Rebuilding the editor lost the draft text, focus or selection.");
+        }
+    }
+
+    private static EditText draftField(View page) {
+        return page.getFocusables(View.FOCUS_FORWARD).stream().filter(EditText.class::isInstance)
+                .map(EditText.class::cast).findFirst().orElseThrow(() -> new AssertionError("Missing draft field."));
     }
 
     private void checkUnchangedSave(Context context, Path directory) throws Exception {

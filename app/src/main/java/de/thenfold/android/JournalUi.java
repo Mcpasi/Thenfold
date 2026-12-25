@@ -294,6 +294,28 @@ final class JournalUi {
         return text;
     }
 
+    static final class EditorSelection {
+        private int start = -1;
+        private int end = -1;
+
+        void bind(LinearLayout content, EditText field) {
+            content.setFocusableInTouchMode(true);
+            if (start >= 0 && end >= 0 && start <= field.length() && end <= field.length()) {
+                field.requestFocus();
+                field.setSelection(start, end);
+            } else {
+                content.requestFocus();
+            }
+            // The field loses focus before Android rebuilds the page on rotation.
+            field.setOnFocusChangeListener((view, focused) -> {
+                if (!focused) {
+                    start = field.getSelectionStart();
+                    end = field.getSelectionEnd();
+                }
+            });
+        }
+    }
+
     void styleField(EditText field) {
         GradientDrawable active = shape(surface, 16);
         active.setStroke(dp(2), accent);

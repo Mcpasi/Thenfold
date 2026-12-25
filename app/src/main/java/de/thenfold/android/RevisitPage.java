@@ -37,8 +37,7 @@ final class RevisitPage extends ScrollView {
             label.setLabelFor(editor.getId());
             ui.add(content, label, 16);
             ui.add(content, editor, 8);
-            content.setFocusableInTouchMode(true);
-            content.requestFocus();
+            draft.selection.bind(content, editor);
         }
 
         ui.add(content, ui.section(R.string.revisit_then, R.drawable.ic_history), 20);

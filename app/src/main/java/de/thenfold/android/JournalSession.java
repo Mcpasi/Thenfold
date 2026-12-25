@@ -787,6 +787,7 @@ final class JournalSession {
     static final class Draft {
         final UUID id;
         final Revision base;
+        final JournalUi.EditorSelection selection = new JournalUi.EditorSelection();
         String text;
         Path imported;
         boolean removePhoto;
@@ -811,6 +812,7 @@ final class JournalSession {
 
     static final class RevisitDraft {
         final UUID id;
+        final JournalUi.EditorSelection selection = new JournalUi.EditorSelection();
         String text;
 
         RevisitDraft(UUID id, String text) {

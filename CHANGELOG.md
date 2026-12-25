@@ -5,6 +5,7 @@
 ### Fixed on Android
 
 - The chronicle now keeps your place when you return from an unchanged entry, even if you tapped **Save** in the editor.
+- Rotating your device while writing an entry or a reflection now keeps the cursor and any selected text in place.
 
 ## 0.0.16-alpha.2 & 0.0.16-alpha-desktop
 

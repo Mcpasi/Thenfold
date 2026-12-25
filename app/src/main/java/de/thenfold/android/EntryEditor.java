@@ -52,8 +52,7 @@ final class EntryEditor extends ScrollView {
         ui.addWeighted(actions, remove, 8);
         ui.add(content, actions, 12);
 
-        content.setFocusableInTouchMode(true);
-        content.requestFocus();
+        draft.selection.bind(content, text);
         refresh();
     }
 

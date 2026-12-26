@@ -2,6 +2,10 @@
 
 ## 0.0.18-alpha.2
 
+### Fixed
+
+- Export now detects shortened or altered text in newly saved or imported versions and reflections, even if the text is still readable. **Repair a copy** skips the damaged records and keeps earlier intact versions.
+
 ### Fixed on Android
 
 - When you use a keyboard in a small window, returning from **Settings** now keeps your place in the chronicle even if only the header was visible. Previously, the list could jump to the first entry.

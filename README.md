@@ -89,6 +89,8 @@ Open an entry or its **History** and tap **Share**. Choose one saved version or 
 
 Open **Settings** → **Export history**. Thenfold checks your saved versions, photos, and reflections before asking where to save the ZIP. After a successful export, Settings shows how many versions, reflections, and photos the ZIP contains.
 
+Thenfold stores a checksum with each version and reflection you save or import. This lets export detect even a single changed digit. Older records already on your device may lack a checksum, so changes that leave their text readable can go undetected.
+
 On the receiving device, open **Settings** → **Import history** and choose the ZIP. Thenfold checks a private copy before adding anything to your journal. A complete backup adds missing records and skips identical copies. If the same record differs between the backup and your journal, the entire import stops and your history stays unchanged.
 
 New backups include a SHA-256 checksum for each file and its path. This helps detect accidental changes even if the ZIP was unpacked and repacked. Thenfold can still read older backups using their original checks. Update Thenfold on the receiving device before importing a new backup, as older releases cannot read the new format.

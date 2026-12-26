@@ -2,6 +2,7 @@ package de.thenfold.core;
 
 import java.io.EOFException;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.StandardCharsets;
@@ -13,9 +14,11 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -27,7 +30,7 @@ final class HistoryRecords {
     private final List<Path> photoFiles = new ArrayList<>();
     private final Set<String> photos = new LinkedHashSet<>();
     private final Set<String> badPhotos = new HashSet<>();
-    private final List<String> records = new ArrayList<>();
+    private final Map<String, byte[]> records = new LinkedHashMap<>();
     private Path photoFolder;
     private int versions;
 
@@ -127,7 +130,7 @@ final class HistoryRecords {
                     continue;
                 }
                 candidates.add(file);
-                if (name.endsWith(".rev") && id != null && readableRecord(file)) {
+                if (name.endsWith(".rev") && id != null) {
                     try {
                         numbers.add(Journal.revisionNumber(file));
                     } catch (Journal.InvalidRecordException malformed) {
@@ -144,16 +147,18 @@ final class HistoryRecords {
             if (number != last + 1) {
                 break;
             }
+            JournalRecord record;
             Revision revision;
             try {
-                revision = Journal.read(id, number, folder, decoder);
+                record = readRecord(folder.resolve(number + ".rev"));
+                revision = Journal.read(id, number, record, decoder);
             } catch (EOFException | CharacterCodingException | Journal.InvalidRecordException damaged) {
                 break;
             }
             if (revision.hasPhoto() ? !checkPhoto(revision.photoKey()) : !Journal.hasStoredText(revision.text())) {
                 break;
             }
-            records.add(prefix + number + ".rev");
+            records.put(prefix + number + ".rev", record.checksum());
             last = number;
         }
         versions += last;
@@ -218,25 +223,38 @@ final class HistoryRecords {
                     continue;
                 }
                 candidates.add(file);
-                if (!name.endsWith(Journal.REVISIT_EXTENSION) || !canonical || last == 0 || !readableRecord(file)) {
+                if (!name.endsWith(Journal.REVISIT_EXTENSION) || !canonical || last == 0) {
                     continue;
                 }
+                JournalRecord record;
                 Revisit revisit;
                 try {
-                    revisit = Journal.readRevisit(id, Journal.revisitId(file), file, decoder);
+                    UUID revisitId = Journal.revisitId(file);
+                    record = readRecord(file);
+                    revisit = Journal.readRevisit(id, revisitId, record, decoder);
                 } catch (EOFException | CharacterCodingException | Journal.InvalidRecordException damaged) {
                     continue;
                 }
                 if (revisit.revisionNumber() > last || !Journal.hasStoredText(revisit.text())) {
                     continue;
                 }
-                records.add(prefix + "revisits/" + file.getFileName());
+                records.put(prefix + "revisits/" + file.getFileName(), record.checksum());
             }
         }
     }
 
-    private static boolean readableRecord(Path file) throws IOException {
-        return Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && Files.size(file) <= HistoryBackup.MAX_IN_MEMORY_BYTES;
+    private static JournalRecord readRecord(Path file) throws IOException {
+        // A record at the ZIP size limit must still fit after import adds the local header.
+        long limit = HistoryBackup.MAX_IN_MEMORY_BYTES;
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
+                || Files.size(file) > Math.min(Integer.MAX_VALUE - 8L, limit + JournalRecord.HEADER_BYTES)) {
+            throw new Journal.InvalidRecordException("The history record cannot be read safely.");
+        }
+        JournalRecord record = JournalRecord.read(file, true);
+        if (record.size() > limit) {
+            throw new Journal.InvalidRecordException("The history record is too large.");
+        }
+        return record;
     }
 
     private boolean checkPhoto(String key) throws IOException {
@@ -259,8 +277,26 @@ final class HistoryRecords {
     List<String> files() {
         // Install photos before versions, and each version before its reflections.
         List<String> files = new ArrayList<>(photos);
-        files.addAll(records);
+        files.addAll(records.keySet());
         return files;
+    }
+
+    void copyTo(String name, OutputStream output) throws IOException {
+        Path file = directory.resolve(name);
+        if (photos.contains(name)) {
+            Files.copy(file, output);
+        } else {
+            verifiedRecord(name, file).copyTo(output);
+        }
+    }
+
+    // Compare the bytes about to be copied with those decoded during inspection, even for legacy records.
+    JournalRecord verifiedRecord(String name, Path file) throws IOException {
+        JournalRecord record = readRecord(file);
+        if (!MessageDigest.isEqual(records.get(name), record.checksum())) {
+            throw new Journal.InvalidRecordException("The history record changed after inspection.");
+        }
+        return record;
     }
 
     HistoryReport exportReport() throws IOException {

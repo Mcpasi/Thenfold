@@ -1,9 +1,7 @@
 package de.thenfold.core;
 
-import java.io.BufferedOutputStream;
-import java.io.ByteArrayInputStream;
+import java.io.BufferedInputStream;
 import java.io.DataInputStream;
-import java.io.DataOutputStream;
 import java.io.EOFException;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -242,7 +240,7 @@ public final class Journal {
             for (Path file : files) {
                 Revisit revisit;
                 try {
-                    revisit = readRevisit(entryId, revisitId(file), file, decoder);
+                    revisit = readRevisit(entryId, revisitId(file), JournalRecord.read(file, visible != null), decoder);
                 } catch (EOFException | CharacterCodingException | InvalidRecordException invalid) {
                     if (visible == null) {
                         throw invalid;
@@ -323,7 +321,7 @@ public final class Journal {
             } else {
                 requireComplete(report);
             }
-            HistoryBackup.write(directory, records.files(), destination);
+            HistoryBackup.write(records, destination);
             return report;
         });
     }
@@ -468,7 +466,8 @@ public final class Journal {
             Path file = folder.resolve(revisitId + REVISIT_EXTENSION);
             if (!Files.notExists(file)) {
                 // Replacing malformed bytes with U+FFFD could falsely confirm a retry.
-                Revisit saved = readRevisit(entryId, revisitId, file, StandardCharsets.UTF_8.newDecoder());
+                Revisit saved = readRevisit(entryId, revisitId, JournalRecord.read(file, true),
+                        StandardCharsets.UTF_8.newDecoder());
                 if (saved.revisionNumber() != revisionNumber || !saved.text().equals(text)) {
                     throw new IOException("The revisit ID is already in use.");
                 }
@@ -477,7 +476,7 @@ public final class Journal {
 
             Revisit revisit = new Revisit(revisitId, entryId, revisionNumber,
                     Instant.ofEpochMilli(clock.millis()), text);
-            writeRecord(file, output -> {
+            JournalRecord.write(file, output -> {
                 output.writeInt(REVISIT_MAGIC);
                 output.writeInt(revisit.revisionNumber());
                 output.writeLong(revisit.recordedAt().toEpochMilli());
@@ -520,7 +519,8 @@ public final class Journal {
                 return numbers.subList(0, index);
             }
             Path file = folder.resolve(number + ".rev");
-            try (DataInputStream input = new DataInputStream(Files.newInputStream(file))) {
+            try (DataInputStream input = new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))) {
+                JournalRecord.readHeader(input);
                 Instant date = readRevisionDate(input);
                 if (!visible.test(date)) {
                     return numbers.subList(0, index);
@@ -580,12 +580,11 @@ public final class Journal {
     }
 
     private static Revision read(UUID id, int number, Path folder) throws IOException {
-        return read(id, number, folder, null);
+        return read(id, number, JournalRecord.read(folder.resolve(number + ".rev"), false), null);
     }
 
-    static Revision read(UUID id, int number, Path folder, CharsetDecoder strictDecoder) throws IOException {
-        byte[] record = Files.readAllBytes(folder.resolve(number + ".rev"));
-        try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(record))) {
+    static Revision read(UUID id, int number, JournalRecord record, CharsetDecoder strictDecoder) throws IOException {
+        try (DataInputStream input = record.input()) {
             Instant date = readRevisionDate(input);
             // Photo keys are ASCII. For backups, reject overlong encodings that readUTF accepts.
             String photo = strictDecoder == null ? input.readUTF()
@@ -605,10 +604,9 @@ public final class Journal {
         return Instant.ofEpochMilli(input.readLong());
     }
 
-    static Revisit readRevisit(UUID entryId, UUID revisitId, Path file, CharsetDecoder strictDecoder)
+    static Revisit readRevisit(UUID entryId, UUID revisitId, JournalRecord record, CharsetDecoder strictDecoder)
             throws IOException {
-        byte[] record = Files.readAllBytes(file);
-        try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(record))) {
+        try (DataInputStream input = record.input()) {
             int magic = input.readInt();
             int number = input.readInt();
             if (magic != REVISIT_MAGIC || number <= 0) {
@@ -627,27 +625,12 @@ public final class Journal {
     }
 
     private static void writeRevision(Path folder, Revision revision) throws IOException {
-        writeRecord(folder.resolve(revision.number() + ".rev"), output -> {
+        JournalRecord.write(folder.resolve(revision.number() + ".rev"), output -> {
             output.writeInt(REVISION_MAGIC);
             output.writeLong(revision.recordedAt().toEpochMilli());
             output.writeUTF(revision.hasPhoto() ? revision.photoKey() : "");
             output.write(revision.text().getBytes(StandardCharsets.UTF_8));
         });
-    }
-
-    private static void writeRecord(Path file, RecordWriter writer) throws IOException {
-        Path pending = Files.createTempFile(file.getParent(), "record-", ".pending");
-        try {
-            try (FileOutputStream stream = new FileOutputStream(pending.toFile());
-                 DataOutputStream output = new DataOutputStream(new BufferedOutputStream(stream))) {
-                writer.write(output);
-                output.flush();
-                stream.getFD().sync();
-            }
-            Files.move(pending, file, StandardCopyOption.ATOMIC_MOVE);
-        } finally {
-            Files.deleteIfExists(pending);
-        }
     }
 
     private String storePhoto(InputStream input) throws IOException {
@@ -686,14 +669,10 @@ public final class Journal {
         void read(UUID id, Path folder) throws IOException;
     }
 
-    private interface RecordWriter {
-        void write(DataOutputStream output) throws IOException;
-    }
-
     static class InvalidRecordException extends IOException {
         private static final long serialVersionUID = 3823468450941721866L;
 
-        private InvalidRecordException(String message) {
+        InvalidRecordException(String message) {
             super(message);
         }
     }

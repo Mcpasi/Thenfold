@@ -71,13 +71,13 @@ final class HistoryBackup implements AutoCloseable {
     private static final Pattern DIRECTORY_NAME = Pattern.compile(ENTRY_DIRECTORY + "|photos/");
 
     private final Path directory;
-    private List<String> files;
+    private HistoryRecords records;
 
     HistoryBackup(Path journalDirectory) throws IOException {
         directory = Files.createTempDirectory(journalDirectory, "history-import-");
     }
 
-    static void write(Path journalDirectory, List<String> files, OutputStream destination) throws IOException {
+    static void write(HistoryRecords records, OutputStream destination) throws IOException {
         try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(destination) {
             @Override
             public void close() throws IOException {
@@ -85,11 +85,12 @@ final class HistoryBackup implements AutoCloseable {
             }
         })) {
             zip.setLevel(Deflater.BEST_SPEED);
+            List<String> files = records.files();
             HistoryManifest manifest = new HistoryManifest(files.size());
             for (String name : files) {
                 zip.putNextEntry(new ZipEntry(name));
                 MessageDigest digest = HistoryManifest.startChecksum(name);
-                Files.copy(journalDirectory.resolve(name), new DigestOutputStream(zip, digest));
+                records.copyTo(name, new DigestOutputStream(zip, digest));
                 zip.closeEntry();
                 manifest.add(digest.digest());
             }
@@ -132,8 +133,7 @@ final class HistoryBackup implements AutoCloseable {
             for (Map.Entry<String, ZipEntry> record : entries.entrySet()) {
                 extract(zip, record.getKey(), record.getValue(), manifest, buffer);
             }
-            HistoryRecords records = HistoryRecords.inspect(directory);
-            files = records.files();
+            records = HistoryRecords.inspect(directory);
             return records.importReport(manifest.count, archived, Sha256.hex(fingerprint));
         } catch (ZipException | EOFException | IllegalArgumentException invalid) {
             // An ambiguous layout, unsupported format or unreadable manifest has no safe repair path.
@@ -234,7 +234,7 @@ final class HistoryBackup implements AutoCloseable {
     }
 
     void writeRepairedCopy(OutputStream destination) throws IOException {
-        write(directory, files, destination);
+        write(records, destination);
     }
 
     private static String relativeName(ZipEntry entry) {
@@ -295,12 +295,12 @@ final class HistoryBackup implements AutoCloseable {
 
     void mergeInto(Path journalDirectory) throws IOException {
         List<String> additions = new ArrayList<>();
-        for (String name : files) {
+        for (String name : records.files()) {
             Path target = journalDirectory.resolve(name);
             if (Files.notExists(target, LinkOption.NOFOLLOW_LINKS)) {
                 additions.add(name);
             } else if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)
-                    || !sameContent(directory.resolve(name), target)) {
+                    || !sameContent(name, target)) {
                 throw new Journal.HistoryConflictException();
             }
         }
@@ -311,10 +311,14 @@ final class HistoryBackup implements AutoCloseable {
                 Path source = directory.resolve(name);
                 Path target = journalDirectory.resolve(name);
                 Files.createDirectories(target.getParent());
-                try (FileChannel content = FileChannel.open(source, StandardOpenOption.WRITE)) {
-                    content.force(true);
+                if (name.startsWith("entries/")) {
+                    JournalRecord.write(target, records.verifiedRecord(name, source)::copyTo);
+                } else {
+                    try (FileChannel content = FileChannel.open(source, StandardOpenOption.WRITE)) {
+                        content.force(true);
+                    }
+                    Files.move(source, target, StandardCopyOption.ATOMIC_MOVE);
                 }
-                Files.move(source, target, StandardCopyOption.ATOMIC_MOVE);
                 installed.add(target);
             }
         } catch (IOException | RuntimeException failure) {
@@ -331,7 +335,17 @@ final class HistoryBackup implements AutoCloseable {
         }
     }
 
-    private static boolean sameContent(Path first, Path second) throws IOException {
+    private boolean sameContent(String name, Path second) throws IOException {
+        if (name.startsWith("entries/")) {
+            // An existing version or reflection may predate the local checksum header.
+            try {
+                records.verifiedRecord(name, second);
+                return true;
+            } catch (EOFException | Journal.InvalidRecordException different) {
+                return false;
+            }
+        }
+        Path first = directory.resolve(name);
         long remaining = Files.size(first);
         if (remaining != Files.size(second)) {
             return false;

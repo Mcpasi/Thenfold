@@ -288,6 +288,16 @@ public final class CoreTests {
                 () -> withJournal(HistoryRepairTests::failedRepair));
         run("An incomplete local journal is never exported as a complete backup",
                 () -> withJournal(HistoryRepairTests::damagedExport));
+        run("Export detects local version text cut short at a valid UTF-8 boundary",
+                () -> withJournal(root -> HistoryRepairTests.truncatedLocalVersion(root, false)));
+        run("Export detects a shortened caption even when the photo is intact",
+                () -> withJournal(root -> HistoryRepairTests.truncatedLocalVersion(root, true)));
+        run("Export detects a single changed character in a local reflection",
+                () -> withJournal(HistoryRepairTests::changedLocalReflection));
+        run("Imported versions and reflections retain local protection after a restart",
+                () -> withJournal(HistoryRepairTests::damagedAfterImport));
+        run("Export never gives a changed record a fresh backup checksum after inspection",
+                () -> withJournal(HistoryRepairTests::changedAfterInspection));
         run("Export repair preserves intact versions, shared photos and their reflections in a new backup",
                 () -> withJournal(HistoryRepairTests::repairExport));
         run("Export repair isolates invalid local filenames and entry folders",
@@ -682,7 +692,7 @@ public final class CoreTests {
 
             // Keep the file signature and all but the last byte of the timestamp.
             Path file = directory.resolve("entries/" + entry + "/2.rev");
-            Files.write(file, Arrays.copyOf(Files.readAllBytes(file), Integer.BYTES + Long.BYTES - 1));
+            Files.write(file, Arrays.copyOf(plainRecord(file), Integer.BYTES + Long.BYTES - 1));
 
             LocalDate day = LocalDate.of(2026, 1, 4);
             List<Revision> past = later.latestEntries(day, ZoneOffset.UTC);
@@ -715,7 +725,7 @@ public final class CoreTests {
 
             // Version 2 has no text, so its last byte belongs to the photo reference.
             Path file = directory.resolve("entries/" + entry + "/2.rev");
-            Files.write(file, damage.apply(Files.readAllBytes(file)));
+            Files.write(file, damage.apply(plainRecord(file)));
 
             List<Revision> past = later.latestEntries(day, ZoneOffset.UTC);
             assert past.size() == 2;
@@ -756,7 +766,7 @@ public final class CoreTests {
     }
 
     private static void asOfWithDamagedRevisitHeader(UnaryOperator<byte[]> damage) throws IOException {
-        asOfWithDamagedRevisitFile(file -> Files.write(file, damage.apply(Files.readAllBytes(file))));
+        asOfWithDamagedRevisitFile(file -> Files.write(file, damage.apply(plainRecord(file))));
     }
 
     private static void asOfWithDamagedRevisitFile(PathAction damage) throws IOException {
@@ -1429,6 +1439,13 @@ public final class CoreTests {
         });
     }
 
+    // Exercise the underlying record format without a local checksum masking the specific error.
+    private static byte[] plainRecord(Path file) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        JournalRecord.read(file, true).copyTo(output);
+        return output.toByteArray();
+    }
+
     private static byte[] removeLastByte(Path file) throws IOException {
         byte[] record = Files.readAllBytes(file);
         byte[] truncated = Arrays.copyOf(record, record.length - 1);
@@ -1534,7 +1551,7 @@ public final class CoreTests {
 
             String name = "entries/" + entry + "/1.rev";
             Path file = sourcePath.resolve(name);
-            byte[] record = Files.readAllBytes(file);
+            byte[] record = plainRecord(file);
             // After the magic and timestamp, encode the first hex digit in two bytes instead of one.
             int header = Integer.BYTES + Long.BYTES;
             int keyStart = header + Short.BYTES;
@@ -1566,16 +1583,20 @@ public final class CoreTests {
             Journal source = journal(oldDevice, FIRST_DATE);
             UUID entry = UUID.randomUUID();
             UUID revisit = UUID.randomUUID();
-            source.save(entry, 0, "\u0085A", PhotoEdit.KEEP);
-            source.saveRevisit(entry, 1, revisit, "\u00ADA");
 
             // Earlier releases accepted a lone Next Line in an entry and a soft hyphen in a reflection.
-            Path folder = oldDevice.resolve("entries/" + entry);
-            removeLastByte(folder.resolve("1.rev"));
-            removeLastByte(folder.resolve("revisits/" + revisit + ".revisit"));
+            Path folder = Files.createDirectory(oldDevice.resolve("entries/" + entry));
+            Path reflections = Files.createDirectory(folder.resolve("revisits"));
+            Files.write(folder.resolve("1.rev"), ByteBuffer.allocate(16)
+                    .putInt(0x54464c44).putLong(FIRST_DATE.toEpochMilli()).putShort((short) 0)
+                    .put("\u0085".getBytes(StandardCharsets.UTF_8)).array());
+            Files.write(reflections.resolve(revisit + ".revisit"), ByteBuffer.allocate(18)
+                    .putInt(0x54465256).putInt(1).putLong(FIRST_DATE.toEpochMilli())
+                    .put("\u00AD".getBytes(StandardCharsets.UTF_8)).array());
 
             Journal target = journal(directory.resolve("new-device"), SECOND_DATE);
             target.importHistory(new ByteArrayInputStream(backup(source)));
+            source.importHistory(new ByteArrayInputStream(backup(target)));
             assert target.history(entry).get(0).text().equals("\u0085");
             Revisit restored = target.revisits(entry).get(0);
             assert restored.id().equals(revisit) && restored.revisionNumber() == 1;

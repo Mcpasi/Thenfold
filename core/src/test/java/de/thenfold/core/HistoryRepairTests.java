@@ -817,6 +817,99 @@ final class HistoryRepairTests {
         assert Arrays.equals(Files.readAllBytes(broken), new byte[] {0});
     }
 
+    static void truncatedLocalVersion(Path root, boolean withPhoto) throws IOException {
+        Journal source = twoEntries(root);
+        source.save(FIRST, 1, "Day 12", withPhoto ? PhotoEdit.replace(input(PHOTO)) : PhotoEdit.KEEP);
+        source.save(FIRST, 2, "Later", PhotoEdit.REMOVE);
+        source.saveRevisit(FIRST, 2, UUID.randomUUID(), "During the trip");
+        assert source.inspectExport().status() == HistoryReport.Status.COMPLETE;
+
+        Path file = root.resolve("source").resolve(ENTRY + "2.rev");
+        byte[] original = Files.readAllBytes(file);
+        assert original[original.length - 1] == '2';
+        byte[] shortened = Arrays.copyOf(original, original.length - 1); // "Day 1" is still valid UTF-8.
+        Files.write(file, shortened);
+
+        Journal reopened = new Journal(root.resolve("source"), CLOCK);
+        HistoryReport report = rejectedExport(reopened);
+        assert report.status() == HistoryReport.Status.DAMAGED && report.canRepair();
+        assert report.versions() == 2 && report.reflections() == 0 && report.photos() == 0;
+        assert report.excludedFiles() == (withPhoto ? 4 : 3);
+        Journal target = new Journal(root.resolve("target"), CLOCK);
+        target.importHistory(input(repairedExport(reopened, report)));
+        assert target.history(FIRST).size() == 1 && target.history(FIRST).get(0).text().equals("One");
+        assert target.revisits(FIRST).isEmpty() && target.history(OTHER).size() == 1;
+        assert Arrays.equals(Files.readAllBytes(file), shortened);
+    }
+
+    static void changedLocalReflection(Path root) throws IOException {
+        Journal source = twoEntries(root);
+        Revisit kept = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "Earlier");
+        Revisit changed = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "At 10");
+        assert source.inspectExport().status() == HistoryReport.Status.COMPLETE;
+
+        Path file = root.resolve("source").resolve(ENTRY + "revisits/" + changed.id() + ".revisit");
+        byte[] record = Files.readAllBytes(file);
+        assert record[record.length - 1] == '0';
+        record[record.length - 1] = '9'; // Same byte count, valid UTF-8, different time.
+        Files.write(file, record);
+
+        Journal reopened = new Journal(root.resolve("source"), CLOCK);
+        HistoryReport report = rejectedExport(reopened);
+        assert report.status() == HistoryReport.Status.DAMAGED && report.canRepair();
+        assert report.versions() == 2 && report.reflections() == 1 && report.excludedFiles() == 1;
+        Journal target = new Journal(root.resolve("target"), CLOCK);
+        target.importHistory(input(repairedExport(reopened, report)));
+        assert target.revisits(FIRST).size() == 1 && target.revisits(FIRST).get(0).id().equals(kept.id());
+        assert Arrays.equals(Files.readAllBytes(file), record);
+    }
+
+    static void damagedAfterImport(Path root) throws IOException {
+        Journal source = twoEntries(root);
+        Revisit reflection = source.saveRevisit(OTHER, 1, UUID.randomUUID(), "Day 12");
+        String version = ENTRY + "1.rev";
+        String revisit = "entries/" + OTHER + "/revisits/" + reflection.id() + ".revisit";
+        byte[] backup = export(source);
+        // The ZIP still contains the original version and reflection formats.
+        Map<String, byte[]> files = unpack(backup);
+        assert ByteBuffer.wrap(files.get(version)).getInt() == 0x54464c44;
+        assert ByteBuffer.wrap(files.get(revisit)).getInt() == 0x54465256;
+
+        Path target = root.resolve("target");
+        Journal imported = new Journal(target, CLOCK);
+        imported.importHistory(input(backup));
+        assert imported.inspectExport().status() == HistoryReport.Status.COMPLETE;
+        byte[] changed = Files.readAllBytes(target.resolve(version));
+        changed[changed.length - 1] = '!';
+        Files.write(target.resolve(version), changed);
+        byte[] shortened = Files.readAllBytes(target.resolve(revisit));
+        Files.write(target.resolve(revisit), Arrays.copyOf(shortened, shortened.length - 1));
+
+        HistoryReport report = rejectedExport(new Journal(target, CLOCK));
+        assert report.status() == HistoryReport.Status.DAMAGED && report.canRepair();
+        assert report.versions() == 1 && report.reflections() == 0 && report.excludedFiles() == 2;
+    }
+
+    static void changedAfterInspection(Path root) throws IOException {
+        Journal source = twoEntries(root);
+        Path directory = root.resolve("source");
+        String name = ENTRY + "1.rev";
+        // An older record has no local checksum. It still must match the bytes that passed inspection.
+        byte[] legacy = unpack(export(source)).get(name);
+        Files.write(directory.resolve(name), legacy);
+        HistoryRecords reviewed = HistoryRecords.inspect(directory);
+        assert reviewed.exportReport().status() == HistoryReport.Status.COMPLETE;
+        legacy[legacy.length - 1] = '!';
+        Files.write(directory.resolve(name), legacy);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try {
+            HistoryBackup.write(reviewed, output);
+            throw new AssertionError("A changed record received a new backup checksum.");
+        } catch (Journal.InvalidRecordException expected) {
+            assert !unpack(output.toByteArray()).containsKey(MANIFEST);
+        }
+    }
+
     static void repairExport(Path root) throws IOException {
         Journal source = new Journal(root.resolve("source"), CLOCK);
         Revision first = source.save(FIRST, 0, "One", PhotoEdit.replace(input(PHOTO)));
@@ -934,8 +1027,10 @@ final class HistoryRepairTests {
         rejectExportRepair(source, fingerprint);
         Files.write(broken, new byte[] {1});
         Path intact = root.resolve("source/entries/" + OTHER + "/1.rev");
-        byte[] edited = Files.readAllBytes(intact);
-        edited[edited.length - 1] = 's';
+        // Change the intact record without damaging it, so the reviewed counts still match.
+        Journal alternate = new Journal(root.resolve("alternate"), CLOCK);
+        alternate.save(OTHER, 0, "Ocean", PhotoEdit.KEEP);
+        byte[] edited = Files.readAllBytes(root.resolve("alternate/entries/" + OTHER + "/1.rev"));
         Files.write(intact, edited);
         rejectExportRepair(source, fingerprint);
 

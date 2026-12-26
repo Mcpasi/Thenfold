@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- If an entry’s latest version is unreadable, the current chronicle now shows its most recent readable version. If none are readable, only that entry is hidden. Other entries still open normally.
 - Export now detects shortened or altered text in newly saved or imported versions and reflections, even if the text is still readable. **Repair a copy** skips the damaged records and keeps earlier intact versions.
 
 ### Fixed on Android

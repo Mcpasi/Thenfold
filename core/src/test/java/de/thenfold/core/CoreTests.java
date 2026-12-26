@@ -42,6 +42,15 @@ public final class CoreTests {
         run("Selecting the original photo again repairs a damaged saved photo", CoreTests::repairDamagedPhoto);
         run("Saving an unchanged entry keeps its existing version", CoreTests::skipUnchanged);
         run("The chronicle shows the most recently saved entry first", CoreTests::orderChronicle);
+        run("A truncated latest version leaves the previous version and other entries readable",
+                () -> currentChronicleWithDamagedLatest(file ->
+                        Files.write(file, Arrays.copyOf(Files.readAllBytes(file), JournalRecord.HEADER_BYTES - 1))));
+        run("An invalid photo key in the latest version leaves the current chronicle readable",
+                () -> currentChronicleWithDamagedLatest(file -> damagePhotoKey(file, (byte) 'x')));
+        run("A malformed UTF-8 photo key in the latest version leaves the current chronicle readable",
+                () -> currentChronicleWithDamagedLatest(file -> damagePhotoKey(file, (byte) 0xff)));
+        run("An entry with no readable version does not block the rest of the current chronicle",
+                CoreTests::currentChronicleWithUnreadableEntry);
         run("The chronicle shows entries in the order they had on the selected date",
                 CoreTests::chronicleAsOf);
         run("The as-of view shows earlier text and photos while preserving the full history",
@@ -483,6 +492,60 @@ public final class CoreTests {
             later.save(first, 1, "Überarbeitet", PhotoEdit.KEEP);
             assert later.latestEntries().get(0).entryId().equals(first);
             assert later.latestEntries().get(1).entryId().equals(second);
+        });
+    }
+
+    private static void currentChronicleWithDamagedLatest(PathAction damage) throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            Journal first = journal(directory, FIRST_DATE);
+            first.save(entry, 0, "At the lake", PhotoEdit.KEEP);
+            Revision previous = first.save(entry, 1, "Morning mist", photo(FIRST_PHOTO));
+            Journal later = journal(directory, SECOND_DATE);
+            Revision other = later.save(UUID.randomUUID(), 0, "Another entry", PhotoEdit.KEEP);
+            later.save(entry, 2, "", photo(SECOND_PHOTO));
+            Path file = directory.resolve("entries/" + entry + "/3.rev");
+            damage.run(file);
+            byte[] damaged = Files.readAllBytes(file);
+
+            Journal reopened = journal(directory, SECOND_DATE);
+            List<Revision> current = reopened.latestEntries(null, null);
+            assert current.size() == 2;
+            assertRevision(other, current.get(0));
+            assertRevision(previous, current.get(1));
+            List<Revision> history = reopened.history(entry, null, null);
+            assert history.size() == 2;
+            assertRevision(previous, history.get(1));
+
+            expect(IOException.class, () -> reopened.save(entry, previous.number(), "Another edit", PhotoEdit.KEEP));
+            assert Arrays.equals(damaged, Files.readAllBytes(file)) : "A save replaced the damaged version.";
+            expect(Journal.InvalidHistoryException.class, () -> backup(reopened));
+            assert reopened.inspectExport().canRepair();
+        });
+    }
+
+    private static void damagePhotoKey(Path file, byte lastByte) throws IOException {
+        // A photo-only version ends with the photo key.
+        byte[] record = plainRecord(file);
+        record[record.length - 1] = lastByte;
+        Files.write(file, record);
+    }
+
+    private static void currentChronicleWithUnreadableEntry() throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            Journal journal = journal(directory, FIRST_DATE);
+            journal.save(entry, 0, "First entry", PhotoEdit.KEEP);
+            Revision other = journal.save(UUID.randomUUID(), 0, "Another entry", PhotoEdit.KEEP);
+            Files.write(directory.resolve("entries/" + entry + "/1.rev"), new byte[Integer.BYTES]);
+
+            Journal reopened = journal(directory, SECOND_DATE);
+            List<Revision> current = reopened.latestEntries();
+            assert current.size() == 1;
+            assertRevision(other, current.get(0));
+            assert reopened.history(entry).isEmpty();
+            assert reopened.save(other.entryId(), 1, "Still editable", PhotoEdit.KEEP).number() == 2;
+            expect(IOException.class, () -> reopened.save(entry, 0, "Replacement", PhotoEdit.KEEP));
         });
     }
 

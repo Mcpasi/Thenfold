@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.io.UTFDataFormatException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.CharacterCodingException;
@@ -73,7 +74,7 @@ public final class Journal {
     private List<Revision> latestEntriesMatching(Predicate<Instant> visible) throws IOException {
         List<Revision> latest = new ArrayList<>();
         forEachEntry((id, folder) -> {
-            Revision revision = latest(id, folder, visible);
+            Revision revision = latestReadable(id, folder, numbers(folder, visible));
             if (revision != null) {
                 latest.add(revision);
             }
@@ -194,10 +195,19 @@ public final class Journal {
 
     private List<Revision> historyMatching(UUID entryId, Predicate<Instant> visible) throws IOException {
         Path folder = entries.resolve(entryId.toString());
+        List<Integer> versions = numbers(folder, visible);
+        Revision latest = latestReadable(entryId, folder, versions);
+        if (latest == null) {
+            return Collections.emptyList();
+        }
         List<Revision> history = new ArrayList<>();
-        for (int number : numbers(folder, visible)) {
+        for (int number : versions) {
+            if (number == latest.number()) {
+                break;
+            }
             history.add(read(entryId, number, folder));
         }
+        history.add(latest);
         return Collections.unmodifiableList(history);
     }
 
@@ -425,7 +435,9 @@ public final class Journal {
         Objects.requireNonNull(edit);
         Path folder = entries.resolve(entryId.toString());
         return withWriteLock(() -> {
-            Revision base = latest(entryId, folder, null);
+            // Saving from a display fallback could overwrite a damaged version.
+            List<Integer> versions = listRevisionNumbers(folder, false);
+            Revision base = versions.isEmpty() ? null : read(entryId, versions.get(versions.size() - 1), folder);
             int currentNumber = base == null ? 0 : base.number();
             if (baseNumber != currentNumber) {
                 throw new ConflictException();
@@ -497,9 +509,15 @@ public final class Journal {
         }
     }
 
-    private static Revision latest(UUID id, Path folder, Predicate<Instant> visible) throws IOException {
-        List<Integer> numbers = numbers(folder, visible);
-        return numbers.isEmpty() ? null : read(id, numbers.get(numbers.size() - 1), folder);
+    private static Revision latestReadable(UUID id, Path folder, List<Integer> versions) throws IOException {
+        for (int index = versions.size() - 1; index >= 0; index--) {
+            try {
+                return read(id, versions.get(index), folder);
+            } catch (EOFException | UTFDataFormatException | InvalidRecordException damaged) {
+                // Skip unreadable trailing records in the chronicle and when opening the same entry.
+            }
+        }
+        return null;
     }
 
     private static List<Integer> numbers(Path folder, Predicate<Instant> visible) throws IOException {

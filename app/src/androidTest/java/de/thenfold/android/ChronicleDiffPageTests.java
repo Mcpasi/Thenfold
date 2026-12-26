@@ -57,7 +57,7 @@ public final class ChronicleDiffPageTests extends Instrumentation {
             } finally {
                 runOnMainSync(activity::finish);
             }
-            result.putString("stream", "\nOK  The chronicle and Chronicle Diff keep their scroll positions."
+            result.putString("stream", "\nOK  The chronicle, Chronicle Diff and History keep their scroll positions."
                     + " Previews and comparisons work in both languages.\n");
             finish(Activity.RESULT_OK, result);
         } catch (Exception | AssertionError failure) {
@@ -90,6 +90,7 @@ public final class ChronicleDiffPageTests extends Instrumentation {
 
             FutureTask<Void> actions = new FutureTask<>(() -> {
                 checkDiffScrollPosition(activity, manyChanges, selection);
+                checkHistoryScrollPosition(activity, first, second);
                 for (Locale locale : new Locale[] {Locale.ENGLISH, Locale.GERMAN}) {
                     Configuration config = new Configuration(context.getResources().getConfiguration());
                     config.setLocale(locale);
@@ -211,6 +212,36 @@ public final class ChronicleDiffPageTests extends Instrumentation {
         layout(ui, fresh);
         if (fresh.getFirstVisiblePosition() != 0 || fresh.getChildAt(0).getTop() != fresh.getListPaddingTop()) {
             throw new AssertionError("A new comparison did not start at the summary.");
+        }
+    }
+
+    static void checkHistoryScrollPosition(Activity activity, Revision first, Revision second) {
+        JournalUi ui = new JournalUi(activity);
+        JournalSession session = new JournalSession(activity);
+        session.comparison = JournalSession.Comparison.between(first, second);
+        ViewGroup content = activity.findViewById(android.R.id.content);
+        HistoryPage page = new HistoryPage(ui, session);
+        content.addView(page);
+        layout(ui, page, 120);
+        page.scrollTo(0, ui.dp(72));
+        int offset = page.getScrollY();
+        content.removeView(page);
+
+        // Returning from the share card rebuilds History with the same comparison.
+        HistoryPage restored = new HistoryPage(ui, session);
+        content.addView(restored);
+        layout(ui, restored, 120);
+        if (offset <= 0 || restored.getScrollY() != offset) {
+            throw new AssertionError("Rebuilding History moved the comparison from " + offset
+                    + " to " + restored.getScrollY() + " px.");
+        }
+
+        session.comparison = JournalSession.Comparison.between(second, null);
+        content.removeView(restored);
+        HistoryPage fresh = new HistoryPage(ui, session);
+        layout(ui, fresh, 120);
+        if (fresh.getScrollY() != 0) {
+            throw new AssertionError("A new comparison inherited the previous History scroll position.");
         }
     }
 

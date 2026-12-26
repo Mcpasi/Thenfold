@@ -6,6 +6,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Parcelable;
 import android.util.Log;
 
 import de.thenfold.core.HistoryReport;
@@ -825,6 +826,7 @@ final class JournalSession {
         final Revision before;
         final Revision after;
         final List<TextDiff.Part> textDiff;
+        Parcelable scrollState;
 
         private Comparison(Revision before, Revision after, List<TextDiff.Part> textDiff) {
             this.before = before;

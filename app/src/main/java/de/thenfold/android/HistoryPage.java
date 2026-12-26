@@ -21,6 +21,7 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 final class HistoryPage extends ScrollView {
     private final JournalUi ui;
     private final JournalSession session;
+    private final JournalSession.Comparison comparison;
 
     HistoryPage(JournalUi ui, JournalSession session) {
         super(ui.context);
@@ -30,7 +31,10 @@ final class HistoryPage extends ScrollView {
         LinearLayout content = ui.contentColumn();
         addView(content, new LayoutParams(MATCH_PARENT, WRAP_CONTENT));
 
-        JournalSession.Comparison comparison = session.comparison;
+        comparison = session.comparison;
+        if (comparison.scrollState != null) {
+            onRestoreInstanceState(comparison.scrollState);
+        }
         Revision before = comparison.before;
         Revision after = comparison.after;
         LinearLayout versions = ui.pair();
@@ -53,6 +57,15 @@ final class HistoryPage extends ScrollView {
         if (before.hasPhoto() || after.hasPhoto()) {
             addPhotoDiff(content, before, after);
         }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        // The session may already point to a different comparison when this page leaves the screen.
+        if (isLaidOut()) {
+            comparison.scrollState = onSaveInstanceState();
+        }
+        super.onDetachedFromWindow();
     }
 
     private LinearLayout versionSelector(int label, Revision revision, Revision other) {

@@ -5,6 +5,7 @@
 ### Fixed on Android
 
 - When you use a keyboard in a small window, returning from **Settings** now keeps your place in the chronicle even if only the header was visible. Previously, the list could jump to the first entry.
+- **History** now keeps your place when you return from **Revisit** or the share card preview. Previously, the comparison jumped back to the top.
 
 ## 0.0.17-alpha.2
 

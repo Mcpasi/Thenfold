@@ -31,9 +31,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
-import de.thenfold.core.Journal;
 import de.thenfold.core.MemoryRecapSchedule.Frequency;
-import de.thenfold.core.Revision;
 
 import java.util.Locale;
 import java.util.UUID;
@@ -506,7 +504,7 @@ public final class MainActivity extends Activity {
                 if (!session.isAsOf()) {
                     toolbarAction(R.string.edit, R.drawable.ic_write, session::openEditor);
                 }
-                return entryPage();
+                return new EntryPage(ui, session);
             case EDITOR:
                 header(session.draft.base == null ? R.string.new_entry : R.string.edit_entry);
                 toolbarAction(R.string.save, R.drawable.ic_check, () -> {
@@ -665,37 +663,6 @@ public final class MainActivity extends Activity {
         ImageButton button = ui.iconButton(icon, label, onClick);
         toolbar.addView(button, new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
         return button;
-    }
-
-    private View entryPage() {
-        Revision first = session.history.get(0);
-        Revision latest = session.latest();
-        LinearLayout content = ui.contentColumn();
-        ui.add(content, ui.heading(ui.date(first), 26), 0);
-        TextView details = ui.label(ui.string(R.string.entry_date, ui.time(first)) + " · " + ui.versions(latest.number()));
-        details.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_clock, 0, 0, 0);
-        details.setCompoundDrawablePadding(ui.dp(6));
-        ui.add(content, details, 8);
-        if (latest.number() > 1) {
-            ui.add(content, ui.text(ui.string(R.string.entry_edited, ui.shortDate(latest), ui.time(latest)), 14, ui.muted), 2);
-        }
-
-        LinearLayout versions = ui.pair();
-        ui.addWeighted(versions, ui.withIcon(ui.button(R.string.history, false, session::openHistory),
-                R.drawable.ic_history), 0);
-        ui.addWeighted(versions, ui.withIcon(ui.button(R.string.share_action, false, session::openShare),
-                R.drawable.ic_share), 8);
-        ui.add(content, versions, 16);
-        if (latest.hasPhoto()) {
-            ui.addPhoto(content, session.photoOf(latest), 245, 16);
-        }
-        if (Journal.hasText(latest.text())) {
-            TextView text = ui.prose(latest.text());
-            text.setBackground(ui.card(ui.surface, 20));
-            text.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16));
-            ui.add(content, text, 16);
-        }
-        return ui.scroll(content);
     }
 
     private void choosePhoto() {

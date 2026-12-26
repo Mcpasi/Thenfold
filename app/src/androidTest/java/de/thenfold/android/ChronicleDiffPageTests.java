@@ -28,6 +28,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Locale;
@@ -57,7 +58,7 @@ public final class ChronicleDiffPageTests extends Instrumentation {
             } finally {
                 runOnMainSync(activity::finish);
             }
-            result.putString("stream", "\nOK  The chronicle, Chronicle Diff and History keep their scroll positions."
+            result.putString("stream", "\nOK  The chronicle, entries, Chronicle Diff and History keep their scroll positions."
                     + " Previews and comparisons work in both languages.\n");
             finish(Activity.RESULT_OK, result);
         } catch (Exception | AssertionError failure) {
@@ -90,6 +91,7 @@ public final class ChronicleDiffPageTests extends Instrumentation {
 
             FutureTask<Void> actions = new FutureTask<>(() -> {
                 checkDiffScrollPosition(activity, manyChanges, selection);
+                checkEntryScrollPosition(activity, first, second);
                 checkHistoryScrollPosition(activity, first, second);
                 for (Locale locale : new Locale[] {Locale.ENGLISH, Locale.GERMAN}) {
                     Configuration config = new Configuration(context.getResources().getConfiguration());
@@ -212,6 +214,36 @@ public final class ChronicleDiffPageTests extends Instrumentation {
         layout(ui, fresh);
         if (fresh.getFirstVisiblePosition() != 0 || fresh.getChildAt(0).getTop() != fresh.getListPaddingTop()) {
             throw new AssertionError("A new comparison did not start at the summary.");
+        }
+    }
+
+    static void checkEntryScrollPosition(Activity activity, Revision first, Revision second) {
+        JournalUi ui = new JournalUi(activity);
+        JournalSession session = new JournalSession(activity);
+        session.page = JournalSession.Page.ENTRY;
+        session.history = Collections.singletonList(first);
+        ViewGroup content = activity.findViewById(android.R.id.content);
+        EntryPage page = new EntryPage(ui, session);
+        content.addView(page);
+        layout(ui, page, 120);
+        page.scrollTo(0, ui.dp(72));
+        int offset = page.getScrollY();
+        session.openEditor();
+        content.removeView(page);
+        session.back();
+
+        EntryPage restored = new EntryPage(ui, session);
+        layout(ui, restored, 120);
+        if (offset <= 0 || restored.getScrollY() != offset) {
+            throw new AssertionError("Returning from the editor moved the entry from " + offset
+                    + " to " + restored.getScrollY() + " px.");
+        }
+
+        session.history = Arrays.asList(first, second);
+        EntryPage updated = new EntryPage(ui, session);
+        layout(ui, updated, 120);
+        if (updated.getScrollY() != 0) {
+            throw new AssertionError("A new version inherited the previous entry scroll position.");
         }
     }
 

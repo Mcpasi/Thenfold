@@ -63,6 +63,7 @@ final class JournalSession {
     TimelinePage.ScrollPosition chroniclePosition;
     ChronicleDiffSelection diffSelection;
     List<Revision> history = Collections.emptyList();
+    EntryPage.ScrollPosition entryPosition;
     Draft draft;
     Comparison comparison;
     Revision revisitSource;

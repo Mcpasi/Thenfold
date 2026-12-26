@@ -83,10 +83,11 @@ final class TimelinePage extends LinearLayout {
                 row = ListView.INVALID_POSITION;
                 return;
             }
-            // Outside touch mode Android skips the non-selectable cover. Restore from the entry below it.
-            int child = first instanceof ChronicleBar && visibleItemCount > 1 ? 1 : 0;
-            row = firstVisibleItem + child;
-            top = view.getChildAt(child).getTop();
+            // Outside touch mode Android skips the non-selectable cover. With no divider,
+            // its bottom is the first entry's top even when that entry is still off screen.
+            boolean cover = first instanceof ChronicleBar;
+            row = cover ? firstVisibleItem + 1 : firstVisibleItem;
+            top = cover ? first.getBottom() : first.getTop();
         }
 
         @Override public void onScrollStateChanged(AbsListView view, int scrollState) { }

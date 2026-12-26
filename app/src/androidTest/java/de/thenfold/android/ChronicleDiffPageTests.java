@@ -334,17 +334,38 @@ public final class ChronicleDiffPageTests extends Instrumentation {
         if (chronicleList(ui, session).getFirstVisiblePosition() != 0) {
             throw new AssertionError("A changed chronicle reused the previous list's scroll position.");
         }
+
+        ListView small = chronicleList(ui, session, 120);
+        small.scrollListBy(ui.dp(16));
+        int smallTop = small.getChildAt(0).getTop();
+        if (small.getChildCount() != 1 || !(small.getChildAt(0) instanceof ChronicleBar) || smallTop >= 0) {
+            throw new AssertionError("Expected only the partially scrolled cover in the short window.");
+        }
+        session.openSettings();
+        session.back();
+        ListView returned = chronicleList(ui, session, 120);
+        if (returned.getFirstVisiblePosition() != 0 || returned.getChildAt(0).getTop() != smallTop) {
+            throw new AssertionError("Returning from Settings skipped the cover or moved it in a short window.");
+        }
     }
 
     private static ListView chronicleList(JournalUi ui, JournalSession session) {
+        return chronicleList(ui, session, 480);
+    }
+
+    private static ListView chronicleList(JournalUi ui, JournalSession session, int heightDp) {
         TimelinePage page = new TimelinePage(ui, session, new ChronicleBar(ui, session), null);
-        layout(ui, page);
+        layout(ui, page, heightDp);
         return (ListView) page.getChildAt(0);
     }
 
     private static void layout(JournalUi ui, View page) {
+        layout(ui, page, 480);
+    }
+
+    private static void layout(JournalUi ui, View page, int heightDp) {
         int width = ui.dp(360);
-        int height = ui.dp(480);
+        int height = ui.dp(heightDp);
         page.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
         page.layout(0, 0, width, height);

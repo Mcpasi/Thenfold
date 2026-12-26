@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.18-alpha.2
+
+### Fixed on Android
+
+- When you use a keyboard in a small window, returning from **Settings** now keeps your place in the chronicle even if only the header was visible. Previously, the list could jump to the first entry.
+
 ## 0.0.17-alpha.2
 
 ### Fixed on Android

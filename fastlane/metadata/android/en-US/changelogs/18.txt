@@ -1,8 +1,9 @@
 Fixed
 
-- If an entry’s latest version is unreadable, the current chronicle now shows its most recent readable version. If none are readable, only that entry is hidden. Other entries still open normally.
-- Export now detects shortened or altered text in newly saved or imported versions and reflections, even if the text is still readable. **Repair a copy** skips the damaged records and keeps earlier intact versions.
-- **Chronicle Diff** no longer counts unchanged words as both added and removed when you make many edits throughout a long entry, even if you only change punctuation.
+- Unreadable latest versions now fall back to the last readable version.
+- Export detects altered text in newly saved or imported versions and reflections.
+- Chronicle Diff no longer counts unchanged words as added or removed after extensive edits.
+- Fixed scroll position when returning to the chronicle, history or an entry.
 
-To see all the bug fixes, read the changelog
+Full changelog:
 https://github.com/Mcpasi/Thenfold/blob/main/CHANGELOG.md

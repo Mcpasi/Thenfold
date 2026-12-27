@@ -2,7 +2,9 @@ package de.thenfold.core;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -70,24 +72,36 @@ public final class TextDiff {
             return Collections.singletonList(before.isEmpty()
                     ? new Part(Kind.ADDED, after) : new Part(Kind.REMOVED, before));
         }
-        List<String> oldTokens = tokens(before);
-        List<String> newTokens = tokens(after);
+        Parts parts = new Parts();
+        compareTokens(tokens(before), tokens(after), parts);
+        return parts.finish();
+    }
+
+    private static int commonPrefix(List<String> before, List<String> after) {
         int start = 0;
-        int oldEnd = oldTokens.size();
-        int newEnd = newTokens.size();
-        while (start < oldEnd && start < newEnd && oldTokens.get(start).equals(newTokens.get(start))) {
+        while (start < before.size() && start < after.size() && before.get(start).equals(after.get(start))) {
             start++;
         }
-        while (oldEnd > start && newEnd > start && oldTokens.get(oldEnd - 1).equals(newTokens.get(newEnd - 1))) {
-            oldEnd--;
-            newEnd--;
-        }
+        return start;
+    }
 
-        Parts parts = new Parts();
-        parts.add(Kind.UNCHANGED, oldTokens, 0, start);
-        compareMiddle(oldTokens.subList(start, oldEnd), newTokens.subList(start, newEnd), parts);
-        parts.add(Kind.UNCHANGED, oldTokens, oldEnd, oldTokens.size());
-        return parts.finish();
+    private static int commonSuffix(List<String> before, List<String> after, int start) {
+        int length = 0;
+        int limit = Math.min(before.size(), after.size()) - start;
+        while (length < limit
+                && before.get(before.size() - 1 - length).equals(after.get(after.size() - 1 - length))) {
+            length++;
+        }
+        return length;
+    }
+
+    private static void compareTokens(List<String> before, List<String> after, Parts parts) {
+        int start = commonPrefix(before, after);
+        int suffix = commonSuffix(before, after, start);
+        int oldEnd = before.size() - suffix;
+        parts.add(Kind.UNCHANGED, before, 0, start);
+        compareMiddle(before.subList(start, oldEnd), after.subList(start, after.size() - suffix), parts);
+        parts.add(Kind.UNCHANGED, before, oldEnd, before.size());
     }
 
     private static List<String> tokens(String text) {
@@ -112,6 +126,9 @@ public final class TextDiff {
             // Verify that only spacing changed before emitting any parts, so a failed match can fall back.
             if (compareSpacingChanges(before, after, null)) {
                 compareSpacingChanges(before, after, parts);
+                return;
+            }
+            if (compareSharedWords(before, after, parts)) {
                 return;
             }
         }
@@ -163,7 +180,7 @@ public final class TextDiff {
         }
 
         // Myers' diff tracks how far each combination of additions and removals can reach.
-        // Bound the search so extensive rewrites still fall back to a coarse comparison.
+        // Bound the search before switching to word matching for extensive edits.
         List<int[]> reaches = new ArrayList<>();
         reaches.add(new int[]{0}); // The common prefix has already been removed.
         for (int edits = 1; edits <= MAX_SPARSE_EDITS; edits++) {
@@ -185,6 +202,98 @@ public final class TextDiff {
             }
         }
         return false;
+    }
+
+    private static boolean compareSharedWords(List<String> before, List<String> after, Parts parts) {
+        // Discard punctuation and words unique to one version before looking for matches in order.
+        Set<String> shared = new HashSet<>(before);
+        shared.retainAll(new HashSet<>(after));
+        shared.removeIf(token -> wordCount(token) == 0);
+        if (shared.isEmpty()) {
+            return false;
+        }
+        List<String> oldWords = new ArrayList<>(before);
+        List<String> newWords = new ArrayList<>(after);
+        oldWords.retainAll(shared);
+        newWords.retainAll(shared);
+        List<String> matches = new ArrayList<>();
+        matchWords(oldWords, newWords, matches);
+
+        // A longest common subsequence leaves no shared words in the gaps between matches.
+        int oldStart = 0;
+        int newStart = 0;
+        for (String word : matches) {
+            int oldMatch = oldStart + before.subList(oldStart, before.size()).indexOf(word);
+            int newMatch = newStart + after.subList(newStart, after.size()).indexOf(word);
+            compareTokens(before.subList(oldStart, oldMatch), after.subList(newStart, newMatch), parts);
+            parts.add(Kind.UNCHANGED, word);
+            oldStart = oldMatch + 1;
+            newStart = newMatch + 1;
+        }
+        compareTokens(before.subList(oldStart, before.size()), after.subList(newStart, after.size()), parts);
+        return true;
+    }
+
+    // Hirschberg's algorithm finds an ordered match using two rows of scores instead of a full matrix.
+    private static void matchWords(List<String> before, List<String> after, List<String> matches) {
+        int start = commonPrefix(before, after);
+        int suffix = commonSuffix(before, after, start);
+        int oldEnd = before.size() - suffix;
+        matches.addAll(before.subList(0, start));
+        List<String> oldWords = before.subList(start, oldEnd);
+        List<String> newWords = after.subList(start, after.size() - suffix);
+        if (oldWords.size() >= newWords.size()) {
+            matchMiddleWords(oldWords, newWords, matches);
+        } else {
+            matchMiddleWords(newWords, oldWords, matches);
+        }
+        matches.addAll(before.subList(oldEnd, before.size()));
+    }
+
+    private static void matchMiddleWords(List<String> longer, List<String> shorter, List<String> matches) {
+        if (shorter.isEmpty()) {
+            return;
+        }
+        if (isSubsequence(shorter, longer)) {
+            matches.addAll(shorter);
+            return;
+        }
+        if (shorter.size() == 1) {
+            return;
+        }
+        int middle = longer.size() / 2;
+        List<String> left = longer.subList(0, middle);
+        List<String> right = longer.subList(middle, longer.size());
+        int split = bestSplit(left, right, shorter);
+        matchWords(left, shorter.subList(0, split), matches);
+        matchWords(right, shorter.subList(split, shorter.size()), matches);
+    }
+
+    private static int bestSplit(List<String> left, List<String> right, List<String> after) {
+        int[] prefix = matchLengths(left, after, false);
+        int[] suffix = matchLengths(right, after, true);
+        int split = 0;
+        for (int j = 1; j <= after.size(); j++) {
+            if (prefix[j] + suffix[after.size() - j] > prefix[split] + suffix[after.size() - split]) {
+                split = j;
+            }
+        }
+        return split;
+    }
+
+    private static int[] matchLengths(List<String> before, List<String> after, boolean reverse) {
+        int[] lengths = new int[after.size() + 1];
+        for (int i = 0; i < before.size(); i++) {
+            String word = before.get(reverse ? before.size() - 1 - i : i);
+            int diagonal = 0;
+            for (int j = 1; j <= after.size(); j++) {
+                int previous = lengths[j];
+                lengths[j] = word.equals(after.get(reverse ? after.size() - j : j - 1))
+                        ? diagonal + 1 : Math.max(previous, lengths[j - 1]);
+                diagonal = previous;
+            }
+        }
+        return lengths;
     }
 
     private static boolean compareSpacingChanges(List<String> before, List<String> after, Parts parts) {
@@ -214,19 +323,23 @@ public final class TextDiff {
         return true;
     }
 
-    private static boolean compareSubsequence(List<String> shorter, List<String> longer, Kind change, Parts parts) {
-        // Verify the whole match before writing any parts so a failed match leaves the fallback intact.
+    private static boolean isSubsequence(List<String> shorter, List<String> longer) {
         int matched = 0;
         for (String token : longer) {
             if (matched < shorter.size() && token.equals(shorter.get(matched))) {
                 matched++;
             }
         }
-        if (matched != shorter.size()) {
+        return matched == shorter.size();
+    }
+
+    private static boolean compareSubsequence(List<String> shorter, List<String> longer, Kind change, Parts parts) {
+        // Verify the whole match before writing any parts so a failed match leaves the fallback intact.
+        if (!isSubsequence(shorter, longer)) {
             return false;
         }
 
-        matched = 0;
+        int matched = 0;
         for (String token : longer) {
             if (matched < shorter.size() && token.equals(shorter.get(matched))) {
                 parts.add(Kind.UNCHANGED, token);

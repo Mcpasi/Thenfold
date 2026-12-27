@@ -343,6 +343,12 @@ public final class CoreTests {
                 () -> withJournal(ChronicleDiffTests::blankLinesInLongEntry));
         run("Chronicle Diff highlights only the line breaks and spaces when joining lines in a long entry",
                 () -> withJournal(ChronicleDiffTests::joinedLinesInLongEntry));
+        run("Chronicle Diff counts only the replaced words across many edits in a long entry",
+                () -> withJournal(ChronicleDiffTests::repeatedWordEditsInLongEntry));
+        run("Chronicle Diff counts no word changes when punctuation changes throughout a long entry",
+                () -> withJournal(ChronicleDiffTests::punctuationInLongEntry));
+        run("Chronicle Diff respects word order when words move and new words appear in a long entry",
+                () -> withJournal(ChronicleDiffTests::reorderedWordsInLongEntry));
         run("Chronicle Diff handles empty periods and rejects reversed dates",
                 () -> withJournal(ChronicleDiffTests::emptyAndInvalidDates));
         run("The diff marks added and removed words", CoreTests::wordDiff);

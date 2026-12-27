@@ -269,6 +269,46 @@ final class ChronicleDiffTests {
         assert text(edit, TextDiff.Kind.ADDED).equals(breaks.replace('\n', ' '));
     }
 
+    static void repeatedWordEditsInLongEntry(Path directory) throws IOException {
+        String original = String.join("\n", Collections.nCopies(80, "We took the long way home today."));
+        ChronicleDiff.Change edit = assertEdit(directory, original, original.replace("long", "short"), 80, 80);
+        assert text(edit, TextDiff.Kind.UNCHANGED).equals(original.replace("long", ""));
+        assert text(edit, TextDiff.Kind.REMOVED).equals("long".repeat(80));
+        assert text(edit, TextDiff.Kind.ADDED).equals("short".repeat(80));
+    }
+
+    static void punctuationInLongEntry(Path directory) throws IOException {
+        String original = String.join("\n", Collections.nCopies(80, "We took the long way home today."));
+        ChronicleDiff.Change edit = assertEdit(directory, original, original.replace('.', '!'), 0, 0);
+        assert text(edit, TextDiff.Kind.UNCHANGED).equals(original.replace(".", ""));
+        assert text(edit, TextDiff.Kind.REMOVED).equals(".".repeat(80));
+        assert text(edit, TextDiff.Kind.ADDED).equals("!".repeat(80));
+    }
+
+    static void reorderedWordsInLongEntry(Path directory) throws IOException {
+        String original = String.join("\n", Collections.nCopies(80, "We saw red birds and blue butterflies."));
+        String edited = String.join("\n", Collections.nCopies(80, "We saw blue birds and two red butterflies."));
+        ChronicleDiff.Change edit = assertEdit(directory, original, edited, 240, 160);
+        assert text(edit, TextDiff.Kind.UNCHANGED).equals(original.replace("red", "").replace("blue", ""));
+        assert text(edit, TextDiff.Kind.REMOVED).equals("redblue".repeat(80));
+        assert text(edit, TextDiff.Kind.ADDED).equals("bluetwo red".repeat(80));
+    }
+
+    private static ChronicleDiff.Change assertEdit(Path directory, String before, String after,
+                                                   int added, int removed) throws IOException {
+        UUID id = UUID.randomUUID();
+        on(directory, FROM.minusDays(1)).save(id, 0, before, PhotoEdit.KEEP);
+        Journal journal = on(directory, FROM);
+        journal.save(id, 1, after, PhotoEdit.KEEP);
+
+        ChronicleDiff diff = journal.chronicleDiff(FROM, FROM, UTC);
+        assert diff.thoughtChanges() == 1;
+        assert diff.addedWords() == added && diff.removedWords() == removed
+                : "Expected " + added + " words added and " + removed + " removed but got "
+                        + diff.addedWords() + " added and " + diff.removedWords() + " removed.";
+        return diff.changes().get(0);
+    }
+
     static void emptyAndInvalidDates(Path directory) throws IOException {
         Journal journal = on(directory, FROM);
         ChronicleDiff empty = journal.chronicleDiff(FROM, TO, UTC);

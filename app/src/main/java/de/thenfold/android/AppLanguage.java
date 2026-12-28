@@ -9,7 +9,8 @@ import java.util.Locale;
 enum AppLanguage {
     DEVICE(R.string.language_device, ""),
     GERMAN(R.string.language_german, "de"),
-    ENGLISH(R.string.language_english, "en");
+    ENGLISH(R.string.language_english, "en"),
+    FRENCH(R.string.language_french, "fr");
 
     private static final String KEY = "language";
 
@@ -42,7 +43,7 @@ enum AppLanguage {
         for (int i = 0; i < deviceLocales.size(); i++) {
             Locale locale = deviceLocales.get(i);
             String language = locale.getLanguage();
-            if (language.equals(GERMAN.tag) || language.equals(ENGLISH.tag)) {
+            if (language.equals(GERMAN.tag) || language.equals(ENGLISH.tag) || language.equals(FRENCH.tag)) {
                 return locale;
             }
         }

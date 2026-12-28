@@ -50,6 +50,7 @@
     <string name="language_device_summary">Device language (%1$s)</string>
     <string name="language_german" translatable="false">Deutsch</string>
     <string name="language_english" translatable="false">English</string>
+    <string name="language_french" translatable="false">Français</string>
     <string name="password_protection">Password protection</string>
     <string name="password_disabled">Off. Set a password to lock Thenfold when you leave it.</string>
     <string name="password_enabled">On. Enter your current password to change or disable protection.</string>

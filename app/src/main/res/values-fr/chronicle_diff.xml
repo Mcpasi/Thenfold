@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chronicle_diff_action">Diff</string>
+    <string name="chronicle_diff">Diff de la chronique</string>
+    <string name="diff_from">Du</string>
+    <string name="diff_to">Au</string>
+    <string name="diff_period_hint">Sélectionne une période pour afficher toutes les modifications enregistrées de tes pensées, de tes réflexions et de tes photos. Les dates de début et de fin sont incluses.</string>
+    <string name="diff_date_error">La date de fin ne peut pas précéder la date de début.</string>
+    <string name="show_changes">Afficher les modifications</string>
+    <string name="diff_empty">Tu n’as enregistré aucune modification pendant cette période.</string>
+    <string name="error_chronicle_diff">Impossible de charger les modifications pour cette période. Réessaie.</string>
+    <plurals name="words_added">
+        <item quantity="one">+%1$d\nMot ajouté</item>
+        <item quantity="other">+%1$d\nMots ajoutés</item>
+    </plurals>
+    <plurals name="words_removed">
+        <item quantity="one">−%1$d\nMot supprimé</item>
+        <item quantity="other">−%1$d\nMots supprimés</item>
+    </plurals>
+    <plurals name="diff_entries">
+        <item quantity="one">%d entrée nouvelle ou modifiée</item>
+        <item quantity="other">%d entrées nouvelles ou modifiées</item>
+    </plurals>
+    <plurals name="diff_thoughts">
+        <item quantity="one">%d modification du texte</item>
+        <item quantity="other">%d modifications du texte</item>
+    </plurals>
+    <plurals name="diff_reflections">
+        <item quantity="one">%d nouvelle réflexion</item>
+        <item quantity="other">%d nouvelles réflexions</item>
+    </plurals>
+    <plurals name="diff_photos">
+        <item quantity="one">%d modification de photo</item>
+        <item quantity="other">%d modifications de photos</item>
+    </plurals>
+    <string name="diff_details">Détail des modifications</string>
+    <string name="diff_changed_thoughts">Pensées modifiées</string>
+    <string name="diff_edit">Version %1$d → %2$d\nEntrée du %3$s</string>
+    <string name="diff_reflection">Réflexion sur la version %1$d\nEntrée du %2$s</string>
+</resources>

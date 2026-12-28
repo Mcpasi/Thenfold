@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.19-alpha.2
+
+### Added on Android
+
+- You can now select “France” in the settings section
+
 ## 0.0.18-alpha.2
 
 ### Fixed

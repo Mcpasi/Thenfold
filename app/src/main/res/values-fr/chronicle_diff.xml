@@ -4,7 +4,7 @@
     <string name="chronicle_diff">Diff de la chronique</string>
     <string name="diff_from">Du</string>
     <string name="diff_to">Au</string>
-    <string name="diff_period_hint">Sélectionne une période pour afficher toutes les modifications enregistrées de tes pensées, de tes réflexions et de tes photos. Les dates de début et de fin sont incluses.</string>
+    <string name="diff_period_hint">Sélectionne une période pour voir les modifications de tes pensées, réflexions, photos et fichiers TXT. Les dates de début et de fin sont incluses.</string>
     <string name="diff_date_error">La date de fin ne peut pas précéder la date de début.</string>
     <string name="show_changes">Afficher les modifications</string>
     <string name="diff_empty">Tu n’as enregistré aucune modification pendant cette période.</string>
@@ -32,6 +32,10 @@
     <plurals name="diff_photos">
         <item quantity="one">%d modification de photo</item>
         <item quantity="other">%d modifications de photos</item>
+    </plurals>
+    <plurals name="diff_text_files">
+        <item quantity="one">%d modification de fichier TXT</item>
+        <item quantity="other">%d modifications de fichiers TXT</item>
     </plurals>
     <string name="diff_details">Détail des modifications</string>
     <string name="diff_changed_thoughts">Pensées modifiées</string>

@@ -32,6 +32,7 @@ import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
 import de.thenfold.core.MemoryRecapSchedule.Frequency;
+import de.thenfold.core.TextFile;
 
 import java.util.Locale;
 import java.util.UUID;
@@ -46,11 +47,14 @@ public final class MainActivity extends Activity {
     private static final int IMPORT_HISTORY = 3;
     private static final int RECAP_NOTIFICATIONS = 4;
     private static final int REPAIR_HISTORY = 5;
+    private static final int PICK_TEXT_FILE = 6;
+    private static final int EXPORT_TEXT_FILE = 7;
     private static final String REPAIR_SOURCE = "repair_source";
     private static final String REPAIR_FINGERPRINT = "repair_fingerprint";
     private static final String JOURNAL_STATE = "journal_state";
     private static final String PICKER_REQUEST = "picker_request";
     private static final String PICKER_URI = "picker_uri";
+    private static final String TEXT_FILE_COPY = "text_file_copy";
     private static final String RECAP_REQUEST = "recap_request";
     private static final Object LOADING = new Object();
     private static final Object LOAD_FAILED = new Object();
@@ -64,6 +68,7 @@ public final class MainActivity extends Activity {
     private Bundle savedJournalState;
     private int pendingPickerRequest;
     private Uri pendingPickerUri;
+    private byte[] pendingTextFileCopy;
     private HistoryTransfer.Repair pendingRepair;
     private UUID pendingRecapRequest;
     private LinearLayout shell;
@@ -119,6 +124,7 @@ public final class MainActivity extends Activity {
             }
             pendingPickerRequest = state.getInt(PICKER_REQUEST);
             pendingPickerUri = state.getParcelable(PICKER_URI);
+            pendingTextFileCopy = state.getByteArray(TEXT_FILE_COPY);
             String fingerprint = state.getString(REPAIR_FINGERPRINT);
             if (fingerprint != null) {
                 pendingRepair = new HistoryTransfer.Repair(state.getParcelable(REPAIR_SOURCE), fingerprint);
@@ -154,6 +160,9 @@ public final class MainActivity extends Activity {
         if (pendingPickerUri != null) {
             state.putInt(PICKER_REQUEST, pendingPickerRequest);
             state.putParcelable(PICKER_URI, pendingPickerUri);
+        }
+        if (pendingTextFileCopy != null) {
+            state.putByteArray(TEXT_FILE_COPY, pendingTextFileCopy);
         }
         if (pendingRepair != null) {
             state.putParcelable(REPAIR_SOURCE, pendingRepair.source);
@@ -229,10 +238,13 @@ public final class MainActivity extends Activity {
         if (resultCode != RESULT_OK || data == null || data.getData() == null) {
             if (requestCode == REPAIR_HISTORY) {
                 pendingRepair = null;
+            } else if (requestCode == EXPORT_TEXT_FILE) {
+                pendingTextFileCopy = null;
             }
             return;
         }
-        if (requestCode == PICK_PHOTO || requestCode == EXPORT_HISTORY || requestCode == IMPORT_HISTORY
+        if (requestCode == PICK_PHOTO || requestCode == PICK_TEXT_FILE || requestCode == EXPORT_TEXT_FILE
+                || requestCode == EXPORT_HISTORY || requestCode == IMPORT_HISTORY
                 || requestCode == REPAIR_HISTORY) {
             pendingPickerRequest = requestCode;
             pendingPickerUri = data.getData();
@@ -245,11 +257,25 @@ public final class MainActivity extends Activity {
             return;
         }
         int requestCode = pendingPickerRequest;
+        if (requestCode == EXPORT_TEXT_FILE && session.busy) {
+            // A recreated activity may still be loading when the destination arrives.
+            return;
+        }
         Uri uri = pendingPickerUri;
         pendingPickerUri = null;
         switch (requestCode) {
             case PICK_PHOTO:
                 session.selectPhoto(uri);
+                break;
+            case PICK_TEXT_FILE:
+                session.selectTextFile(uri);
+                break;
+            case EXPORT_TEXT_FILE:
+                if (pendingTextFileCopy != null) {
+                    byte[] copy = pendingTextFileCopy;
+                    pendingTextFileCopy = null;
+                    session.exportTextFile(uri, copy);
+                }
                 break;
             case EXPORT_HISTORY:
                 session.exportHistory(uri);
@@ -406,6 +432,12 @@ public final class MainActivity extends Activity {
             sharePage.update(session.sharePreview, session.busy);
             launchShare();
         }
+        if (session.textFilePreview != null) {
+            hideKeyboard();
+            TextFile preview = session.textFilePreview;
+            session.textFilePreview = null;
+            TextFilePreview.show(ui, preview, () -> createTextFile(preview));
+        }
         if (session.message != 0) {
             Toast.makeText(this, session.message, Toast.LENGTH_LONG).show();
             session.message = 0;
@@ -511,7 +543,7 @@ public final class MainActivity extends Activity {
                     hideKeyboard();
                     session.save();
                 });
-                editor = new EntryEditor(ui, session, this::choosePhoto);
+                editor = new EntryEditor(ui, session, this::choosePhoto, this::chooseTextFile);
                 return editor;
             case HISTORY:
                 header(R.string.history);
@@ -682,6 +714,27 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void chooseTextFile() {
+        hideKeyboard();
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                .setType("text/plain");
+        chooseDocument(picker, PICK_TEXT_FILE);
+    }
+
+    private void createTextFile(TextFile file) {
+        Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TITLE, file.attachment().name());
+        // Keep the exact copy being read, even if the user was previewing an unsaved draft.
+        pendingTextFileCopy = file.bytes();
+        if (!chooseDocument(create, EXPORT_TEXT_FILE)) {
+            pendingTextFileCopy = null;
+        }
+    }
+
     private void launchShare() {
         if (session.sharedImage == null) {
             return;
@@ -709,20 +762,25 @@ public final class MainActivity extends Activity {
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("application/zip")
                 .putExtra(Intent.EXTRA_TITLE, name);
-        chooseHistoryFile(create, request);
+        chooseDocument(create, request);
     }
 
     private void chooseHistoryImport() {
         Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("*/*");
-        chooseHistoryFile(open, IMPORT_HISTORY);
+        chooseDocument(open, IMPORT_HISTORY);
     }
 
-    private void chooseHistoryFile(Intent picker, int requestCode) {
-        if (!session.busy && !launchPicker(picker, requestCode)) {
-            Toast.makeText(this, R.string.error_document_picker, Toast.LENGTH_LONG).show();
+    private boolean chooseDocument(Intent picker, int requestCode) {
+        if (session.busy) {
+            return false;
         }
+        if (launchPicker(picker, requestCode)) {
+            return true;
+        }
+        Toast.makeText(this, R.string.error_document_picker, Toast.LENGTH_LONG).show();
+        return false;
     }
 
     private boolean launchPicker(Intent picker, int requestCode) {

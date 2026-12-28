@@ -4,7 +4,7 @@
     <string name="chronicle_diff">Chronicle Diff</string>
     <string name="diff_from">From</string>
     <string name="diff_to">To</string>
-    <string name="diff_period_hint">Choose a period to see every saved change to your thoughts, reflections and photos. Both dates are included.</string>
+    <string name="diff_period_hint">Choose a period to see changes to your thoughts, reflections, photos and TXT files. Both dates are included.</string>
     <string name="diff_date_error">Choose an end date on or after the start date.</string>
     <string name="show_changes">Show changes</string>
     <string name="diff_empty">No changes were saved during this period.</string>
@@ -32,6 +32,10 @@
     <plurals name="diff_photos">
         <item quantity="one">%d photo change</item>
         <item quantity="other">%d photo changes</item>
+    </plurals>
+    <plurals name="diff_text_files">
+        <item quantity="one">%d TXT file change</item>
+        <item quantity="other">%d TXT file changes</item>
     </plurals>
     <string name="diff_details">Changes in detail</string>
     <string name="diff_changed_thoughts">Changed thoughts</string>

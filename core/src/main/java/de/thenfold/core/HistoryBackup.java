@@ -51,9 +51,10 @@ final class HistoryBackup implements AutoCloseable {
     private static final Pattern MANIFEST_PATH = Pattern.compile("(?:(?![A-Za-z]:|\\.{1,2}/)[^/\\\\]+/)?" + MANIFEST);
     private static final String UUID_NAME = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
     private static final String PHOTO_NAME = Journal.PHOTO_KEY.pattern();
+    private static final String ATTACHMENT_NAME = Attachment.FILE_NAME.pattern();
     private static final Pattern RECORD_NAME = Pattern.compile(
             "entries/" + UUID_NAME + "/(?:([1-9][0-9]{0,9})\\.rev|revisits/" + UUID_NAME + "\\.revisit)"
-                    + "|photos/" + PHOTO_NAME);
+                    + "|photos/" + PHOTO_NAME + "|attachments/" + ATTACHMENT_NAME);
     private static final String NAME_PART = "[A-Za-z0-9_-]+";
     private static final String RECORD_FILE = NAME_PART + "\\.(?i:rev|revisit)";
     private static final String ENTRY_RECORD_FOLDER = UUID_NAME + "/(?i:revisits/)?";
@@ -61,14 +62,16 @@ final class HistoryBackup implements AutoCloseable {
     private static final String ENTRY_DIRECTORY = "entries/(?:" + UUID_NAME + "/(?:revisits/)?)?";
     private static final Pattern RECORD_CANDIDATE = Pattern.compile(
             "(?i:entries)/(?:" + NAME_PART + "/(?i:revisits/){0,2})?" + RECORD_FILE
-                    + "|(?i:photos/|revisits/|entries/entries/|photos/entries/)?" + MISPLACED_ENTRY_RECORD
+                    + "|(?i:photos/|attachments/|revisits/|entries/entries/|(?:photos|attachments)/entries/)?"
+                    + MISPLACED_ENTRY_RECORD
                     + "|entries/" + ENTRY_RECORD_FOLDER + "(?i:entries/)?" + MISPLACED_ENTRY_RECORD
                     + "|(?i:photos)/(?:" + NAME_PART + "|" + RECORD_FILE + ")"
-                    + "|(?:(?i:entries|photos)/|entries/" + ENTRY_RECORD_FOLDER + ")(?i:photos)/"
-                    + "(?:" + PHOTO_NAME + "|" + RECORD_FILE + ")"
-                    + "|(?:" + ENTRY_DIRECTORY + ")?" + PHOTO_NAME
-                    + "|(?i:(?:photos/)?revisits/)?" + RECORD_FILE);
-    private static final Pattern DIRECTORY_NAME = Pattern.compile(ENTRY_DIRECTORY + "|photos/");
+                    + "|(?i:attachments)/(?:" + NAME_PART + "\\.(?i:txt)|" + RECORD_FILE + ")"
+                    + "|(?:(?i:entries|photos|attachments)/|entries/" + ENTRY_RECORD_FOLDER + ")(?i:photos|attachments)/"
+                    + "(?:" + PHOTO_NAME + "|" + ATTACHMENT_NAME + "|" + RECORD_FILE + ")"
+                    + "|(?:" + ENTRY_DIRECTORY + "|photos/|attachments/)?(?:" + PHOTO_NAME + "|" + ATTACHMENT_NAME + ")"
+                    + "|(?i:(?:(?:photos|attachments)/)?revisits/)?" + RECORD_FILE);
+    private static final Pattern DIRECTORY_NAME = Pattern.compile(ENTRY_DIRECTORY + "|photos/|attachments/");
 
     private final Path directory;
     private HistoryRecords records;
@@ -208,6 +211,10 @@ final class HistoryBackup implements AutoCloseable {
 
     private void extract(ZipFile zip, String name, ZipEntry entry, HistoryManifest manifest, byte[] buffer)
             throws IOException {
+        if (name.startsWith("attachments/") && entry.getSize() > TextFile.MAX_BYTES) {
+            // Count an oversized file as damaged without extracting it or losing unrelated entries.
+            return;
+        }
         Path file = directory.resolve(name);
         Files.createDirectories(file.getParent());
         MessageDigest digest = HistoryManifest.startChecksum(name);

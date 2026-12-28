@@ -39,6 +39,12 @@ public final class CoreTests {
     public static void main(String[] args) throws Exception {
         run("Text, timestamps, and versions survive a restart", CoreTests::reopenJournal);
         run("Imported photos remain available in their versions", CoreTests::preservePhotos);
+        run("TXT attachments survive edits, restarts and historical views", () -> withJournal(TextFileTests::versions));
+        run("History and Chronicle Diff compare TXT contents independently of captions",
+                () -> withJournal(TextFileTests::comparisons));
+        run("TXT files require safe names, valid UTF-8 and bounded input", () -> withJournal(TextFileTests::validation));
+        run("A damaged TXT file leaves other changes readable and can be reselected",
+                () -> withJournal(TextFileTests::damagedFile));
         run("Selecting the original photo again repairs a damaged saved photo", CoreTests::repairDamagedPhoto);
         run("Saving an unchanged entry keeps its existing version", CoreTests::skipUnchanged);
         run("The chronicle shows the most recently saved entry first", CoreTests::orderChronicle);
@@ -110,7 +116,7 @@ public final class CoreTests {
                 CoreTests::asOfExcludesNextDayDuringMidnightRollback);
         run("Stale edits leave saved versions intact", CoreTests::rejectStaleSave);
         run("An interrupted photo import leaves the existing version intact", CoreTests::interruptedImport);
-        run("Entries need text or a photo", CoreTests::requireContent);
+        run("Entries without attachments need text or a photo", CoreTests::requireContent);
         run("Entries without a photo reject blank text containing Unicode Next Line characters",
                 CoreTests::rejectEntryWithOnlyNextLines);
         run("A reflection stays linked to its version across edits and restarts",
@@ -153,6 +159,12 @@ public final class CoreTests {
         run("Revisit rejects isolated emoji tags and preserves complete flag emoji",
                 CoreTests::rejectRevisitWithOnlyEmojiTags);
         run("A backup restores the full history on a new device", CoreTests::restoreHistory);
+        run("History ZIPs preserve exact TXT bytes, names and shared attachments across imports",
+                () -> withJournal(HistoryRepairTests::textFileBackup));
+        run("Repair isolates missing or damaged TXT files and keeps only verified dependencies",
+                () -> withJournal(HistoryRepairTests::textFileRepair));
+        run("Import rejects invalid TXT paths, names, sizes and UTF-8 even with a matching file key",
+                () -> withJournal(HistoryRepairTests::invalidTextFiles));
         run("Repacked backups with directory entries in the ZIP can be restored",
                 () -> restoreRepackedHistory("", StandardCharsets.UTF_8));
         run("Repacked backups with ZIP paths starting with ./ can be restored",

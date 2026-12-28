@@ -16,6 +16,7 @@ public final class ChronicleDiff {
     private final int thoughtChanges;
     private final int reflections;
     private final int photoChanges;
+    private final int textFileChanges;
     private final long addedWords;
     private final long removedWords;
 
@@ -28,6 +29,7 @@ public final class ChronicleDiff {
         int thoughts = 0;
         int replies = 0;
         int photos = 0;
+        int files = 0;
         long added = 0;
         long removed = 0;
         for (Change change : changes) {
@@ -41,21 +43,32 @@ public final class ChronicleDiff {
                 if (change.photoChange() != PhotoChange.NONE) {
                     photos++;
                 }
-            }
-            for (TextDiff.Part part : change.textDiff()) {
-                if (part.kind() == TextDiff.Kind.ADDED) {
-                    added += TextDiff.wordCount(part.text());
-                } else if (part.kind() == TextDiff.Kind.REMOVED) {
-                    removed += TextDiff.wordCount(part.text());
+                if (change.textFileDiff().kind() != TextFileDiff.Kind.NONE) {
+                    files++;
                 }
             }
+            added += countWords(change.textDiff(), TextDiff.Kind.ADDED)
+                    + countWords(change.textFileDiff().parts(), TextDiff.Kind.ADDED);
+            removed += countWords(change.textDiff(), TextDiff.Kind.REMOVED)
+                    + countWords(change.textFileDiff().parts(), TextDiff.Kind.REMOVED);
         }
         changedEntries = entries.size();
         thoughtChanges = thoughts;
         reflections = replies;
         photoChanges = photos;
+        textFileChanges = files;
         addedWords = added;
         removedWords = removed;
+    }
+
+    private static long countWords(List<TextDiff.Part> parts, TextDiff.Kind kind) {
+        long count = 0;
+        for (TextDiff.Part part : parts) {
+            if (part.kind() == kind) {
+                count += TextDiff.wordCount(part.text());
+            }
+        }
+        return count;
     }
 
     /** One change per saved version or reflection, newest first. */
@@ -81,6 +94,10 @@ public final class ChronicleDiff {
         return photoChanges;
     }
 
+    public int textFileChanges() {
+        return textFileChanges;
+    }
+
     public long addedWords() {
         return addedWords;
     }
@@ -102,8 +119,9 @@ public final class ChronicleDiff {
         private final UUID reflectionId;
         private final List<TextDiff.Part> textDiff;
         private final PhotoChange photoChange;
+        private final TextFileDiff textFileDiff;
 
-        Change(Instant entryCreatedAt, Revision previous, Revision current) {
+        Change(Instant entryCreatedAt, Revision previous, Revision current, TextFileDiff textFileDiff) {
             this.entryCreatedAt = entryCreatedAt;
             entryId = current.entryId();
             recordedAt = current.recordedAt();
@@ -113,6 +131,7 @@ public final class ChronicleDiff {
             textDiff = before.equals(current.text()) ? Collections.emptyList()
                     : TextDiff.between(before, current.text());
             photoChange = PhotoChange.between(previous, current);
+            this.textFileDiff = textFileDiff;
         }
 
         Change(Instant entryCreatedAt, Revisit reflection) {
@@ -123,6 +142,7 @@ public final class ChronicleDiff {
             reflectionId = reflection.id();
             textDiff = TextDiff.between("", reflection.text());
             photoChange = PhotoChange.NONE;
+            textFileDiff = TextFileDiff.NONE;
         }
 
         public UUID entryId() {
@@ -146,13 +166,17 @@ public final class ChronicleDiff {
             return reflectionId != null;
         }
 
-        /** Empty for a photo-only change. */
+        /** Just the thought, caption or reflection. File contents are compared separately. */
         public List<TextDiff.Part> textDiff() {
             return textDiff;
         }
 
         public PhotoChange photoChange() {
             return photoChange;
+        }
+
+        public TextFileDiff textFileDiff() {
+            return textFileDiff;
         }
     }
 }

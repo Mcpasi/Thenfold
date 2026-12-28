@@ -9,6 +9,7 @@ import android.widget.TextView;
 
 import de.thenfold.core.PhotoChange;
 import de.thenfold.core.TextDiff;
+import de.thenfold.core.TextFileDiff;
 
 import java.util.List;
 
@@ -66,5 +67,28 @@ final class DiffDisplay {
             default:
                 return R.string.photo_unchanged;
         }
+    }
+
+    static String fileCaption(JournalUi ui, TextFileDiff diff) {
+        String caption;
+        switch (diff.kind()) {
+            case ADDED:
+                caption = ui.string(R.string.text_file_added, diff.after().name());
+                break;
+            case REMOVED:
+                caption = ui.string(R.string.text_file_removed, diff.before().name());
+                break;
+            case RENAMED:
+                caption = ui.string(R.string.text_file_renamed, diff.before().name(), diff.after().name());
+                break;
+            case UPDATED:
+                caption = diff.before().name().equals(diff.after().name())
+                        ? ui.string(R.string.text_file_updated, diff.after().name())
+                        : ui.string(R.string.text_file_replaced, diff.before().name(), diff.after().name());
+                break;
+            default:
+                return ui.string(R.string.text_file_unchanged);
+        }
+        return diff.readable() ? caption : caption + "\n" + ui.string(R.string.error_text_file_compare);
     }
 }

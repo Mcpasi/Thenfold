@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
@@ -22,6 +23,7 @@ import de.thenfold.core.PhotoEdit;
 import de.thenfold.core.Revision;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -59,7 +61,8 @@ public final class ChronicleDiffPageTests extends Instrumentation {
                 runOnMainSync(activity::finish);
             }
             result.putString("stream", "\nOK  The chronicle, entries, Chronicle Diff and History keep their scroll positions."
-                    + " Previews and comparisons work in both languages.\n");
+                    + " TXT drafts and exports preserve the selected files."
+                    + " File comparisons work in all three languages.\n");
             finish(Activity.RESULT_OK, result);
         } catch (Exception | AssertionError failure) {
             result.putString("stream", "\n" + Log.getStackTraceString(failure));
@@ -92,7 +95,7 @@ public final class ChronicleDiffPageTests extends Instrumentation {
             FutureTask<Void> actions = new FutureTask<>(() -> {
                 checkDiffScrollPosition(activity, manyChanges, selection);
                 checkEntryScrollPosition(activity, first, second);
-                checkHistoryScrollPosition(activity, first, second);
+                checkHistoryScrollPosition(activity, journal, first, second);
                 for (Locale locale : new Locale[] {Locale.ENGLISH, Locale.GERMAN}) {
                     Configuration config = new Configuration(context.getResources().getConfiguration());
                     config.setLocale(locale);
@@ -158,7 +161,7 @@ public final class ChronicleDiffPageTests extends Instrumentation {
                     if (session.page != JournalSession.Page.CHRONICLE || session.diffSelection != null) {
                         throw new AssertionError("Back did not return to the chronicle.");
                     }
-                    session.comparison = JournalSession.Comparison.between(second, first);
+                    session.comparison = JournalSession.Comparison.between(journal, second, first);
                     checkHighlights(ui, new HistoryPage(ui, session));
                 }
                 return null;
@@ -166,6 +169,7 @@ public final class ChronicleDiffPageTests extends Instrumentation {
             runOnMainSync(actions);
             actions.get();
             checkUnchangedSave(context, directory);
+            checkTextFiles(context, Files.createDirectory(directory.resolve("txt")));
         } finally {
             try (Stream<Path> files = Files.walk(directory)) {
                 for (Path file : files.sorted(Comparator.reverseOrder()).toArray(Path[]::new)) {
@@ -247,10 +251,10 @@ public final class ChronicleDiffPageTests extends Instrumentation {
         }
     }
 
-    static void checkHistoryScrollPosition(Activity activity, Revision first, Revision second) {
+    static void checkHistoryScrollPosition(Activity activity, Journal journal, Revision first, Revision second) {
         JournalUi ui = new JournalUi(activity);
         JournalSession session = new JournalSession(activity);
-        session.comparison = JournalSession.Comparison.between(first, second);
+        session.comparison = JournalSession.Comparison.between(journal, first, second);
         ViewGroup content = activity.findViewById(android.R.id.content);
         HistoryPage page = new HistoryPage(ui, session);
         content.addView(page);
@@ -268,7 +272,7 @@ public final class ChronicleDiffPageTests extends Instrumentation {
                     + " to " + restored.getScrollY() + " px.");
         }
 
-        session.comparison = JournalSession.Comparison.between(second, null);
+        session.comparison = JournalSession.Comparison.between(journal, second, null);
         content.removeView(restored);
         HistoryPage fresh = new HistoryPage(ui, session);
         layout(ui, fresh, 120);
@@ -280,7 +284,7 @@ public final class ChronicleDiffPageTests extends Instrumentation {
     static void checkDraftSelection(JournalUi ui, Revision source) {
         JournalSession session = new JournalSession(ui.context);
         session.openEditor();
-        checkSelection(() -> new EntryEditor(ui, session, () -> { }), 6, 6);
+        checkSelection(() -> new EntryEditor(ui, session, () -> { }, () -> { }), 6, 6);
         session.back();
         session.page = JournalSession.Page.HISTORY;
         session.writeRevisit(source);
@@ -347,7 +351,114 @@ public final class ChronicleDiffPageTests extends Instrumentation {
         });
     }
 
+    private void checkTextFiles(Context context, Path directory) throws Exception {
+        Context isolated = new ContextWrapper(context) {
+            @Override public Context getApplicationContext() { return this; }
+            @Override public File getFilesDir() { return directory.toFile(); }
+        };
+        byte[] original = "\uFEFFQuiet morning".getBytes(StandardCharsets.UTF_8);
+        Path file = Files.write(directory.resolve("notes.txt"), original);
+        Uri selected = Uri.fromFile(file.toFile());
+        JournalSession initial = new JournalSession(isolated);
+        runAndWait(initial, () -> {
+            initial.ready = true;
+            initial.openEditor();
+            JournalUi ui = new JournalUi(context);
+            EntryEditor editor = new EntryEditor(ui, initial, () -> { }, () -> initial.selectTextFile(selected));
+            require(editor, ui.string(R.string.choose_text_file)).performClick();
+            return null;
+        });
+        Bundle state = runAndWait(initial, () -> {
+            if (!initial.hasUnsavedChanges()) {
+                throw new AssertionError("A TXT-only draft did not trigger discard protection.");
+            }
+            Bundle saved = new Bundle();
+            initial.saveState(saved);
+            return saved;
+        });
+        Files.write(file, "Bright morning".getBytes(StandardCharsets.UTF_8));
+        JournalSession session = new JournalSession(isolated);
+        runAndWait(session, () -> {
+            session.load(state);
+            return null;
+        });
+        runAndWait(session, () -> {
+            EntryEditor editor = new EntryEditor(new JournalUi(context), session, () -> { }, () -> { });
+            require(editor, "notes.txt").performClick();
+            if (!session.textFilePreview.text().equals("Quiet morning")) {
+                throw new AssertionError("The restored draft reread the modified source file.");
+            }
+            session.textFilePreview = null;
+            session.save();
+            return null;
+        });
+        runAndWait(session, () -> {
+            require(new EntryPage(new JournalUi(context), session), "notes.txt").performClick();
+            return null;
+        });
+        Path copy = directory.resolve("copy.txt");
+        runAndWait(session, () -> {
+            if (!session.textFilePreview.text().equals("Quiet morning")) {
+                throw new AssertionError("The entry did not open its saved TXT copy.");
+            }
+            session.exportTextFile(Uri.fromFile(copy.toFile()), session.textFilePreview.bytes());
+            session.textFilePreview = null;
+            return null;
+        }, R.string.text_file_saved);
+        if (!Arrays.equals(original, Files.readAllBytes(copy))) {
+            throw new AssertionError("Saving a TXT copy changed the original bytes.");
+        }
+        runAndWait(session, () -> {
+            session.message = 0;
+            session.openEditor();
+            JournalUi ui = new JournalUi(context);
+            EntryEditor editor = new EntryEditor(ui, session, () -> { }, () -> session.selectTextFile(selected));
+            require(editor, ui.string(R.string.remove_text_file)).performClick();
+            if (!session.hasUnsavedChanges() || session.draft.attachment() != null) {
+                throw new AssertionError("Removing the TXT attachment left the draft unchanged.");
+            }
+            session.back();
+            session.openEditor();
+            require(new EntryEditor(ui, session, () -> { }, () -> session.selectTextFile(selected)),
+                    ui.string(R.string.replace_text_file)).performClick();
+            return null;
+        });
+        runAndWait(session, () -> {
+            session.save();
+            return null;
+        });
+        runAndWait(session, () -> {
+            session.openHistory();
+            return null;
+        });
+        LocalDate day = session.latest().recordedAt().atZone(ZoneId.systemDefault()).toLocalDate();
+        Journal journal = new Journal(directory.resolve("journal"), Clock.systemUTC());
+        ChronicleDiffSelection changes = new ChronicleDiffSelection(day.minusDays(1), day).compare(journal);
+        runAndWait(session, () -> {
+            for (Locale locale : new Locale[] {Locale.ENGLISH, Locale.GERMAN, Locale.FRENCH}) {
+                Configuration config = new Configuration(context.getResources().getConfiguration());
+                config.setLocale(locale);
+                JournalUi ui = new JournalUi(context.createConfigurationContext(config));
+                HistoryPage history = new HistoryPage(ui, session);
+                require(history, ui.string(R.string.text_file_changes));
+                checkHighlights(ui, history);
+                session.diffSelection = changes;
+                ChronicleDiffPage page = new ChronicleDiffPage(ui, session);
+                require(header(page), page.getResources().getQuantityString(R.plurals.diff_text_files, 2, 2));
+                View row = page.getAdapter().getView(1, null, page);
+                require(row, ui.string(R.string.text_file_updated, "notes.txt"));
+                checkHighlights(ui, row);
+                require(page.getAdapter().getView(2, row, page), ui.string(R.string.text_file_added, "notes.txt"));
+            }
+            return null;
+        });
+    }
+
     private <T> T runAndWait(JournalSession session, Callable<T> action) throws Exception {
+        return runAndWait(session, action, 0);
+    }
+
+    private <T> T runAndWait(JournalSession session, Callable<T> action, int expectedMessage) throws Exception {
         FutureTask<T> task = new FutureTask<>(action);
         CountDownLatch done = new CountDownLatch(1);
         runOnMainSync(() -> {
@@ -359,7 +470,7 @@ public final class ChronicleDiffPageTests extends Instrumentation {
             });
         });
         T result = task.get();
-        if (!done.await(10, TimeUnit.SECONDS) || session.message != 0) {
+        if (!done.await(10, TimeUnit.SECONDS) || session.message != expectedMessage) {
             throw new AssertionError("The journal action timed out or failed.");
         }
         return result;

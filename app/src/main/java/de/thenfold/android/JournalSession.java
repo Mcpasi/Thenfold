@@ -9,6 +9,8 @@ import android.os.Looper;
 import android.os.Parcelable;
 import android.util.Log;
 
+import de.thenfold.core.Attachment;
+import de.thenfold.core.AttachmentEdit;
 import de.thenfold.core.HistoryReport;
 import de.thenfold.core.Journal;
 import de.thenfold.core.PhotoEdit;
@@ -16,7 +18,10 @@ import de.thenfold.core.Revisit;
 import de.thenfold.core.Revision;
 import de.thenfold.core.ShareCard;
 import de.thenfold.core.TextDiff;
+import de.thenfold.core.TextFile;
+import de.thenfold.core.TextFileDiff;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -49,7 +54,7 @@ final class JournalSession {
     private final Context context;
     private Journal journal;
     private Runnable observer;
-    private Uri pendingPhoto;
+    private Runnable pendingSelection;
     private Runnable pendingHistoryTransfer;
     private List<Revisit> revisits = Collections.emptyList();
     private LocalDate asOfDate;
@@ -65,6 +70,7 @@ final class JournalSession {
     List<Revision> history = Collections.emptyList();
     EntryPage.ScrollPosition entryPosition;
     Draft draft;
+    TextFile textFilePreview;
     Comparison comparison;
     Revision revisitSource;
     RevisitDraft revisitDraft;
@@ -133,10 +139,10 @@ final class JournalSession {
                         compareChronicle();
                     }
                 }
-                Uri result = pendingPhoto;
-                pendingPhoto = null;
+                Runnable result = pendingSelection;
+                pendingSelection = null;
                 if (result != null && page == Page.EDITOR) {
-                    selectPhoto(result);
+                    result.run();
                 }
             };
         }, Runnable::run, R.string.error_loading);
@@ -154,6 +160,12 @@ final class JournalSession {
             state.putBoolean("draft_remove_photo", draft.removePhoto);
             if (draft.imported != null) {
                 state.putString("draft_photo", draft.imported.getFileName().toString());
+            }
+            state.putBoolean("draft_remove_attachment", draft.fileEdit == AttachmentEdit.REMOVE);
+            TextFile selected = draft.fileEdit.replacement();
+            if (selected != null) {
+                state.putString("draft_file_name", selected.attachment().name());
+                state.putByteArray("draft_file_bytes", selected.bytes());
             }
         } else if (page == Page.SETTINGS) {
             state.putBoolean(SETTINGS_OPEN, true);
@@ -203,17 +215,29 @@ final class JournalSession {
         if (file != null) {
             draft.imported = context.getCacheDir().toPath().resolve(file);
         }
+        if (state.getBoolean("draft_remove_attachment")) {
+            draft.fileEdit = AttachmentEdit.REMOVE;
+        }
+        byte[] bytes = state.getByteArray("draft_file_bytes");
+        if (bytes != null) {
+            try {
+                TextFile selected = TextFile.read(state.getString("draft_file_name", ""), new ByteArrayInputStream(bytes));
+                draft.fileEdit = AttachmentEdit.replace(selected);
+            } catch (IOException invalid) {
+                message = R.string.error_text_file;
+            }
+        }
         page = Page.EDITOR;
     }
 
-    private static Comparison restoreComparison(Bundle state, List<Revision> opened) {
+    private Comparison restoreComparison(Bundle state, List<Revision> opened) {
         Revision before = revisionWithNumber(opened, state.getInt("history_before"));
         int afterNumber = state.getInt("history_after");
         Revision after = revisionWithNumber(opened, afterNumber);
         if (before == null || (afterNumber != 0 && after == null)) {
             return null;
         }
-        return Comparison.between(before, after);
+        return Comparison.between(journal, before, after);
     }
 
     private void restoreHistory(Bundle state, Comparison restored) {
@@ -436,7 +460,7 @@ final class JournalSession {
 
     void selectPhoto(Uri uri) {
         if (!ready && busy) {
-            pendingPhoto = uri;
+            pendingSelection = () -> selectPhoto(uri);
             return;
         }
         if (page != Page.EDITOR) {
@@ -459,11 +483,49 @@ final class JournalSession {
         changed();
     }
 
+    void selectTextFile(Uri uri) {
+        if (!ready && busy) {
+            pendingSelection = () -> selectTextFile(uri);
+            return;
+        }
+        if (page == Page.EDITOR) {
+            work(() -> TextFilePreview.read(context, uri), file -> draft.fileEdit = AttachmentEdit.replace(file),
+                    R.string.error_text_file);
+        }
+    }
+
+    void removeTextFile() {
+        if (!busy && page == Page.EDITOR) {
+            draft.fileEdit = AttachmentEdit.REMOVE;
+            changed();
+        }
+    }
+
+    void previewDraftFile() {
+        if (draft.fileEdit.replacement() != null) {
+            textFilePreview = draft.fileEdit.replacement();
+            changed();
+        } else {
+            previewTextFile(draft.base);
+        }
+    }
+
+    void previewTextFile(Revision revision) {
+        work(() -> journal().readTextFile(revision), file -> textFilePreview = file, R.string.error_text_file_preview);
+    }
+
+    void exportTextFile(Uri destination, byte[] copy) {
+        work(() -> {
+            TextFilePreview.write(context, destination, copy);
+            return R.string.text_file_saved;
+        }, result -> message = result, R.string.error_text_file_export);
+    }
+
     void save() {
         if (busy || isAsOf()) {
             return;
         }
-        if (draftPhoto() == null && !Journal.hasText(draft.text)) {
+        if (draftPhoto() == null && draft.attachment() == null && !Journal.hasText(draft.text)) {
             message = R.string.error_empty;
             changed();
             return;
@@ -471,13 +533,11 @@ final class JournalSession {
         Draft saving = draft;
         String text = saving.text;
         work(() -> {
-            if (saving.imported != null) {
-                try (InputStream input = Files.newInputStream(saving.imported)) {
-                    return journal().save(saving.id, saving.baseNumber(), text, PhotoEdit.replace(input));
-                }
+            try (InputStream input = saving.imported == null ? null : Files.newInputStream(saving.imported)) {
+                PhotoEdit photo = input != null ? PhotoEdit.replace(input)
+                        : saving.removePhoto ? PhotoEdit.REMOVE : PhotoEdit.KEEP;
+                return journal().save(saving.id, saving.baseNumber(), text, photo, saving.fileEdit);
             }
-            return journal().save(saving.id, saving.baseNumber(), text,
-                    saving.removePhoto ? PhotoEdit.REMOVE : PhotoEdit.KEEP);
         }, result -> {
             // The chronicle keeps its scroll position as long as the list stays the same.
             if (result.number() > saving.baseNumber()) {
@@ -504,7 +564,7 @@ final class JournalSession {
         ZoneId zone = asOfZone;
         work(() -> {
             List<Revisit> responses = journal().revisits(latest.entryId(), date, zone);
-            Comparison selected = Comparison.between(latest, previous);
+            Comparison selected = Comparison.between(journal, latest, previous);
             return () -> {
                 revisits = responses;
                 comparison = selected;
@@ -514,7 +574,7 @@ final class JournalSession {
     }
 
     void compare(Revision first, Revision second) {
-        work(() -> Comparison.between(first, second), result -> {
+        work(() -> Comparison.between(journal(), first, second), result -> {
             comparison = result;
             page = Page.HISTORY;
         }, R.string.error_compare);
@@ -625,7 +685,7 @@ final class JournalSession {
             Revision latest = revisions.get(revisions.size() - 1);
             Revision other = latest != source ? latest
                     : revisions.size() > 1 ? revisions.get(revisions.size() - 2) : null;
-            Comparison selected = Comparison.between(source, other);
+            Comparison selected = Comparison.between(journal, source, other);
             return () -> {
                 removeDraftFile(draftPhoto);
                 draft = null;
@@ -793,6 +853,7 @@ final class JournalSession {
         String text;
         Path imported;
         boolean removePhoto;
+        AttachmentEdit fileEdit = AttachmentEdit.KEEP;
 
         Draft(UUID id, Revision base) {
             this.id = id;
@@ -804,8 +865,13 @@ final class JournalSession {
             return base == null ? 0 : base.number();
         }
 
+        Attachment attachment() {
+            return fileEdit.applyTo(base);
+        }
+
         boolean isDirty() {
-            if (imported != null || removePhoto) {
+            if (imported != null || removePhoto
+                    || !Objects.equals(attachment(), base == null ? null : base.attachment())) {
                 return true;
             }
             return base == null ? Journal.hasText(text) : !text.equals(base.text());
@@ -827,22 +893,24 @@ final class JournalSession {
         final Revision before;
         final Revision after;
         final List<TextDiff.Part> textDiff;
+        final TextFileDiff fileDiff;
         Parcelable scrollState;
 
-        private Comparison(Revision before, Revision after, List<TextDiff.Part> textDiff) {
+        private Comparison(Journal journal, Revision before, Revision after) {
             this.before = before;
             this.after = after;
-            this.textDiff = textDiff;
+            textDiff = after == null ? Collections.emptyList() : TextDiff.between(before.text(), after.text());
+            fileDiff = after == null ? null : TextFileDiff.between(journal, before, after);
         }
 
-        static Comparison between(Revision first, Revision second) {
+        static Comparison between(Journal journal, Revision first, Revision second) {
             if (second == null) {
-                return new Comparison(first, null, Collections.emptyList());
+                return new Comparison(journal, first, null);
             }
             boolean firstIsOlder = first.number() < second.number();
             Revision before = firstIsOlder ? first : second;
             Revision after = firstIsOlder ? second : first;
-            return new Comparison(before, after, TextDiff.between(before.text(), after.text()));
+            return new Comparison(journal, before, after);
         }
     }
 

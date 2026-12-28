@@ -14,7 +14,7 @@
     <string name="new_entry">New entry</string>
     <string name="new_action">New</string>
     <string name="empty_title">Room for memories</string>
-    <string name="empty_description">Capture a thought or save a photo with a memory.</string>
+    <string name="empty_description">Write a thought, add a photo or attach a TXT file.</string>
     <string name="entry">Entry</string>
     <string name="edit">Edit</string>
     <string name="edit_entry">Edit entry</string>
@@ -71,7 +71,7 @@
     <string name="password_error_mismatch">The new passwords do not match.</string>
     <string name="password_error_operation">Could not complete the password request. Try again.</string>
     <string name="history_backup">History backup</string>
-    <string name="history_backup_description">Move all your entries, versions, photos, and reflections to another device with a ZIP file.</string>
+    <string name="history_backup_description">Move your entries, versions, photos, TXT files and reflections to another device with a ZIP file.</string>
     <string name="export_history">Export history</string>
     <string name="import_history">Import history</string>
     <string name="history_exported">Your complete history was exported without errors.</string>
@@ -85,6 +85,10 @@
     <plurals name="backup_photo_count">
         <item quantity="one">%d photo</item>
         <item quantity="other">%d photos</item>
+    </plurals>
+    <plurals name="backup_text_file_count">
+        <item quantity="one">%d TXT file</item>
+        <item quantity="other">%d TXT files</item>
     </plurals>
     <plurals name="history_omissions">
         <item quantity="one">The copy will omit %d file. The original data will stay unchanged.</item>
@@ -128,6 +132,24 @@
     <string name="remove_photo">Remove</string>
     <string name="view_photo">Enlarge photo</string>
     <string name="no_photo">No photo</string>
+    <string name="text_file">TXT file</string>
+    <string name="text_file_hint">One UTF-8 file per version, up to %1$d KiB.</string>
+    <string name="choose_text_file">Attach TXT file</string>
+    <string name="replace_text_file">Replace file</string>
+    <string name="remove_text_file">Remove file</string>
+    <string name="open_text_file">Open TXT file %1$s</string>
+    <string name="save_text_file">Save copy</string>
+    <string name="text_file_saved">TXT copy saved.</string>
+    <string name="error_text_file_export">Could not save the TXT copy. Check the destination and try again.</string>
+    <string name="share_text_file_notice">Share cards leave out TXT filenames and contents.</string>
+    <string name="empty_text_file">This file is empty.</string>
+    <string name="text_file_changes">TXT file changes</string>
+    <string name="text_file_unchanged">The TXT file is unchanged.</string>
+    <string name="text_file_added">TXT file added · %1$s</string>
+    <string name="text_file_removed">TXT file removed · %1$s</string>
+    <string name="text_file_updated">TXT file updated · %1$s</string>
+    <string name="text_file_replaced">TXT file replaced · %1$s → %2$s</string>
+    <string name="text_file_renamed">TXT file renamed · %1$s → %2$s</string>
     <string name="history">History</string>
     <string name="older_version">Older version</string>
     <string name="newer_version">Newer version</string>
@@ -170,7 +192,10 @@
     <string name="error_entry">Could not open this entry.</string>
     <string name="error_save">Could not save the entry. Try again.</string>
     <string name="error_conflict">This entry has changed. Open it again to keep editing.</string>
-    <string name="error_empty">Write a thought or choose a photo.</string>
+    <string name="error_empty">Write a thought, choose a photo or attach a TXT file.</string>
+    <string name="error_text_file">Could not attach the file. Choose a UTF-8 .txt file within the size limit.</string>
+    <string name="error_text_file_preview">Could not open this TXT file. It may be missing or damaged.</string>
+    <string name="error_text_file_compare">Could not compare the file contents. A TXT file is missing or damaged.</string>
     <string name="error_photo">Could not open the photo. Choose a different image.</string>
     <string name="error_photo_preview">Could not display this photo.</string>
     <string name="error_picker">The photo picker is unavailable on this device.</string>

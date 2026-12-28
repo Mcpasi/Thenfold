@@ -13,13 +13,19 @@ public final class Revision {
     private final Instant recordedAt;
     private final String text;
     private final String photoKey;
+    private final Attachment attachment;
 
     Revision(UUID entryId, int number, Instant recordedAt, String text, String photoKey) {
+        this(entryId, number, recordedAt, text, photoKey, null);
+    }
+
+    Revision(UUID entryId, int number, Instant recordedAt, String text, String photoKey, Attachment attachment) {
         this.entryId = entryId;
         this.number = number;
         this.recordedAt = recordedAt;
         this.text = text;
         this.photoKey = photoKey;
+        this.attachment = attachment;
     }
 
     public UUID entryId() {
@@ -44,5 +50,9 @@ public final class Revision {
 
     public boolean hasPhoto() {
         return photoKey != null;
+    }
+
+    public Attachment attachment() {
+        return attachment;
     }
 }

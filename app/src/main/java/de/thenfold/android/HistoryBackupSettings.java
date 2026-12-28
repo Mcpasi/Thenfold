@@ -77,8 +77,13 @@ final class HistoryBackupSettings extends LinearLayout {
         counts.setVisibility(report == null ? GONE : VISIBLE);
         if (report != null) {
             String photos = getResources().getQuantityString(R.plurals.backup_photo_count, report.photos(), report.photos());
-            counts.setText(ui.string(R.string.history_counts, ui.versions(report.versions()),
-                    ui.revisitCount(report.reflections()), photos));
+            String summary = ui.string(R.string.history_counts, ui.versions(report.versions()),
+                    ui.revisitCount(report.reflections()), photos);
+            if (report.attachments() > 0) {
+                summary += " · " + getResources().getQuantityString(R.plurals.backup_text_file_count,
+                        report.attachments(), report.attachments());
+            }
+            counts.setText(summary);
         }
         omissions.setVisibility(repairable ? VISIBLE : GONE);
         if (repairable) {

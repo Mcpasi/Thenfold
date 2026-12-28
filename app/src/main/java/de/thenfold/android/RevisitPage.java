@@ -48,6 +48,10 @@ final class RevisitPage extends ScrollView {
         if (source.hasPhoto()) {
             ui.addPhoto(original, session.photoOf(source), 156, original.getChildCount() == 0 ? 0 : 10);
         }
+        if (source.attachment() != null) {
+            ui.add(original, TextFilePreview.button(ui, source.attachment(), () -> session.previewTextFile(source)),
+                    original.getChildCount() == 0 ? 0 : 10);
+        }
         ui.add(content, original, 8);
 
         if (draft == null) {

@@ -12,11 +12,15 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.TextView;
 
+import de.thenfold.core.AttachmentEdit;
 import de.thenfold.core.Journal;
 import de.thenfold.core.PhotoEdit;
+import de.thenfold.core.TextFile;
 
+import java.io.ByteArrayInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -115,14 +119,26 @@ public final class HistoryTransferTests extends Instrumentation {
             HistoryTransfer unsafeExport = HistoryTransfer.damagedExport(journal.inspectExport());
             checkMessage(unsafeExport, R.string.error_damaged_history_export);
 
+            byte[] note = "A quiet morning".getBytes(StandardCharsets.UTF_8);
+            TextFile file = TextFile.read("morning.txt", new ByteArrayInputStream(note));
+            restored.save(id, 1, "One", PhotoEdit.KEEP, AttachmentEdit.replace(file));
+            Uri withFile = Uri.fromFile(directory.resolve("with-file.zip").toFile());
+            HistoryTransfer fileExport = HistoryTransfer.exportTo(context, restored, withFile);
+            checkMessage(fileExport, R.string.history_exported);
+            HistoryTransfer fileImport = HistoryTransfer.importFrom(context, target, withFile);
+            checkMessage(fileImport, R.string.history_imported);
+            if (!Arrays.equals(note, target.readTextFile(target.history(id).get(1)).bytes())) {
+                throw new AssertionError("The Android history transfer changed the TXT attachment.");
+            }
+
             FutureTask<Void> actions = new FutureTask<>(() -> {
-                for (Locale locale : new Locale[] {Locale.ENGLISH, Locale.GERMAN}) {
+                for (Locale locale : new Locale[] {Locale.ENGLISH, Locale.GERMAN, Locale.FRENCH}) {
                     Configuration config = new Configuration(context.getResources().getConfiguration());
                     config.setLocale(locale);
                     JournalUi ui = new JournalUi(context.createConfigurationContext(config));
                     HistoryBackupSettings settings = new HistoryBackupSettings(ui, () -> {}, () -> {}, () -> {}, () -> {});
                     for (HistoryTransfer result : Arrays.asList(exported, incomplete, damaged, saved, imported, blocked,
-                            local, changed, exportedCopy, unsafeExport)) {
+                            local, changed, exportedCopy, unsafeExport, fileExport, fileImport)) {
                         settings.refresh(false, result);
                         boolean repair = visible(settings, ui.string(R.string.repair_history));
                         boolean importCopy = visible(settings, ui.string(R.string.import_repaired_history));
@@ -130,6 +146,14 @@ public final class HistoryTransferTests extends Instrumentation {
                                 || importCopy != (result == saved)
                                 || !visible(settings, ui.string(result.message))) {
                             throw new AssertionError("Unexpected history feedback or action in " + locale);
+                        }
+                        if (result == fileExport || result == fileImport) {
+                            String photos = settings.getResources().getQuantityString(R.plurals.backup_photo_count, 0, 0);
+                            String files = settings.getResources().getQuantityString(R.plurals.backup_text_file_count, 1, 1);
+                            String counts = ui.string(R.string.history_counts, ui.versions(2), ui.revisitCount(0), photos);
+                            if (!visible(settings, counts + " · " + files)) {
+                                throw new AssertionError("Missing TXT file count in " + locale);
+                            }
                         }
                         if (result == local) {
                             String omitted = settings.getResources().getQuantityString(R.plurals.history_omissions, 1, 1);

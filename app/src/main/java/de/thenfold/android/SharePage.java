@@ -60,6 +60,9 @@ final class SharePage extends ScrollView {
             addSelector(options, R.string.newer_version, 1);
         }
         ui.add(content, options, 0);
+        if (versions.stream().anyMatch(version -> version.attachment() != null)) {
+            ui.add(content, ui.text(ui.string(R.string.share_text_file_notice), 14, ui.muted), 12);
+        }
 
         shortened = ui.text(ui.string(R.string.share_text_shortened), 14, ui.accent);
         shortened.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));

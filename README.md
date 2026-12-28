@@ -7,7 +7,7 @@
 
 [<img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="60">](https://f-droid.org/packages/de.thenfold.android/) [<img src="https://raw.githubusercontent.com/zapstore/zapstore/1.1.0/assets/images/badge.png" alt="Get it on Zapstore" height="60">](https://zapstore.dev/apps/de.thenfold.android)
 
-Thenfold is a journal for your thoughts, photos, and the memories that go with them. When you save an edit, Thenfold creates a new dated version. You can compare any two versions in an entry's history. Thenfold highlights text changes and shows changed photos side by side.
+Thenfold is a journal for your thoughts, photos, and the memories that go with them. When you save an edit, Thenfold creates a new dated version. You can compare any two versions in an entry's history. Thenfold highlights text changes and shows changed photos side by side. On Android you can also [attach and compare TXT files](#attach-and-compare-txt-files-on-android).
 
 Thenfold runs on Android and as a [desktop app](#thenfold-desktop). Both use the same Java journal and history ZIP format. Each installation keeps its own data. To move memories between devices, export your history on one device and import the ZIP on the other.
 
@@ -23,6 +23,8 @@ Open **Settings** with the gear button to change the language and size of the in
 
 Choose **New entry** to write a thought, add a photo or do both. The sidebar lists the most recently saved entries first. Search filters the text of the versions shown in the sidebar. Select an entry and choose a version from the list under the date to see its text, photo and reflections. You can edit the latest version or write a reflection on any saved version.
 
+The desktop app built from this source preserves TXT attachments when you import a history ZIP, edit an entry or export your history. You can open, replace and compare the files only on Android.
+
 - Click a photo or **Enlarge photo** to open it full screen. Use the mouse wheel or **+** and **−** to zoom, then drag to move around. Double-click to zoom in or return to the whole photo. **Fit to screen** or **0** resets the view. Press **Esc** to return to the entry.
 - Use **Compare** to view changes between two versions. The download button saves a PNG card of one version or the pair being compared. Check the preview before saving, as long captions may be shortened.
 - **As of…** opens a read-only view through the selected local date. Choose **Now** to return. **Changes** opens Chronicle Diff for a range of dates.
@@ -37,31 +39,42 @@ Choose **New entry** to write a thought, add a photo or do both. The sidebar lis
 | macOS | `~/Library/Application Support/Thenfold` |
 | Windows | `%LOCALAPPDATA%\Thenfold`, falling back to `%USERPROFILE%\AppData\Local\Thenfold` |
 
-Entries, versions, reflections and original photo copies live under `journal/` in that folder. Language and size preferences in `display.properties` stay on the device, as do password and recap settings. Only one desktop window can open the same journal at a time. Moving or removing the JAR leaves the journal in place.
+Entries, versions, reflections, original photo copies and imported TXT files live under `journal/` in that folder. Language and size preferences in `display.properties` stay on the device, as do password and recap settings. Only one desktop window can open the same journal at a time. Moving or removing the JAR leaves the journal in place.
 
 With password protection enabled, the desktop app asks for your password at startup. Click the lock button or press **Ctrl+L** (**Command+L** on macOS) before leaving the window. Switching apps does not lock the desktop journal. The password controls access through Thenfold. The journal files, ZIPs and PNG cards remain unencrypted. Recaps appear inside the open, unlocked app. A recap that falls due while the app is closed waits until the next session.
 
 ## Using Thenfold on Android
 
-To see your chronicle as it looked on an earlier date, tap **As of…** and choose a date. The read-only view shows entries, versions, photos, and reflections through the end of that day in your device's time zone. Tap **Now** to return to your current chronicle.
+To see your chronicle as it looked on an earlier date, tap **As of…** and choose a date. The read-only view shows entries, versions, photos, TXT files and reflections through the end of that day in your device's time zone. Tap **Now** to return to your current chronicle.
 
 To answer your past self, open **History** and tap **How do I see this today?** on the version you want to revisit. This also works for entries with a single version. Thenfold dates your reflection and links it to that exact version. Tap the reflection count in History to read your replies alongside the original text and photo.
+
+### Attach and compare TXT files on Android
+
+1. Open a new entry or tap **Edit**. Under **TXT file**, tap **Attach TXT file** and choose a UTF-8 `.txt` file of up to 64 KiB. Each version can hold one file, with or without a thought or photo.
+2. Tap the filename to preview the copy you selected. Close the preview and tap **Save**. You can open the saved copy from the entry, **History** or **Revisit**. Editing or deleting the original on your device leaves that copy intact.
+3. To record an update, edit the entry, tap **Replace file** and select the revised file. To drop the attachment, tap **Remove file** and keep a thought or photo in the entry. Saving either change creates a new version even if your thought stays the same. Other edits keep the attachment. Selecting the same name and contents again leaves the version unchanged.
+4. Open **History** and choose any two versions. Tap either filename to read that version in full. **TXT file changes** highlights added and removed text separately from the thought, even if the filename changed. A rename alone leaves the word totals unchanged.
+
+To export a single file, open it and tap **Save copy**. Choose a destination in the Android file picker. The copy preserves the original line endings and any UTF-8 byte order mark. To move all versions together, [export the history ZIP](#back-up-or-move-your-history).
 
 ## Review a period with Chronicle Diff
 
 In the current **Chronicle**, tap **Diff** on Android or click **Changes** on desktop. Choose **From** and **To**, then select **Show changes**. The initial selection covers the last 30 days. Both dates are included in your device’s time zone. Choose the same date twice to review a single day.
 
-The green **+** and red **−** totals count words added and removed across thoughts, captions, and reflections. All words in a new entry or reflection count as additions. For an edit, Thenfold compares the saved text with its previous version, even if you saved that version before the period began. If you add a word and later remove it, both changes count.
+The green **+** and red **−** totals count words added and removed across thoughts, captions, reflections and attached TXT files. All words in a new entry, reflection or newly attached file count as additions. For an edit, Thenfold compares the saved text with its previous version, even if you saved that version before the period began. If you add a word and later remove it, both changes count.
 
 The overview counts each new or edited entry once. Each time you write, edit, or clear a thought or caption, the text change count goes up by one. Adding, replacing, or removing a photo counts as one photo change. Reflections count separately, even when you reply to an older version.
+
+On Android, the overview also counts each TXT file added, updated, renamed or removed. The details show the filename and highlight changes in the file. If a copy is missing or damaged, Thenfold flags the affected comparison and leaves its words out of the totals.
 
 Scroll down to read the changes, newest first. Added text appears in green and removed text appears in red with a strikethrough. Changes to punctuation, spacing, and emoji are highlighted too, even when the word counts stay the same. To compare two specific versions, open **History** on Android or **Compare** on desktop and choose the older and newer versions.
 
 ## Android privacy
 
-Thenfold is built to work offline. It stores your entries, every saved version, your reflections, copies of the photos you add, and your settings in private app storage on your device. You can write entries, browse **As of…** views, compare versions, receive memory recaps, create share cards, and import or export local ZIP backups without signing in or connecting to the internet.
+Thenfold is built to work offline. It stores your entries, every saved version, your reflections, copies of the photos and TXT files you add, and your settings in private app storage on your device. You can write entries, browse **As of…** views, compare versions, receive memory recaps, create share cards, and import or export local ZIP backups without signing in or connecting to the internet.
 
-You choose where to save a history ZIP and which app receives a shared card. If you pick a cloud file or choose an online destination through Android's file picker or share menu, that service may need an internet connection.
+You choose where to save a history ZIP or TXT copy and which app receives a shared card. If you pick a cloud file or choose an online destination through Android's file picker or share menu, that service may need an internet connection.
 
 Thenfold opts out of Android's automatic cloud backup. Clearing the app's data or uninstalling it deletes the journal stored in the app.
 
@@ -79,15 +92,17 @@ Open **Settings** → **Password protection** → **Set password**. Choose a pas
 
 To change the password or turn off protection, return to **Password protection** in Settings and enter your current password. Keep it somewhere safe so you can reopen your journal.
 
-The password protects access through Thenfold on this device. History ZIP files and shared cards can be opened by anyone with access to those files.
+The password protects access through Thenfold on this device. Anyone with access to exported ZIPs, TXT copies or shared cards can open them.
 
 ## Share a card on Android
 
 Open an entry or its **History** and tap **Share**. Choose one saved version or turn on **Include two versions** and choose an older and a newer version. The preview shows the selected versions' text, photos, and timestamps on a single PNG image with **Thenfold** at the top. Long text may be shortened to fit the image. Tap **Share** again and choose any app that accepts images from Android's share menu.
 
+Share cards leave out TXT filenames and contents.
+
 ## Back up or move your history
 
-Open **Settings** → **Export history**. Thenfold checks your saved versions, photos, and reflections before asking where to save the ZIP. After a successful export, Settings shows how many versions, reflections, and photos the ZIP contains.
+Open **Settings** → **Export history**. Thenfold checks your saved versions, photos, TXT files and reflections before asking where to save the ZIP. On Android the export summary includes the number of distinct TXT files. Identical copies share one file in the ZIP. Each version keeps its own filename and points to the exact bytes you selected.
 
 Thenfold stores a checksum with each version and reflection you save or import. This lets export detect even a single changed digit. Older records already on your device may lack a checksum, so changes that leave their text readable can go undetected.
 
@@ -97,14 +112,14 @@ New backups include a SHA-256 checksum for each file and its path. This helps de
 
 ### Recover memories during export or import
 
-If Thenfold finds damaged or missing records, it stops the export or import. When it can recover part of the history, Settings shows how many versions, reflections, and photos it can keep and how many files the copy will omit.
+If Thenfold finds damaged or missing records, it stops the export or import. When it can recover part of the history, Settings shows what it can keep and how many files the copy will omit.
 
 Tap **Repair a copy** and choose where to save a new ZIP. Thenfold checks that the source has not changed since you reviewed the counts. The repair leaves your journal and any original ZIP untouched.
 
 - **During export**, if the journal has changed, tap **Export history** again to review the updated counts. Once you have saved the copy, use **Import history** on another device to restore the recovered memories.
 - **During import**, tap **Import repaired copy** to add the recovered memories, or choose the new ZIP later with **Import history**. The usual checks for damaged or conflicting records still apply.
 
-For each entry, the copy keeps consecutive versions starting at version 1. It stops at the first missing or damaged version, including a version whose photo is missing or damaged. It keeps the photos and intact reflections linked to the retained versions. Other entries are checked independently.
+For each entry, the copy keeps consecutive versions starting at version 1. It stops at the first missing or damaged version, including a version whose photo or TXT file is missing or damaged. It keeps the photos, TXT files and intact reflections linked to the retained versions. Other entries are checked independently.
 
 If Thenfold cannot safely check the source or verify even one version, it offers no repair. Try another backup if you have one.
 
@@ -141,7 +156,7 @@ The default build signs `build/thenfold-debug.apk` with a local debug key. The `
 
 Both release commands build the same unsigned APK. The `unsigned` command saves it as `build/thenfold-release-unsigned.apk` without using a keystore. The `release` command signs it and saves `build/thenfold-release.apk`. For GitHub Releases, use the manifest's version name as the tag and upload the signed file as `thenfold-<versionName>-release.apk`.
 
-To test app startup, share-card rendering, history backups, Chronicle Diff, and Revisit drafts on an Android emulator or test device, build and install both APKs. Run `MainActivityTests` on Android 10 (API 29) to check that the app starts and the password screen opens. The Chronicle Diff test checks the screen in both English and German.
+To test app startup, share-card rendering, history backups, Chronicle Diff, and Revisit drafts on an Android emulator or test device, build and install both APKs. Run `MainActivityTests` on Android 10 (API 29) to check that the app starts and the password screen opens. `ChronicleDiffPageTests` also covers TXT draft recovery, file previews and highlighted file changes in English, German and French.
 
 ```bash
 ./build.sh android-test-apk

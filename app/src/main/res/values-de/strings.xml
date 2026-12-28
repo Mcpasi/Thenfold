@@ -13,7 +13,7 @@
     <string name="new_entry">Neuer Eintrag</string>
     <string name="new_action">Neu</string>
     <string name="empty_title">Platz für Erinnerungen</string>
-    <string name="empty_description">Halte einen Gedanken fest oder speichere ein Foto mit einer Erinnerung.</string>
+    <string name="empty_description">Halte einen Gedanken fest, füge ein Foto hinzu oder hänge eine TXT-Datei an.</string>
     <string name="entry">Eintrag</string>
     <string name="edit">Bearbeiten</string>
     <string name="edit_entry">Eintrag bearbeiten</string>
@@ -67,7 +67,7 @@
     <string name="password_error_mismatch">Die neuen Passwörter stimmen nicht überein.</string>
     <string name="password_error_operation">Die Passwortanfrage konnte nicht abgeschlossen werden. Versuche es erneut.</string>
     <string name="history_backup">Verlaufssicherung</string>
-    <string name="history_backup_description">Übertrage alle Einträge, Versionen, Fotos und Rückblicke mit einer ZIP-Datei auf ein anderes Gerät.</string>
+    <string name="history_backup_description">Übertrage deine Einträge, Versionen, Fotos, TXT-Dateien und Rückblicke mit einer ZIP-Datei auf ein anderes Gerät.</string>
     <string name="export_history">Verlauf exportieren</string>
     <string name="import_history">Verlauf importieren</string>
     <string name="history_exported">Der vollständige Verlauf wurde fehlerfrei exportiert.</string>
@@ -81,6 +81,10 @@
     <plurals name="backup_photo_count">
         <item quantity="one">%d Foto</item>
         <item quantity="other">%d Fotos</item>
+    </plurals>
+    <plurals name="backup_text_file_count">
+        <item quantity="one">%d TXT-Datei</item>
+        <item quantity="other">%d TXT-Dateien</item>
     </plurals>
     <plurals name="history_omissions">
         <item quantity="one">In der Kopie fehlt %d Datei. Die ursprünglichen Daten bleiben unverändert.</item>
@@ -123,6 +127,24 @@
     <string name="remove_photo">Entfernen</string>
     <string name="view_photo">Foto vergrößern</string>
     <string name="no_photo">Kein Foto</string>
+    <string name="text_file">TXT-Datei</string>
+    <string name="text_file_hint">Eine UTF-8-Datei pro Version, bis zu %1$d KiB.</string>
+    <string name="choose_text_file">TXT-Datei anhängen</string>
+    <string name="replace_text_file">Datei ersetzen</string>
+    <string name="remove_text_file">Datei entfernen</string>
+    <string name="open_text_file">TXT-Datei %1$s öffnen</string>
+    <string name="save_text_file">Kopie speichern</string>
+    <string name="text_file_saved">Kopie der TXT-Datei gespeichert.</string>
+    <string name="error_text_file_export">Die TXT-Kopie konnte nicht gespeichert werden. Prüfe den Speicherort und versuche es erneut.</string>
+    <string name="share_text_file_notice">Die Karte enthält weder den Namen noch den Inhalt der TXT-Datei.</string>
+    <string name="empty_text_file">Diese Datei ist leer.</string>
+    <string name="text_file_changes">Änderungen an der TXT-Datei</string>
+    <string name="text_file_unchanged">Die TXT-Datei ist unverändert.</string>
+    <string name="text_file_added">TXT-Datei hinzugefügt · %1$s</string>
+    <string name="text_file_removed">TXT-Datei entfernt · %1$s</string>
+    <string name="text_file_updated">TXT-Datei aktualisiert · %1$s</string>
+    <string name="text_file_replaced">TXT-Datei ersetzt · %1$s → %2$s</string>
+    <string name="text_file_renamed">TXT-Datei umbenannt · %1$s → %2$s</string>
     <string name="history">Verlauf</string>
     <string name="older_version">Ältere Version</string>
     <string name="newer_version">Neuere Version</string>
@@ -165,7 +187,10 @@
     <string name="error_entry">Dieser Eintrag konnte nicht geöffnet werden.</string>
     <string name="error_save">Der Eintrag konnte nicht gespeichert werden. Versuche es erneut.</string>
     <string name="error_conflict">Der Eintrag wurde inzwischen geändert. Öffne ihn erneut, um weiterzubearbeiten.</string>
-    <string name="error_empty">Schreibe einen Gedanken oder wähle ein Foto.</string>
+    <string name="error_empty">Schreibe einen Gedanken, wähle ein Foto oder hänge eine TXT-Datei an.</string>
+    <string name="error_text_file">Die Datei konnte nicht angehängt werden. Wähle eine UTF-8-Datei mit der Endung .txt und beachte die Größenangabe.</string>
+    <string name="error_text_file_preview">Die TXT-Datei konnte nicht geöffnet werden. Sie fehlt möglicherweise oder ist beschädigt.</string>
+    <string name="error_text_file_compare">Der Inhalt konnte nicht verglichen werden. Eine TXT-Datei fehlt oder ist beschädigt.</string>
     <string name="error_photo">Das Foto konnte nicht geöffnet werden. Wähle ein anderes Bild.</string>
     <string name="error_photo_preview">Dieses Foto kann nicht angezeigt werden.</string>
     <string name="error_picker">Die Fotoauswahl ist auf diesem Gerät nicht verfügbar.</string>

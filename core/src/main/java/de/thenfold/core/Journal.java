@@ -38,6 +38,7 @@ import java.util.regex.Pattern;
 
 public final class Journal {
     private static final int REVISION_MAGIC = 0x54464c44;
+    private static final int ATTACHED_REVISION_MAGIC = 0x54465632; // TFV2
     private static final int REVISIT_MAGIC = 0x54465256;
     static final String REVISIT_EXTENSION = ".revisit";
     static final Pattern PHOTO_KEY = Pattern.compile("[0-9a-f]{64}");
@@ -46,6 +47,7 @@ public final class Journal {
     private final Path directory;
     private final Path entries;
     private final Path photos;
+    private final Path attachments;
     private final Path lockFile;
     private final Clock clock;
 
@@ -54,6 +56,7 @@ public final class Journal {
         this.clock = Objects.requireNonNull(clock);
         this.entries = Files.createDirectories(directory.resolve("entries"));
         this.photos = Files.createDirectories(directory.resolve("photos"));
+        this.attachments = Files.createDirectories(directory.resolve("attachments"));
         this.lockFile = directory.resolve("write.lock");
     }
 
@@ -124,7 +127,8 @@ public final class Journal {
                     previous = read(id, number - 1, folder);
                 }
                 Revision current = read(id, number, folder);
-                changes.add(new ChronicleDiff.Change(dates.get(0), previous, current));
+                changes.add(new ChronicleDiff.Change(dates.get(0), previous, current,
+                        TextFileDiff.between(this, previous, current)));
                 previous = current;
             }
             for (Revisit revisit : readRevisits(id, folder, inRange, versions)) {
@@ -307,6 +311,11 @@ public final class Journal {
         return revision.hasPhoto() ? photos.resolve(revision.photoKey()) : null;
     }
 
+    /** Loads and verifies the selected version's TXT file, or returns null if none was attached. */
+    public TextFile readTextFile(Revision revision) throws IOException {
+        return revision.attachment() == null ? null : TextFile.load(attachments, revision.attachment());
+    }
+
     /** Checks the journal before the user chooses a destination for a full or repaired backup. */
     public HistoryReport inspectExport() throws IOException {
         return withWriteLock(() -> HistoryRecords.inspect(directory).exportReport());
@@ -423,16 +432,23 @@ public final class Journal {
         return codePoint != '\u0085' && !Character.isWhitespace(codePoint) && !Character.isSpaceChar(codePoint);
     }
 
-    private static boolean isBidiControl(int codePoint) {
+    static boolean isBidiControl(int codePoint) {
         return codePoint == '\u061C' || codePoint == '\u200E' || codePoint == '\u200F'
                 || (codePoint >= '\u202A' && codePoint <= '\u202E')
                 || (codePoint >= '\u2066' && codePoint <= '\u2069');
     }
 
-    /** Saves against the caller's known revision, using zero for a new entry. */
+    /** Saves against the caller's known revision, keeping any existing attachment. */
     public Revision save(UUID entryId, int baseNumber, String text, PhotoEdit edit) throws IOException {
+        return save(entryId, baseNumber, text, edit, AttachmentEdit.KEEP);
+    }
+
+    /** Saves against the caller's known revision, using zero for a new entry. */
+    public Revision save(UUID entryId, int baseNumber, String text, PhotoEdit edit,
+                         AttachmentEdit attachmentEdit) throws IOException {
         Objects.requireNonNull(text);
         Objects.requireNonNull(edit);
+        Objects.requireNonNull(attachmentEdit);
         Path folder = entries.resolve(entryId.toString());
         return withWriteLock(() -> {
             // Saving from a display fallback could overwrite a damaged version.
@@ -443,19 +459,29 @@ public final class Journal {
                 throw new ConflictException();
             }
 
+            Attachment attachment = attachmentEdit.applyTo(base);
+            TextFile file = attachmentEdit.replacement();
+            if (attachment != null && file == null) {
+                // Never carry a missing or corrupted attachment forward into another version.
+                readTextFile(base);
+            }
             String photoKey = edit.keep && base != null ? base.photoKey() : null;
             if (edit.replacement != null) {
-                photoKey = storePhoto(edit.replacement);
+                photoKey = storeFile(photos, edit.replacement, "");
             }
-            if (photoKey == null && !hasText(text)) {
-                throw new IllegalArgumentException("An entry needs text or a photo.");
+            if (file != null) {
+                storeFile(attachments, file.input(), TextFile.SUFFIX);
             }
-            if (base != null && text.equals(base.text()) && Objects.equals(photoKey, base.photoKey())) {
+            if (photoKey == null && attachment == null && !hasText(text)) {
+                throw new IllegalArgumentException("An entry needs text, a photo or an attachment.");
+            }
+            if (base != null && text.equals(base.text()) && Objects.equals(photoKey, base.photoKey())
+                    && Objects.equals(attachment, base.attachment())) {
                 return base;
             }
 
             Revision revision = new Revision(entryId, Math.addExact(currentNumber, 1),
-                    Instant.ofEpochMilli(clock.millis()), text, photoKey);
+                    Instant.ofEpochMilli(clock.millis()), text, photoKey, attachment);
             writeRevision(Files.createDirectories(folder), revision);
             return revision;
         });
@@ -513,7 +539,7 @@ public final class Journal {
         for (int index = versions.size() - 1; index >= 0; index--) {
             try {
                 return read(id, versions.get(index), folder);
-            } catch (EOFException | UTFDataFormatException | InvalidRecordException damaged) {
+            } catch (EOFException | UTFDataFormatException | CharacterCodingException | InvalidRecordException damaged) {
                 // Skip unreadable trailing records in the chronicle and when opening the same entry.
             }
         }
@@ -539,7 +565,8 @@ public final class Journal {
             Path file = folder.resolve(number + ".rev");
             try (DataInputStream input = new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))) {
                 JournalRecord.readHeader(input);
-                Instant date = readRevisionDate(input);
+                boolean attached = readRevisionSignature(input);
+                Instant date = Instant.ofEpochMilli(input.readLong());
                 if (!visible.test(date)) {
                     return numbers.subList(0, index);
                 }
@@ -549,13 +576,16 @@ public final class Journal {
                     if (!PHOTO_KEY.matcher(photoKey).matches()) {
                         return numbers.subList(0, index);
                     }
-                } else if (!hasStoredText(input)) {
+                }
+                if (attached) {
+                    Attachment.read(input);
+                } else if (photoKeyLength == 0 && !hasStoredText(input)) {
                     return numbers.subList(0, index);
                 }
                 if (dates != null) {
                     dates.add(date);
                 }
-            } catch (EOFException | InvalidRevisionSignatureException invalidHeader) {
+            } catch (EOFException | CharacterCodingException | InvalidRecordException invalidHeader) {
                 // Treat a damaged revision header like a missing revision.
                 return numbers.subList(0, index);
             }
@@ -603,23 +633,26 @@ public final class Journal {
 
     static Revision read(UUID id, int number, JournalRecord record, CharsetDecoder strictDecoder) throws IOException {
         try (DataInputStream input = record.input()) {
-            Instant date = readRevisionDate(input);
+            boolean attached = readRevisionSignature(input);
+            Instant date = Instant.ofEpochMilli(input.readLong());
             // Photo keys are ASCII. For backups, reject overlong encodings that readUTF accepts.
             String photo = strictDecoder == null ? input.readUTF()
                     : readText(input, input.readUnsignedShort(), strictDecoder);
             if (!photo.isEmpty() && !PHOTO_KEY.matcher(photo).matches()) {
                 throw new InvalidRecordException("Invalid photo key.");
             }
+            Attachment attachment = attached ? Attachment.read(input) : null;
             return new Revision(id, number, date, readText(input, input.available(), strictDecoder),
-                    photo.isEmpty() ? null : photo);
+                    photo.isEmpty() ? null : photo, attachment);
         }
     }
 
-    private static Instant readRevisionDate(DataInputStream input) throws IOException {
-        if (input.readInt() != REVISION_MAGIC) {
+    private static boolean readRevisionSignature(DataInputStream input) throws IOException {
+        int magic = input.readInt();
+        if (magic != REVISION_MAGIC && magic != ATTACHED_REVISION_MAGIC) {
             throw new InvalidRevisionSignatureException();
         }
-        return Instant.ofEpochMilli(input.readLong());
+        return magic == ATTACHED_REVISION_MAGIC;
     }
 
     static Revisit readRevisit(UUID entryId, UUID revisitId, JournalRecord record, CharsetDecoder strictDecoder)
@@ -644,16 +677,20 @@ public final class Journal {
 
     private static void writeRevision(Path folder, Revision revision) throws IOException {
         JournalRecord.write(folder.resolve(revision.number() + ".rev"), output -> {
-            output.writeInt(REVISION_MAGIC);
+            // Keep the original format for versions without an attachment, including removals.
+            output.writeInt(revision.attachment() == null ? REVISION_MAGIC : ATTACHED_REVISION_MAGIC);
             output.writeLong(revision.recordedAt().toEpochMilli());
             output.writeUTF(revision.hasPhoto() ? revision.photoKey() : "");
+            if (revision.attachment() != null) {
+                revision.attachment().write(output);
+            }
             output.write(revision.text().getBytes(StandardCharsets.UTF_8));
         });
     }
 
-    private String storePhoto(InputStream input) throws IOException {
+    private String storeFile(Path folder, InputStream input, String suffix) throws IOException {
         MessageDigest digest = Sha256.newDigest();
-        Path pending = Files.createTempFile(photos, "photo-", ".pending");
+        Path pending = Files.createTempFile(folder, "file-", ".pending");
         try {
             try (FileOutputStream output = new FileOutputStream(pending.toFile())) {
                 // The caller owns the source stream.
@@ -665,13 +702,13 @@ public final class Journal {
                 }
                 output.getFD().sync();
             }
-            if (Files.size(pending) == 0) {
+            if (folder.equals(photos) && Files.size(pending) == 0) {
                 throw new IOException("The photo is empty.");
             }
             String key = Sha256.hex(digest);
-            Path photo = photos.resolve(key);
-            if (Files.notExists(photo) || !key.equals(Sha256.of(photo))) {
-                Files.move(pending, photo, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            Path file = folder.resolve(key + suffix);
+            if (Files.notExists(file) || !key.equals(Sha256.of(file))) {
+                Files.move(pending, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             }
             return key;
         } finally {

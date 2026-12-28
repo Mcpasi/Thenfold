@@ -167,6 +167,9 @@ final class TimelinePage extends LinearLayout {
             row.date.setText(date);
             String preview = JournalUi.trimPreview(revision.text());
             row.summary.setText(revision.hasPhoto() && preview.isEmpty() ? ui.string(R.string.photo_entry) : preview);
+            row.summary.setVisibility(row.summary.length() == 0 ? GONE : VISIBLE);
+            row.file.setVisibility(revision.attachment() == null ? GONE : VISIBLE);
+            row.file.setText(revision.attachment() == null ? "" : revision.attachment().name());
             row.metadata.setText(ui.string(R.string.entry_summary, ui.time(revision), ui.versions(revision.number())));
             row.photo.setVisibility(revision.hasPhoto() ? View.VISIBLE : View.GONE);
             PhotoPreview.show(row.photo, revision.hasPhoto() ? session.photoOf(revision) : null,
@@ -180,6 +183,7 @@ final class TimelinePage extends LinearLayout {
         final TextView date;
         final TextView summary;
         final TextView metadata;
+        final TextView file;
         final ImageView photo;
 
         EntryRow(JournalUi ui) {
@@ -216,6 +220,12 @@ final class TimelinePage extends LinearLayout {
             metadata.setCompoundDrawablePadding(ui.dp(6));
             ui.add(copy, metadata, 0);
             ui.add(copy, summary, 6);
+            file = ui.label("");
+            file.setMaxLines(1);
+            file.setEllipsize(TextUtils.TruncateAt.END);
+            file.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_text_file, 0, 0, 0);
+            file.setCompoundDrawablePadding(ui.dp(6));
+            ui.add(copy, file, 6);
             ui.addWeighted(card, copy, 0);
 
             photo = new ImageView(ui.context);

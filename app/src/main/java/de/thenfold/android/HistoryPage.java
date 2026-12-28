@@ -52,7 +52,15 @@ final class HistoryPage extends ScrollView {
         ui.addWeighted(versions, versionSelector(R.string.newer_version, after, before), 12);
 
         if (!comparison.textDiff.isEmpty()) {
-            addTextDiff(content, comparison.textDiff);
+            ui.add(content, ui.section(R.string.text_changes, R.drawable.ic_compare), 22);
+            addHighlights(content, comparison.textDiff);
+        }
+        if (before.attachment() != null || after.attachment() != null) {
+            ui.add(content, ui.section(R.string.text_file_changes, R.drawable.ic_text_file), 22);
+            ui.add(content, ui.text(DiffDisplay.fileCaption(ui, comparison.fileDiff), 15, ui.muted), 6);
+            if (!comparison.fileDiff.parts().isEmpty()) {
+                addHighlights(content, comparison.fileDiff.parts());
+            }
         }
         if (before.hasPhoto() || after.hasPhoto()) {
             addPhotoDiff(content, before, after);
@@ -82,6 +90,11 @@ final class HistoryPage extends ScrollView {
 
     private void addVersionDetails(LinearLayout column, Revision revision) {
         ui.add(column, ui.text(ui.timestamp(revision.recordedAt()), 13, ui.muted), 8);
+        if (revision.attachment() != null) {
+            Button open = TextFilePreview.button(ui, revision.attachment(), () -> session.previewTextFile(revision));
+            open.setContentDescription(ui.string(R.string.version_label, revision.number(), open.getContentDescription()));
+            ui.add(column, open, 8);
+        }
         if (!session.isAsOf()) {
             String prompt = ui.string(R.string.revisit_prompt);
             Button write = ui.button(prompt, false, () -> session.writeRevisit(revision));
@@ -133,8 +146,7 @@ final class HistoryPage extends ScrollView {
                 .create());
     }
 
-    private void addTextDiff(LinearLayout content, List<TextDiff.Part> diff) {
-        ui.add(content, ui.section(R.string.text_changes, R.drawable.ic_compare), 22);
+    private void addHighlights(LinearLayout content, List<TextDiff.Part> diff) {
         if (diff.stream().allMatch(part -> part.kind() == TextDiff.Kind.UNCHANGED)) {
             ui.add(content, ui.text(ui.string(R.string.text_unchanged), 15, ui.muted), 6);
             return;

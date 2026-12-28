@@ -27,11 +27,13 @@ final class HistoryRecords {
     private final Path directory;
     private final CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder();
     private final List<Path> candidates = new ArrayList<>();
-    private final List<Path> photoFiles = new ArrayList<>();
+    private final List<Path> dependencyFiles = new ArrayList<>();
     private final Set<String> photos = new LinkedHashSet<>();
     private final Set<String> badPhotos = new HashSet<>();
+    private final Map<String, Attachment> attachments = new LinkedHashMap<>();
     private final Map<String, byte[]> records = new LinkedHashMap<>();
     private Path photoFolder;
+    private Path attachmentFolder;
     private int versions;
 
     private HistoryRecords(Path directory) {
@@ -44,14 +46,14 @@ final class HistoryRecords {
         try (DirectoryStream<Path> roots = Files.newDirectoryStream(directory)) {
             for (Path child : roots) {
                 String name = candidateName(child);
-                if (!name.equals("entries") && !name.equals("photos")) {
+                if (!name.equals("entries") && !isDependencyFolder(name)) {
                     boolean isFolder = Files.isDirectory(child, LinkOption.NOFOLLOW_LINKS);
                     if (isFolder && name.equals("revisits")) {
                         result.collectMisplacedRecords(child);
                     } else if (isFolder && entryId(child) != null) {
                         // Count records in a misplaced entry folder without trusting its ID.
                         result.checkEntry(child, null);
-                    } else if (!isFolder && (hasRecordExtension(name) || hasPhotoKey(child))) {
+                    } else if (!isFolder && (hasRecordExtension(name) || hasDependencyName(child))) {
                         result.candidates.add(child);
                     }
                     continue;
@@ -61,12 +63,16 @@ final class HistoryRecords {
                 }
                 if (name.equals("entries")) {
                     entryFolders.add(child);
-                } else if (child.getFileName().toString().equals("photos")) {
-                    result.photoFolder = child;
-                    result.collectPhotoFolder(child, result.photoFiles);
+                } else if (child.getFileName().toString().equals(name)) {
+                    if (name.equals("photos")) {
+                        result.photoFolder = child;
+                    } else {
+                        result.attachmentFolder = child;
+                    }
+                    result.collectDependencies(child, result.dependencyFiles);
                 } else {
-                    // Misplaced photos count as omissions but cannot satisfy a version's photo reference.
-                    result.collectPhotoFolder(child, result.candidates);
+                    // A misplaced file cannot satisfy a version's dependency.
+                    result.collectDependencies(child, result.candidates);
                 }
             }
         }
@@ -88,7 +94,7 @@ final class HistoryRecords {
                         throw new IOException("Unexpected link in the journal.");
                     }
                     checkEntry(child, canonical ? entryId(child) : null);
-                } else if (hasRecordExtension(candidateName(child)) || hasPhotoKey(child)) {
+                } else if (hasRecordExtension(candidateName(child)) || hasDependencyName(child)) {
                     candidates.add(child);
                 }
             }
@@ -125,7 +131,7 @@ final class HistoryRecords {
                     revisitFolders.add(file);
                     continue;
                 }
-                if (!hasRecordExtension(name) && !isMisplacedEntryPhoto(file, id)) {
+                if (!hasRecordExtension(name) && !isMisplacedDependency(file, id)) {
                     checkNestedFolder(file, id);
                     continue;
                 }
@@ -152,10 +158,10 @@ final class HistoryRecords {
             try {
                 record = readRecord(folder.resolve(number + ".rev"));
                 revision = Journal.read(id, number, record, decoder);
+                if (!checkDependencies(revision)) {
+                    break;
+                }
             } catch (EOFException | CharacterCodingException | Journal.InvalidRecordException damaged) {
-                break;
-            }
-            if (revision.hasPhoto() ? !checkPhoto(revision.photoKey()) : !Journal.hasStoredText(revision.text())) {
                 break;
             }
             records.put(prefix + number + ".rev", record.checksum());
@@ -168,9 +174,8 @@ final class HistoryRecords {
         }
     }
 
-    private static boolean isMisplacedEntryPhoto(Path file, UUID entryId) {
-        // Photos alongside versions or reflections and in entries/photos count only as omitted files.
-        return hasPhotoKey(file) && (entryId != null || candidateName(file.getParent()).equals("photos"));
+    private static boolean isMisplacedDependency(Path file, UUID entryId) {
+        return hasDependencyName(file) && (entryId != null || isDependencyFolder(candidateName(file.getParent())));
     }
 
     private void checkNestedFolder(Path folder, UUID enclosingId) throws IOException {
@@ -179,7 +184,7 @@ final class HistoryRecords {
         }
         if (enclosingId != null) {
             String name = candidateName(folder);
-            if (name.equals("photos")) {
+            if (isDependencyFolder(name)) {
                 collectMisplacedRecords(folder);
             } else if (name.equals("entries") || entryId(folder) != null) {
                 checkEntry(folder, null);
@@ -190,13 +195,13 @@ final class HistoryRecords {
         }
     }
 
-    // Count misplaced files without assigning them to an entry or using them as photo sources.
+    // Count misplaced files without assigning them to an entry.
     private void collectMisplacedRecords(Path folder) throws IOException {
         String name = candidateName(folder);
         boolean topLevelRevisits = name.equals("revisits") && directory.relativize(folder).getNameCount() == 1;
         try (DirectoryStream<Path> files = Files.newDirectoryStream(folder)) {
             for (Path file : files) {
-                if (hasRecordExtension(candidateName(file)) || (name.equals("photos") && hasPhotoKey(file))) {
+                if (hasRecordExtension(candidateName(file)) || (isDependencyFolder(name) && hasDependencyName(file))) {
                     candidates.add(file);
                 } else if (topLevelRevisits && Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)
                         && entryId(file) != null) {
@@ -218,7 +223,7 @@ final class HistoryRecords {
                     collectMisplacedRecords(file);
                     continue;
                 }
-                if (!hasRecordExtension(name) && !isMisplacedEntryPhoto(file, id)) {
+                if (!hasRecordExtension(name) && !isMisplacedDependency(file, id)) {
                     checkNestedFolder(file, id);
                     continue;
                 }
@@ -257,6 +262,28 @@ final class HistoryRecords {
         return record;
     }
 
+    private boolean checkDependencies(Revision revision) throws IOException {
+        Attachment attachment = revision.attachment();
+        if (attachment == null && !revision.hasPhoto()) {
+            return Journal.hasStoredText(revision.text());
+        }
+        String path = attachment == null ? null : "attachments/" + attachment.fileName();
+        if (attachment != null && !attachments.containsKey(path)) {
+            if (attachmentFolder == null) {
+                return false;
+            }
+            TextFile.load(attachmentFolder, attachment);
+        }
+        // Only retain dependencies once all files needed by this version have passed their checks.
+        if (revision.hasPhoto() && !checkPhoto(revision.photoKey())) {
+            return false;
+        }
+        if (attachment != null) {
+            attachments.put(path, attachment);
+        }
+        return true;
+    }
+
     private boolean checkPhoto(String key) throws IOException {
         String name = "photos/" + key;
         if (photos.contains(name)) {
@@ -275,8 +302,9 @@ final class HistoryRecords {
     }
 
     List<String> files() {
-        // Install photos before versions, and each version before its reflections.
+        // Install dependencies before versions, and each version before its reflections.
         List<String> files = new ArrayList<>(photos);
+        files.addAll(attachments.keySet());
         files.addAll(records.keySet());
         return files;
     }
@@ -285,6 +313,8 @@ final class HistoryRecords {
         Path file = directory.resolve(name);
         if (photos.contains(name)) {
             Files.copy(file, output);
+        } else if (attachments.containsKey(name)) {
+            output.write(TextFile.load(attachmentFolder, attachments.get(name)).bytes());
         } else {
             verifiedRecord(name, file).copyTo(output);
         }
@@ -305,28 +335,35 @@ final class HistoryRecords {
             return report(omitted, false, null);
         }
 
-        // A broken version can leave photos that no retained version references.
-        List<Path> files = new ArrayList<>(photoFiles);
+        // A broken version can leave files that no retained version references.
+        List<Path> files = new ArrayList<>(dependencyFiles);
         files.addAll(candidates);
-        omitted = files.size() - records.size() - photos.size();
+        omitted = files.size() - records.size() - photos.size() - attachments.size();
         return report(omitted, false, fingerprint(files));
     }
 
-    private static boolean hasPhotoKey(Path file) {
-        return Journal.PHOTO_KEY.matcher(file.getFileName().toString()).matches();
+    private static boolean hasDependencyName(Path file) {
+        String name = file.getFileName().toString();
+        return Journal.PHOTO_KEY.matcher(name).matches() || Attachment.FILE_NAME.matcher(name).matches();
+    }
+
+    private static boolean isDependencyFolder(String name) {
+        return name.equals("photos") || name.equals("attachments");
     }
 
     // Misplaced versions and reflections signal damage even when all referenced photos are intact.
-    private void collectPhotoFolder(Path folder, List<Path> files) throws IOException {
+    private void collectDependencies(Path folder, List<Path> files) throws IOException {
         try (DirectoryStream<Path> children = Files.newDirectoryStream(folder)) {
             for (Path file : children) {
                 String name = candidateName(file);
                 boolean isFolder = Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS);
-                if (isFolder && (name.equals("photos") || name.equals("revisits"))) {
+                if (isFolder && (isDependencyFolder(name) || name.equals("revisits"))) {
                     collectMisplacedRecords(file);
                 } else if (isFolder && (name.equals("entries") || entryId(file) != null)) {
                     checkEntry(file, null);
-                } else if (hasRecordExtension(name)) {
+                } else if (hasRecordExtension(name)
+                        || (candidateName(folder).equals("photos") && Attachment.FILE_NAME.matcher(name).matches())
+                        || (candidateName(folder).equals("attachments") && Journal.PHOTO_KEY.matcher(name).matches())) {
                     candidates.add(file);
                 } else if (HistoryBackup.isRecordCandidate(folder.getFileName() + "/" + file.getFileName())) {
                     files.add(file);
@@ -355,7 +392,7 @@ final class HistoryRecords {
 
     HistoryReport importReport(int expected, int archived, String fingerprint) {
         // Count missing files when the ZIP is short and rejected extras when it is larger.
-        int omitted = Math.max(expected, archived) - photos.size() - records.size();
+        int omitted = Math.max(expected, archived) - photos.size() - attachments.size() - records.size();
         return report(omitted, archived < expected, fingerprint);
     }
 
@@ -366,6 +403,7 @@ final class HistoryRecords {
         } else if (omitted > 0) {
             status = HistoryReport.Status.DAMAGED;
         }
-        return new HistoryReport(status, versions, records.size() - versions, photos.size(), omitted, fingerprint);
+        return new HistoryReport(status, versions, records.size() - versions, photos.size(), attachments.size(),
+                omitted, fingerprint);
     }
 }

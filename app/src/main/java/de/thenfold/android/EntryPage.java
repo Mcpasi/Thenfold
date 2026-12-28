@@ -44,6 +44,9 @@ final class EntryPage extends ScrollView {
             text.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16));
             ui.add(content, text, 16);
         }
+        if (latest.attachment() != null) {
+            ui.add(content, TextFilePreview.button(ui, latest.attachment(), () -> session.previewTextFile(latest)), 16);
+        }
         addView(content, new LayoutParams(MATCH_PARENT, WRAP_CONTENT));
 
         // Reopening an entry or saving a new version replaces the revision object.

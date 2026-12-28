@@ -18,6 +18,7 @@ import android.widget.TextView;
 
 import de.thenfold.core.ChronicleDiff;
 import de.thenfold.core.PhotoChange;
+import de.thenfold.core.TextFileDiff;
 
 import java.time.LocalDate;
 import java.util.Collections;
@@ -133,11 +134,15 @@ final class ChronicleDiffPage extends ListView {
         addCount(stats, R.plurals.diff_thoughts, result.thoughtChanges(), R.drawable.ic_write);
         addCount(stats, R.plurals.diff_reflections, result.reflections(), R.drawable.ic_reflect);
         addCount(stats, R.plurals.diff_photos, result.photoChanges(), R.drawable.ic_photo);
+        if (result.textFileChanges() > 0) {
+            addCount(stats, R.plurals.diff_text_files, result.textFileChanges(), R.drawable.ic_text_file);
+        }
         ui.add(header, stats, 10);
         if (result.changes().isEmpty()) {
             ui.add(header, ui.text(ui.string(R.string.diff_empty), 16, ui.muted), 18);
         } else {
-            int heading = result.thoughtChanges() == 0 ? R.string.diff_details : R.string.diff_changed_thoughts;
+            int heading = result.thoughtChanges() == 0 || result.textFileChanges() > 0
+                    ? R.string.diff_details : R.string.diff_changed_thoughts;
             TextView title = ui.heading(ui.string(heading), 23);
             title.setPadding(0, 0, 0, ui.dp(10));
             ui.add(header, title, 20);
@@ -193,6 +198,8 @@ final class ChronicleDiffPage extends ListView {
         private final TextView source;
         private final TextView text;
         private final TextView photo;
+        private final TextView fileCaption;
+        private final TextView fileText;
 
         ChangeRow() {
             super(ui.context);
@@ -207,10 +214,17 @@ final class ChronicleDiffPage extends ListView {
             text = ui.text("", 17, ui.ink);
             text.setLineSpacing(ui.dp(5), 1f);
             photo = ui.label("");
+            fileCaption = ui.label("");
+            fileCaption.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_text_file, 0, 0, 0);
+            fileCaption.setCompoundDrawablePadding(ui.dp(6));
+            fileText = ui.text("", 17, ui.ink);
+            fileText.setLineSpacing(ui.dp(5), 1f);
             ui.add(card, date, 0);
             ui.add(card, source, 3);
             ui.add(card, text, 10);
             ui.add(card, photo, 8);
+            ui.add(card, fileCaption, 12);
+            ui.add(card, fileText, 6);
             ui.add(this, card, 0);
         }
 
@@ -229,6 +243,12 @@ final class ChronicleDiffPage extends ListView {
             DiffDisplay.showText(ui, text, change.textDiff());
             photo.setVisibility(change.photoChange() == PhotoChange.NONE ? GONE : VISIBLE);
             photo.setText(DiffDisplay.photoCaption(change.photoChange()));
+            TextFileDiff file = change.textFileDiff();
+            boolean changed = file.kind() != TextFileDiff.Kind.NONE;
+            fileCaption.setVisibility(changed ? VISIBLE : GONE);
+            fileCaption.setText(changed ? DiffDisplay.fileCaption(ui, file) : "");
+            fileText.setVisibility(file.parts().isEmpty() ? GONE : VISIBLE);
+            DiffDisplay.showText(ui, fileText, file.parts());
         }
     }
 }

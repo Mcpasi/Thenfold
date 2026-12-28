@@ -31,6 +31,122 @@ final class HistoryRepairTests {
     private static final UUID OTHER = UUID.randomUUID();
     private static final String ENTRY = "entries/" + FIRST + "/";
 
+    static void textFileBackup(Path root) throws IOException {
+        Journal source = new Journal(root.resolve("source"), CLOCK);
+        Journal target = new Journal(root.resolve("target"), CLOCK);
+        TextFile notes = TextFileTests.file("déjà.TXT", "\uFEFFHello\r\nWorld 👋\n");
+        source.save(FIRST, 0, "Original", PhotoEdit.KEEP);
+        Revision attached = source.save(FIRST, 1, "Original", PhotoEdit.replace(input(PHOTO)),
+                AttachmentEdit.replace(notes));
+        source.saveRevisit(FIRST, 2, UUID.randomUUID(), "Still true");
+        source.save(FIRST, 2, "Updated", PhotoEdit.KEEP);
+        source.save(OTHER, 0, "", PhotoEdit.KEEP, AttachmentEdit.replace(notes));
+        source.save(OTHER, 1, "", PhotoEdit.KEEP, TextFileTests.attach("empty.txt", ""));
+        byte[] zip = export(source);
+        String path = "attachments/" + attached.attachment().fileName();
+        Map<String, byte[]> files = unpack(zip);
+        assert Arrays.equals(files.get(path), notes.bytes());
+        assert files.size() == 10 : "The backup must store each distinct attachment once.";
+        for (HistoryReport report : Arrays.asList(source.inspectExport(), target.inspectHistory(input(zip)),
+                target.importHistory(input(zip)), target.importHistory(input(zip)), target.inspectExport())) {
+            assert report.status() == HistoryReport.Status.COMPLETE;
+            assert report.attachments() == 2 && report.photos() == 1;
+            assert report.versions() == 5 && report.reflections() == 1;
+        }
+        assert target.history(FIRST).get(0).attachment() == null;
+        Revision restored = target.history(FIRST).get(2);
+        assert restored.attachment().name().equals("déjà.TXT");
+        assert Arrays.equals(target.readTextFile(restored).bytes(), notes.bytes());
+        assert target.readTextFile(target.history(OTHER).get(1)).text().isEmpty();
+        assert target.revisits(FIRST).get(0).revisionNumber() == 2;
+        Journal conflict = new Journal(root.resolve("conflict"), CLOCK);
+        Files.write(root.resolve("conflict").resolve(path), new byte[] {1});
+        try {
+            conflict.importHistory(input(zip));
+            throw new AssertionError("A conflicting TXT file was overwritten.");
+        } catch (Journal.HistoryConflictException expected) {
+            assert conflict.latestEntries().isEmpty();
+            assert Files.notExists(conflict.photoPath(attached));
+        }
+    }
+
+    static void textFileRepair(Path root) throws IOException {
+        Journal source = new Journal(root.resolve("source"), CLOCK);
+        Journal target = new Journal(root.resolve("target"), CLOCK);
+        source.save(FIRST, 0, "", PhotoEdit.KEEP, TextFileTests.attach("notes.txt", "Intact"));
+        Revision lost = source.save(FIRST, 1, "", PhotoEdit.replace(input(PHOTO)),
+                TextFileTests.attach("notes.txt", "Updated"));
+        source.saveRevisit(FIRST, 2, UUID.randomUUID(), "On the missing version");
+        source.save(FIRST, 2, "After the gap", PhotoEdit.REMOVE, AttachmentEdit.REMOVE);
+        String path = "attachments/" + lost.attachment().fileName();
+        Map<String, byte[]> files = unpack(export(source));
+        files.remove(path);
+        byte[] missing = pack(files);
+        HistoryReport incomplete = rejectedImport(target, missing);
+        assert incomplete.status() == HistoryReport.Status.UNSAFE && incomplete.canRepair();
+        assert incomplete.versions() == 1 && incomplete.excludedFiles() == 5;
+        files.put(path, new byte[] {'a'});
+        byte[] damaged = pack(files);
+        HistoryReport report = rejectedImport(target, damaged);
+        assert report.status() == HistoryReport.Status.DAMAGED && report.canRepair();
+        assert report.attachments() == 1 && report.versions() == 1 && report.excludedFiles() == 5;
+        assert report.photos() == 0 && report.reflections() == 0;
+        assert target.latestEntries().isEmpty();
+        target.importHistory(input(repair(target, damaged, report)));
+        assert target.history(FIRST).size() == 1 && target.revisits(FIRST).isEmpty();
+        assert target.readTextFile(target.history(FIRST).get(0)).text().equals("Intact");
+
+        Files.write(root.resolve("source").resolve(path), new byte[] {'x'});
+        HistoryReport local = source.inspectExport();
+        assert local.canRepair() && local.attachments() == 1 && local.photos() == 0 && local.excludedFiles() == 5;
+        Files.write(root.resolve("source").resolve(path), new byte[] {'y'});
+        rejectExportRepair(source, local.fingerprint());
+        ByteArrayOutputStream copy = new ByteArrayOutputStream();
+        source.repairExport(source.inspectExport().fingerprint(), copy);
+        assert target.importHistory(input(copy.toByteArray())).versions() == 1;
+        assert source.history(FIRST).size() == 3;
+    }
+
+    static void invalidTextFiles(Path root) throws IOException {
+        Journal source = new Journal(root.resolve("source"), CLOCK);
+        Journal target = new Journal(root.resolve("target"), CLOCK);
+        source.save(FIRST, 0, "Intact", PhotoEdit.KEEP);
+        Revision attached = source.save(FIRST, 1, "Edited", PhotoEdit.KEEP, TextFileTests.attach("notes.txt", "OK"));
+        String path = "attachments/" + attached.attachment().fileName();
+        Map<String, byte[]> files = unpack(export(source));
+        byte[] original = files.remove(path);
+        files.put("attachments/../outside.txt", original);
+        assert !rejectedImport(target, pack(files)).canRepair();
+        assert Files.notExists(root.resolve("target/outside.txt"));
+        files.remove("attachments/../outside.txt");
+        files.put(path, new byte[TextFile.MAX_BYTES + 1]);
+        assert rejectedImport(target, pack(files)).versions() == 1;
+
+        // Make a matching key for malformed UTF-8 so the encoding check must catch it on its own.
+        byte[] invalid = {(byte) 0xc3};
+        String key = Sha256.of(Files.write(root.resolve("invalid.txt"), invalid)) + ".txt";
+        files.remove(path);
+        files.put("attachments/" + key, invalid);
+        String version = ENTRY + "2.rev";
+        byte[] record = files.get(version);
+        ByteBuffer fields = ByteBuffer.wrap(record);
+        fields.position(Integer.BYTES + Long.BYTES + Short.BYTES); // Signature, date and empty photo key.
+        int nameLength = fields.getShort();
+        int nameStart = fields.position();
+        fields.position(nameStart + nameLength + Short.BYTES);
+        fields.put(key.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        files.put(MANIFEST, legacyManifest(files.size() - 1));
+        HistoryReport malformed = rejectedImport(target, pack(files));
+        assert malformed.versions() == 1 && malformed.attachments() == 0;
+        files.remove("attachments/" + key);
+        files.put(path, original);
+        fields.position(nameStart + nameLength + Short.BYTES);
+        fields.put(attached.attachment().fileName().getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        record[nameStart] = '/';
+        assert rejectedImport(target, pack(files)).versions() == 1;
+        assert target.latestEntries().isEmpty();
+    }
+
     static void completeReports(Path root) throws IOException {
         Journal source = new Journal(root.resolve("source"), CLOCK);
         Journal target = new Journal(root.resolve("target"), CLOCK);

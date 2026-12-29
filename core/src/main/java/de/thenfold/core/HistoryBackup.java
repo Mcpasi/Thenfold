@@ -67,6 +67,8 @@ final class HistoryBackup implements AutoCloseable {
                     + "|entries/" + ENTRY_RECORD_FOLDER + "(?i:entries/)?" + MISPLACED_ENTRY_RECORD
                     + "|(?i:photos)/(?:" + NAME_PART + "|" + RECORD_FILE + ")"
                     + "|(?i:attachments)/(?:" + NAME_PART + "\\.(?i:txt)|" + RECORD_FILE + ")"
+                    // A cut-off .txt suffix is recognizable only after a complete content hash.
+                    + "|attachments/[0-9a-f]{64}\\.(?:t|tx)?"
                     + "|(?:(?i:entries|photos|attachments)/|entries/" + ENTRY_RECORD_FOLDER + ")(?i:photos|attachments)/"
                     + "(?:" + PHOTO_NAME + "|" + ATTACHMENT_NAME + "|" + RECORD_FILE + ")"
                     + "|(?:" + ENTRY_DIRECTORY + "|photos/|attachments/)?(?:" + PHOTO_NAME + "|" + ATTACHMENT_NAME + ")"

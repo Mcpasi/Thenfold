@@ -107,6 +107,43 @@ final class HistoryRepairTests {
         assert source.history(FIRST).size() == 3;
     }
 
+    static void truncatedTextFileExtension(Path root) throws IOException {
+        for (int cut = 1; cut < TextFile.SUFFIX.length(); cut++) {
+            truncatedTextFileExtension(root.resolve("cut-" + cut), cut);
+        }
+    }
+
+    private static void truncatedTextFileExtension(Path root, int cut) throws IOException {
+        Path journal = root.resolve("source");
+        Journal source = new Journal(journal, CLOCK);
+        Journal target = new Journal(root.resolve("target"), CLOCK);
+        source.save(FIRST, 0, "", PhotoEdit.KEEP, TextFileTests.attach("notes.txt", "Intact"));
+        Revision lost = source.save(FIRST, 1, "", PhotoEdit.KEEP, TextFileTests.attach("notes.txt", "Updated"));
+        Map<String, byte[]> files = unpack(export(source));
+        String path = "attachments/" + lost.attachment().fileName();
+        String truncated = path.substring(0, path.length() - cut);
+        files.put(truncated, files.remove(path));
+        byte[] damaged = pack(files);
+
+        HistoryReport archived = rejectedImport(target, damaged);
+        Path moved = Files.move(journal.resolve(path), journal.resolve(truncated));
+        HistoryReport local = rejectedExport(source);
+        for (HistoryReport report : Arrays.asList(archived, local)) {
+            assert report.status() == HistoryReport.Status.DAMAGED && report.canRepair()
+                    : "A truncated .txt extension blocked recovery of the intact version: " + truncated;
+            assert report.versions() == 1 && report.attachments() == 1;
+            assert report.excludedFiles() == 2 : "Count both the misnamed TXT file and its version.";
+        }
+        target.importHistory(input(repair(target, damaged, archived)));
+        assert target.history(FIRST).size() == 1;
+        assert target.readTextFile(target.history(FIRST).get(0)).text().equals("Intact");
+
+        Files.write(moved, new byte[] {1});
+        rejectExportRepair(source, local.fingerprint());
+        files.put(MANIFEST, legacyManifest(files.size() - 1));
+        assertUnsafe(target, pack(files));
+    }
+
     static void invalidTextFiles(Path root) throws IOException {
         Journal source = new Journal(root.resolve("source"), CLOCK);
         Journal target = new Journal(root.resolve("target"), CLOCK);
@@ -843,6 +880,7 @@ final class HistoryRepairTests {
                 "entries/entries/subfolder/1.rev", "entries/entries/" + FIRST + "/notes.txt",
                 "entries/photos/", "entries/photos/unrelated", "entries/photos/notes.txt",
                 photoKey.substring(1), "entries/" + photoKey + "0", "unrelated/" + photoKey,
+                "attachments/notes.tx", "attachments/" + photoKey + ".tmp", "attachments/../" + photoKey + ".tx",
                 "revisits/", "revisits/notes.txt", "revisits/subfolder/1.rev",
                 "revisits/" + FIRST + "/", "revisits/" + FIRST + "/notes.txt",
                 "unrelated/1.rev", FIRST + "/notes.txt"}) {

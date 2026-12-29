@@ -167,6 +167,8 @@ public final class CoreTests {
                 () -> withJournal(HistoryRepairTests::textFileBackup));
         run("Repair isolates missing or damaged TXT files and keeps only verified dependencies",
                 () -> withJournal(HistoryRepairTests::textFileRepair));
+        run("A truncated TXT extension leaves earlier versions and their attachments available for repair",
+                () -> withJournal(HistoryRepairTests::truncatedTextFileExtension));
         run("Import rejects invalid TXT paths, names, sizes and UTF-8 even with a matching file key",
                 () -> withJournal(HistoryRepairTests::invalidTextFiles));
         run("Repacked backups with directory entries in the ZIP can be restored",

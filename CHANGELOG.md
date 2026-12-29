@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.0.19-alpha.2
+## 0.0.19-alpha.4
 
 ### Added on Android
 

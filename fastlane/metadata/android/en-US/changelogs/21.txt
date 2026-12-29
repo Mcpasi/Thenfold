@@ -1,7 +1,7 @@
 Added on Android
 
 - Attach a TXT file to an entry and tap its name to read it or save a copy. Replace or remove it in a later version and compare the files in History. Chronicle Diff shows file changes and includes them in the word totals. History ZIPs now include TXT attachments on export and restore them on import.
-- You can now select “France” in the settings section
+- You can now select “French” in the settings section
 
 For complete changes, read the changelog.
 https://github.com/Mcpasi/Thenfold/blob/main/CHANGELOG.md

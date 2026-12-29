@@ -181,8 +181,37 @@ public final class TextDiff {
                     : compareSubsequence(after, before, Kind.REMOVED, parts);
         }
 
+        List<Edit> path = sparseEdits(before, after);
+        if (path == null) {
+            return false;
+        }
+        // A shortest path can match punctuation at the expense of an unchanged word.
+        // Matching words first can only help if the path both removes and adds the same word.
+        if (removesAndAddsWord(path) && compareSharedWords(before, after, parts)) {
+            return true;
+        }
+        for (Edit edit : path) {
+            parts.add(edit.kind, edit.token);
+            parts.add(Kind.UNCHANGED, edit.unchanged, 0, edit.unchanged.size());
+        }
+        return true;
+    }
+
+    private static boolean removesAndAddsWord(List<Edit> path) {
+        Set<String> removed = new HashSet<>();
+        for (Edit edit : path) {
+            if (edit.kind == Kind.REMOVED) {
+                removed.add(edit.token);
+            }
+        }
+        return path.stream().anyMatch(edit -> edit.kind == Kind.ADDED
+                && removed.contains(edit.token) && wordCount(edit.token) > 0);
+    }
+
+    private static List<Edit> sparseEdits(List<String> before, List<String> after) {
+        int oldLength = before.size();
+        int newLength = after.size();
         // Myers' diff tracks how far each combination of additions and removals can reach.
-        // Bound the search before switching to word matching for extensive edits.
         List<int[]> reaches = new ArrayList<>();
         reaches.add(new int[]{0}); // The common prefix has already been removed.
         for (int edits = 1; edits <= MAX_SPARSE_EDITS; edits++) {
@@ -198,19 +227,13 @@ public final class TextDiff {
                 }
                 current[removals] = oldEnd;
                 if (oldEnd == oldLength && newEnd == newLength) {
-                    // A shortest edit path can match a run of punctuation at the expense of a word.
-                    // If the words are identical in order, keep them and compare the gaps separately.
-                    if (removals > 0 && removals < edits
-                            && compareIgnoring(before, after, token -> wordCount(token) == 0, null)
-                            && compareSharedWords(before, after, parts)) {
-                        return true;
-                    }
-                    appendEditPath(before, after, reaches, edits, removals, parts);
-                    return true;
+                    List<Edit> path = new ArrayList<>(edits);
+                    appendEditPath(before, after, reaches, edits, removals, path);
+                    return path;
                 }
             }
         }
-        return false;
+        return null;
     }
 
     private static boolean compareSharedWords(List<String> before, List<String> after, Parts parts) {
@@ -269,6 +292,17 @@ public final class TextDiff {
         }
         if (shorter.size() == 1) {
             return;
+        }
+        // A few changes to repeated words can leave a long middle on both sides.
+        // Reuse the bounded search before resorting to quadratic word matching.
+        if ((long) longer.size() * shorter.size() > MAX_MATRIX_CELLS) {
+            List<Edit> path = sparseEdits(longer, shorter);
+            if (path != null) {
+                for (Edit edit : path) {
+                    matches.addAll(edit.unchanged);
+                }
+                return;
+            }
         }
         int middle = longer.size() / 2;
         List<String> left = longer.subList(0, middle);
@@ -364,7 +398,7 @@ public final class TextDiff {
     }
 
     private static void appendEditPath(List<String> before, List<String> after, List<int[]> reaches,
-                                       int edits, int removals, Parts parts) {
+                                       int edits, int removals, List<Edit> path) {
         if (edits == 0) {
             return;
         }
@@ -372,16 +406,28 @@ public final class TextDiff {
         boolean added = takesAddition(previous, removals);
         int previousRemovals = added ? removals : removals - 1;
         int oldEnd = previous[previousRemovals];
-        appendEditPath(before, after, reaches, edits - 1, previousRemovals, parts);
+        appendEditPath(before, after, reaches, edits - 1, previousRemovals, path);
+        int end = reaches.get(edits)[removals];
         if (added) {
             int previousAdditions = edits - 1 - previousRemovals;
             int newEnd = oldEnd - previousRemovals + previousAdditions;
-            parts.add(Kind.ADDED, after.get(newEnd));
+            path.add(new Edit(Kind.ADDED, after.get(newEnd), before.subList(oldEnd, end)));
         } else {
-            parts.add(Kind.REMOVED, before.get(oldEnd));
-            oldEnd++;
+            path.add(new Edit(Kind.REMOVED, before.get(oldEnd), before.subList(oldEnd + 1, end)));
         }
-        parts.add(Kind.UNCHANGED, before, oldEnd, reaches.get(edits)[removals]);
+    }
+
+    /** One insertion or deletion and the run of unchanged tokens that follows it. */
+    private static final class Edit {
+        final Kind kind;
+        final String token;
+        final List<String> unchanged;
+
+        Edit(Kind kind, String token, List<String> unchanged) {
+            this.kind = kind;
+            this.token = token;
+            this.unchanged = unchanged;
+        }
     }
 
     private static final class Parts {

@@ -44,6 +44,8 @@ public final class CoreTests {
                 () -> withJournal(TextFileTests::comparisons));
         run("Moving a divider in a long TXT file leaves the heading and word counts unchanged",
                 () -> withJournal(TextFileTests::movedDivider));
+        run("Moving a divider and editing a word in a long TXT file counts only the edited word",
+                () -> withJournal(TextFileTests::movedDividerWithWordEdit));
         run("History and Chronicle Diff flag damaged or missing TXT files after a rename",
                 () -> withJournal(TextFileTests::unreadableRenamedFile));
         run("History and Chronicle Diff flag unreadable TXT files when only the thought changed",

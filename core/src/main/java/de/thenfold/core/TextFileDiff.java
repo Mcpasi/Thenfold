@@ -38,11 +38,16 @@ public final class TextFileDiff {
         } else if (after == null) {
             kind = Kind.REMOVED;
         } else if (before.fileName().equals(after.fileName())) {
-            return new TextFileDiff(Kind.RENAMED, before, after, Collections.emptyList(), true);
+            kind = Kind.RENAMED;
         } else {
             kind = Kind.UPDATED;
         }
         try {
+            if (kind == Kind.RENAMED) {
+                // Both names point to the same stored copy. Verify it once.
+                journal.readTextFile(later);
+                return new TextFileDiff(kind, before, after, Collections.emptyList(), true);
+            }
             String oldText = before == null ? "" : journal.readTextFile(earlier).text();
             String newText = after == null ? "" : journal.readTextFile(later).text();
             return new TextFileDiff(kind, before, after, TextDiff.between(oldText, newText), true);

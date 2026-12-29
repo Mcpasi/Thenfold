@@ -42,6 +42,8 @@ public final class CoreTests {
         run("TXT attachments survive edits, restarts and historical views", () -> withJournal(TextFileTests::versions));
         run("History and Chronicle Diff compare TXT contents independently of captions",
                 () -> withJournal(TextFileTests::comparisons));
+        run("History and Chronicle Diff flag damaged or missing TXT files after a rename",
+                () -> withJournal(TextFileTests::unreadableRenamedFile));
         run("TXT files require safe names, valid UTF-8 and bounded input", () -> withJournal(TextFileTests::validation));
         run("A damaged TXT file leaves other changes readable and can be reselected",
                 () -> withJournal(TextFileTests::damagedFile));

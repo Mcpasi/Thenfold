@@ -7,6 +7,10 @@
 - Attach a TXT file to an entry and tap its name to read it or save a copy. Replace or remove it in a later version and compare the files in **History**. **Chronicle Diff** shows file changes and includes them in the word totals. History ZIPs now include TXT attachments on export and restore them on import.
 - You can now select “France” in the settings section
 
+### Fixed on Android
+
+- **History** and **Chronicle Diff** now warn you when a saved TXT file is missing or damaged, even if only its name changed between versions.
+
 ## 0.0.18-alpha.2
 
 ### Fixed

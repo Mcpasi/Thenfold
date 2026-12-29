@@ -87,6 +87,30 @@ final class TextFileTests {
         assert original.changes().get(0).textFileDiff().kind() == TextFileDiff.Kind.ADDED;
     }
 
+    static void unreadableRenamedFile(Path root) throws IOException {
+        UUID entry = UUID.randomUUID();
+        Journal before = on(root, DAY.minusDays(1));
+        Revision first = before.save(entry, 0, "", PhotoEdit.KEEP, attach("notes.txt", "Quiet morning"));
+        Journal journal = on(root, DAY);
+        Revision renamed = journal.save(entry, 1, "", PhotoEdit.KEEP, attach("today.txt", "Quiet morning"));
+        TextFileDiff intact = TextFileDiff.between(journal, first, renamed);
+        assert intact.kind() == TextFileDiff.Kind.RENAMED && intact.readable() && intact.parts().isEmpty();
+
+        Path attachment = root.resolve("attachments").resolve(renamed.attachment().fileName());
+        Files.write(attachment, "Sunny morning".getBytes(StandardCharsets.UTF_8));
+        TextFileDiff damaged = TextFileDiff.between(journal, first, renamed);
+        assert damaged.kind() == TextFileDiff.Kind.RENAMED;
+        assert !damaged.readable() : "History treated a damaged renamed TXT file as readable.";
+        assert damaged.parts().isEmpty();
+
+        Files.delete(attachment);
+        ChronicleDiff diff = journal.chronicleDiff(DAY, DAY, ZoneOffset.UTC);
+        TextFileDiff missing = diff.changes().get(0).textFileDiff();
+        assert missing.kind() == TextFileDiff.Kind.RENAMED;
+        assert !missing.readable() : "Chronicle Diff treated a missing renamed TXT file as readable.";
+        assert diff.textFileChanges() == 1 && diff.addedWords() == 0 && diff.removedWords() == 0;
+    }
+
     static void validation(Path root) throws IOException {
         byte[] limit = new byte[TextFile.MAX_BYTES];
         Arrays.fill(limit, (byte) 'a');

@@ -10,6 +10,7 @@
 ### Fixed on Android
 
 - **History** and **Chronicle Diff** now warn you when a saved TXT file is missing or damaged, even if only its name changed between versions.
+- When you edit only a thought or photo, **History** and **Chronicle Diff** now flag a missing or damaged TXT attachment without counting it as a file change.
 
 ## 0.0.18-alpha.2
 

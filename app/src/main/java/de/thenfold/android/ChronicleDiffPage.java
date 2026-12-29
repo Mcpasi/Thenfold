@@ -244,9 +244,9 @@ final class ChronicleDiffPage extends ListView {
             photo.setVisibility(change.photoChange() == PhotoChange.NONE ? GONE : VISIBLE);
             photo.setText(DiffDisplay.photoCaption(change.photoChange()));
             TextFileDiff file = change.textFileDiff();
-            boolean changed = file.kind() != TextFileDiff.Kind.NONE;
-            fileCaption.setVisibility(changed ? VISIBLE : GONE);
-            fileCaption.setText(changed ? DiffDisplay.fileCaption(ui, file) : "");
+            boolean showCaption = file.kind() != TextFileDiff.Kind.NONE || !file.readable();
+            fileCaption.setVisibility(showCaption ? VISIBLE : GONE);
+            fileCaption.setText(showCaption ? DiffDisplay.fileCaption(ui, file) : "");
             fileText.setVisibility(file.parts().isEmpty() ? GONE : VISIBLE);
             DiffDisplay.showText(ui, fileText, file.parts());
         }

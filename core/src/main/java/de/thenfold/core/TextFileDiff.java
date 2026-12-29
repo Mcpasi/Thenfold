@@ -3,7 +3,6 @@ package de.thenfold.core;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
 
 /** Compares the attachment slot across two versions, even when the file was renamed. */
 public final class TextFileDiff {
@@ -29,7 +28,7 @@ public final class TextFileDiff {
     public static TextFileDiff between(Journal journal, Revision earlier, Revision later) {
         Attachment before = earlier == null ? null : earlier.attachment();
         Attachment after = later.attachment();
-        if (Objects.equals(before, after)) {
+        if (before == null && after == null) {
             return NONE;
         }
         Kind kind;
@@ -38,15 +37,15 @@ public final class TextFileDiff {
         } else if (after == null) {
             kind = Kind.REMOVED;
         } else if (before.fileName().equals(after.fileName())) {
-            kind = Kind.RENAMED;
+            kind = before.name().equals(after.name()) ? Kind.NONE : Kind.RENAMED;
         } else {
             kind = Kind.UPDATED;
         }
         try {
-            if (kind == Kind.RENAMED) {
-                // Both names point to the same stored copy. Verify it once.
+            if (kind == Kind.NONE || kind == Kind.RENAMED) {
+                // Both versions point to the same stored copy. Verify it once.
                 journal.readTextFile(later);
-                return new TextFileDiff(kind, before, after, Collections.emptyList(), true);
+                return kind == Kind.NONE ? NONE : new TextFileDiff(kind, before, after, Collections.emptyList(), true);
             }
             String oldText = before == null ? "" : journal.readTextFile(earlier).text();
             String newText = after == null ? "" : journal.readTextFile(later).text();

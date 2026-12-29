@@ -87,7 +87,7 @@ final class DiffDisplay {
                         : ui.string(R.string.text_file_replaced, diff.before().name(), diff.after().name());
                 break;
             default:
-                return ui.string(R.string.text_file_unchanged);
+                return ui.string(diff.readable() ? R.string.text_file_unchanged : R.string.error_text_file_compare);
         }
         return diff.readable() ? caption : caption + "\n" + ui.string(R.string.error_text_file_compare);
     }

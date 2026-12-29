@@ -452,6 +452,23 @@ public final class ChronicleDiffPageTests extends Instrumentation {
             }
             return null;
         });
+
+        Revision previous = session.latest();
+        Revision edited = journal.save(previous.entryId(), previous.number(), "A thought", PhotoEdit.KEEP);
+        Files.move(directory.resolve("journal/attachments"), directory.resolve("missing"));
+        JournalSession.Comparison comparison = JournalSession.Comparison.between(journal, previous, edited);
+        LocalDate editDay = edited.recordedAt().atZone(ZoneId.systemDefault()).toLocalDate();
+        ChronicleDiffSelection missing = new ChronicleDiffSelection(editDay, editDay).compare(journal);
+        runAndWait(session, () -> {
+            JournalUi ui = new JournalUi(context);
+            String warning = ui.string(R.string.error_text_file_compare);
+            session.comparison = comparison;
+            require(new HistoryPage(ui, session), warning);
+            session.diffSelection = missing;
+            ChronicleDiffPage page = new ChronicleDiffPage(ui, session);
+            require(page.getAdapter().getView(1, null, page), warning);
+            return null;
+        });
     }
 
     private <T> T runAndWait(JournalSession session, Callable<T> action) throws Exception {

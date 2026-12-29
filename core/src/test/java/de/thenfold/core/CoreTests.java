@@ -44,6 +44,8 @@ public final class CoreTests {
                 () -> withJournal(TextFileTests::comparisons));
         run("History and Chronicle Diff flag damaged or missing TXT files after a rename",
                 () -> withJournal(TextFileTests::unreadableRenamedFile));
+        run("History and Chronicle Diff flag unreadable TXT files when only the thought changed",
+                () -> withJournal(TextFileTests::unreadableKeptFile));
         run("TXT files require safe names, valid UTF-8 and bounded input", () -> withJournal(TextFileTests::validation));
         run("A damaged TXT file leaves other changes readable and can be reselected",
                 () -> withJournal(TextFileTests::damagedFile));

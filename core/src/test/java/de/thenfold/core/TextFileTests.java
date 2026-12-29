@@ -111,6 +111,30 @@ final class TextFileTests {
         assert diff.textFileChanges() == 1 && diff.addedWords() == 0 && diff.removedWords() == 0;
     }
 
+    static void unreadableKeptFile(Path root) throws IOException {
+        UUID entry = UUID.randomUUID();
+        Journal before = on(root, DAY.minusDays(1));
+        Revision first = before.save(entry, 0, "Quiet morning", PhotoEdit.KEEP, attach("notes.txt", "Saved notes"));
+        Journal journal = on(root, DAY);
+        Revision edited = journal.save(entry, 1, "Bright morning", PhotoEdit.KEEP);
+        TextFileDiff intact = TextFileDiff.between(journal, first, edited);
+        assert intact.kind() == TextFileDiff.Kind.NONE && intact.readable() && intact.parts().isEmpty();
+
+        Path attachment = root.resolve("attachments").resolve(first.attachment().fileName());
+        Files.write(attachment, "Other notes".getBytes(StandardCharsets.UTF_8));
+        TextFileDiff damaged = TextFileDiff.between(journal, first, edited);
+        assert !damaged.readable() : "History treated a damaged TXT file as readable after a thought edit.";
+        assert damaged.kind() == TextFileDiff.Kind.NONE && damaged.parts().isEmpty();
+
+        Files.delete(attachment);
+        ChronicleDiff diff = journal.chronicleDiff(DAY, DAY, ZoneOffset.UTC);
+        TextFileDiff missing = diff.changes().get(0).textFileDiff();
+        assert !missing.readable() : "Chronicle Diff treated a missing TXT file as readable after a thought edit.";
+        assert missing.kind() == TextFileDiff.Kind.NONE && missing.parts().isEmpty();
+        assert diff.textFileChanges() == 0 && diff.thoughtChanges() == 1;
+        assert diff.addedWords() == 1 && diff.removedWords() == 1;
+    }
+
     static void validation(Path root) throws IOException {
         byte[] limit = new byte[TextFile.MAX_BYTES];
         Arrays.fill(limit, (byte) 'a');

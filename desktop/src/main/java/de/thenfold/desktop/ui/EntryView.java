@@ -117,6 +117,9 @@ final class EntryView extends JPanel {
             if (Journal.hasText(source.text())) {
                 text.prose(source.text());
             }
+            if (source.attachment() != null) {
+                text.note(t("attachment", source.attachment().name()));
+            }
             if (!replies.isEmpty()) {
                 text.heading("\n" + t("reflections", replies.size()));
                 for (Revisit reply : replies) {

@@ -16,6 +16,10 @@
 - **History** and **Chronicle Diff** now warn you when a saved TXT file is missing or damaged, even if only its name changed between versions.
 - When you edit only a thought or photo, **History** and **Chronicle Diff** now flag a missing or damaged TXT attachment without counting it as a file change.
 
+### Fixed on desktop
+
+- Entries with only a TXT attachment now show the filename in the sidebar and in the entry itself. Previously, they appeared as “Photo memory” and opened to a blank page.
+
 ## 0.0.18-alpha.2
 
 ### Fixed

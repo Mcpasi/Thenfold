@@ -292,8 +292,11 @@ final class Chronicle extends JPanel {
                     createEmptyBorder(space(13), space(selected ? 9 : 12), space(12), space(12))));
             date.setText(stamp(revision.recordedAt()) + "   ·   v" + revision.number());
             String text = revision.text().strip();
-            summary.setText(Journal.hasText(text) ? text.substring(0, Math.min(120, text.length()))
-                    .replace('\n', ' ').replace('\r', ' ') : t("photoEntry"));
+            if (Journal.hasText(text)) {
+                summary.setText(text.substring(0, Math.min(120, text.length())).replace('\n', ' ').replace('\r', ' '));
+            } else {
+                summary.setText(revision.attachment() == null ? t("photoEntry") : revision.attachment().name());
+            }
             photo.setVisible(revision.hasPhoto());
             return this;
         }

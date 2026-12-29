@@ -1,10 +1,14 @@
 package de.thenfold.desktop.ui;
 
+import de.thenfold.core.AttachmentEdit;
+import de.thenfold.core.Journal;
 import de.thenfold.core.PhotoEdit;
+import de.thenfold.core.TextFile;
 import de.thenfold.desktop.io.DesktopData;
 import de.thenfold.desktop.io.DisplaySettings;
 import de.thenfold.desktop.io.DisplaySettings.Language;
 import de.thenfold.desktop.io.DisplaySettings.Size;
+import de.thenfold.desktop.io.HistoryFiles;
 
 import javax.imageio.ImageIO;
 import javax.swing.*;
@@ -14,9 +18,12 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -134,6 +141,7 @@ public final class WindowTests {
                 await(() -> contains(frame, "A second thought"));
                 System.out.println("PASS: Password protection hides the journal until the user unlocks it.");
                 photos(data);
+                importedTextFile(data);
             } finally {
                 edt(() -> {
                     for (Window window : Window.getWindows()) {
@@ -158,7 +166,7 @@ public final class WindowTests {
             }
         }
         System.out.println("PASS: The startup lock screen uses the saved display settings.");
-        System.out.println("Window tests passed: 10");
+        System.out.println("Window tests passed: 11");
     }
 
     private static void rejectInvalidDates(JDialog asOf) throws Exception {
@@ -272,6 +280,37 @@ public final class WindowTests {
         click(editor, "cancel");
         await(() -> !editor.isShowing());
         System.out.println("PASS: Photos fill the screen and support zoom, dragging and reset.");
+    }
+
+    private static void importedTextFile(DesktopData data) throws Exception {
+        Journal source = new Journal(data.directory.resolve("source"), Clock.systemUTC());
+        UUID entry = UUID.randomUUID();
+        String name = "März.TXT";
+        String contents = "A quiet morning";
+        TextFile file = TextFile.read(name, new ByteArrayInputStream(contents.getBytes(StandardCharsets.UTF_8)));
+        source.save(entry, 0, "", PhotoEdit.KEEP, AttachmentEdit.replace(file));
+        Path archive = data.directory.resolve("history.zip");
+        HistoryFiles.writeNew(archive, source::exportHistory);
+        HistoryFiles.load(data.journal, archive);
+
+        edt(() -> {
+            find(frame, Chronicle.class, item -> true).reload(null, entry, 1);
+            frame.validate();
+            JList<?> entries = find(frame, JList.class, list -> list.getSelectedValue() != null);
+            String summary = selectedSummary(entries);
+            check(name.equals(summary), "Expected the TXT filename in the sidebar, got " + summary);
+            check(contains(frame, name), "The entry did not identify its TXT attachment.");
+            check(!contains(frame, contents), "The desktop entry exposed the contents of the TXT file.");
+            return null;
+        });
+        System.out.println("PASS: Imported TXT-only entries show the filename in the sidebar and the entry.");
+    }
+
+    private static <T> String selectedSummary(JList<T> list) {
+        Container row = (Container) list.getCellRenderer().getListCellRendererComponent(
+                list, list.getSelectedValue(), list.getSelectedIndex(), true, false);
+        BorderLayout layout = (BorderLayout) row.getLayout();
+        return ((JLabel) layout.getLayoutComponent(BorderLayout.CENTER)).getText();
     }
 
     private static JTextField search() {

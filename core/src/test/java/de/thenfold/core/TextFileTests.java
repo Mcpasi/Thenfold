@@ -87,6 +87,28 @@ final class TextFileTests {
         assert original.changes().get(0).textFileDiff().kind() == TextFileDiff.Kind.ADDED;
     }
 
+    static void movedDivider(Path root) throws IOException {
+        UUID entry = UUID.randomUUID();
+        String heading = "Saturday\n";
+        String divider = "--------\n";
+        String body = "We took the long way home today.\n".repeat(80);
+        on(root, DAY.minusDays(1)).save(entry, 0, "", PhotoEdit.KEEP,
+                attach("notes.txt", heading + divider + body));
+        Journal journal = on(root, DAY);
+        // The extra newline keeps the long body inside the comparison instead of a common suffix.
+        journal.save(entry, 1, "", PhotoEdit.KEEP, attach("notes.txt", divider + heading + body + "\n"));
+
+        ChronicleDiff diff = journal.chronicleDiff(DAY, DAY, ZoneOffset.UTC);
+        assert diff.textFileChanges() == 1 && diff.thoughtChanges() == 0;
+        assert diff.addedWords() == 0 && diff.removedWords() == 0
+                : "Expected no word changes after reformatting, got +" + diff.addedWords()
+                        + " and -" + diff.removedWords() + ".";
+        TextFileDiff file = diff.changes().get(0).textFileDiff();
+        assert text(file, TextDiff.Kind.UNCHANGED).equals(heading + body);
+        assert text(file, TextDiff.Kind.REMOVED).equals(divider);
+        assert text(file, TextDiff.Kind.ADDED).equals(divider + "\n");
+    }
+
     static void unreadableRenamedFile(Path root) throws IOException {
         UUID entry = UUID.randomUUID();
         Journal before = on(root, DAY.minusDays(1));

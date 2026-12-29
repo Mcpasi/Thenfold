@@ -10,6 +10,7 @@
 ### Fixed
 
 - A shortened `.txt` extension in a history ZIP with checksums no longer blocks **Repair a copy**. Thenfold skips the misnamed attachment and keeps earlier versions and other verified entries. Export now counts the omitted file and checks it for changes before repair.
+- When you only change the formatting of a long TXT file or entry, **History** and **Chronicle Diff** now leave unchanged words unmarked. Previously, moving a line of dashes could make a heading count as both added and removed.
 
 ### Fixed on Android
 

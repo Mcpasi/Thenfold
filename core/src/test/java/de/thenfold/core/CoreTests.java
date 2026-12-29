@@ -42,6 +42,8 @@ public final class CoreTests {
         run("TXT attachments survive edits, restarts and historical views", () -> withJournal(TextFileTests::versions));
         run("History and Chronicle Diff compare TXT contents independently of captions",
                 () -> withJournal(TextFileTests::comparisons));
+        run("Moving a divider in a long TXT file leaves the heading and word counts unchanged",
+                () -> withJournal(TextFileTests::movedDivider));
         run("History and Chronicle Diff flag damaged or missing TXT files after a rename",
                 () -> withJournal(TextFileTests::unreadableRenamedFile));
         run("History and Chronicle Diff flag unreadable TXT files when only the thought changed",

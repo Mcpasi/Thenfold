@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -28,6 +29,7 @@ public final class TextDiff {
                     + "|(" + WORD + ")|[ \\t]+|(?s:.)");
     private static final int MAX_MATRIX_CELLS = 1_000_000;
     private static final int MAX_SPARSE_EDITS = 64;
+    private static final Predicate<String> SPACING = token -> Character.isWhitespace(token.charAt(0));
 
     public enum Kind { UNCHANGED, REMOVED, ADDED }
 
@@ -124,8 +126,8 @@ public final class TextDiff {
                 return;
             }
             // Verify that only spacing changed before emitting any parts, so a failed match can fall back.
-            if (compareSpacingChanges(before, after, null)) {
-                compareSpacingChanges(before, after, parts);
+            if (compareIgnoring(before, after, SPACING, null)) {
+                compareIgnoring(before, after, SPACING, parts);
                 return;
             }
             if (compareSharedWords(before, after, parts)) {
@@ -196,6 +198,13 @@ public final class TextDiff {
                 }
                 current[removals] = oldEnd;
                 if (oldEnd == oldLength && newEnd == newLength) {
+                    // A shortest edit path can match a run of punctuation at the expense of a word.
+                    // If the words are identical in order, keep them and compare the gaps separately.
+                    if (removals > 0 && removals < edits
+                            && compareIgnoring(before, after, token -> wordCount(token) == 0, null)
+                            && compareSharedWords(before, after, parts)) {
+                        return true;
+                    }
                     appendEditPath(before, after, reaches, edits, removals, parts);
                     return true;
                 }
@@ -296,8 +305,7 @@ public final class TextDiff {
         return lengths;
     }
 
-    private static boolean compareSpacingChanges(List<String> before, List<String> after, Parts parts) {
-        // A run of spaces is one token, but each line break is a separate token.
+    private static boolean compareIgnoring(List<String> before, List<String> after, Predicate<String> skip, Parts parts) {
         int i = 0;
         int j = 0;
         while (i < before.size() || j < after.size()) {
@@ -307,10 +315,10 @@ public final class TextDiff {
                 kind = Kind.UNCHANGED;
                 token = before.get(i++);
                 j++;
-            } else if (i < before.size() && Character.isWhitespace(before.get(i).charAt(0))) {
+            } else if (i < before.size() && skip.test(before.get(i))) {
                 kind = Kind.REMOVED;
                 token = before.get(i++);
-            } else if (j < after.size() && Character.isWhitespace(after.get(j).charAt(0))) {
+            } else if (j < after.size() && skip.test(after.get(j))) {
                 kind = Kind.ADDED;
                 token = after.get(j++);
             } else {

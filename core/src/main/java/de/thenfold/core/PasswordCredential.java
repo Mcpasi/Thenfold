@@ -97,12 +97,13 @@ final class PasswordCredential {
         }
     }
 
-    private static byte[] derive(char[] password, byte[] salt) throws IOException {
+    /** Both the app credential and encrypted backup v1 use PBKDF2-HMAC-SHA256 with 600,000 iterations. */
+    static byte[] derive(char[] password, byte[] salt) throws IOException {
         PBEKeySpec specification = new PBEKeySpec(password, salt, ITERATIONS, HASH_BYTES * Byte.SIZE);
         try {
             return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(specification).getEncoded();
         } catch (GeneralSecurityException error) {
-            throw new IOException("Could not verify or store the app password.", error);
+            throw new IOException("Could not derive a key from the password.", error);
         } finally {
             specification.clearPassword();
         }

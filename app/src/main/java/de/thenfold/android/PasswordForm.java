@@ -16,20 +16,17 @@ import android.widget.TextView;
 
 import de.thenfold.core.AppLock;
 
+import java.util.Arrays;
 import java.util.function.Consumer;
 
 final class PasswordForm extends LinearLayout {
-    private final AppAccess access;
-    private final AppAccess.Action action;
     private final EditText current;
     private final EditText password;
     private final EditText confirmation;
     private final TextView error;
 
-    private PasswordForm(JournalUi ui, AppAccess access, AppAccess.Action action) {
+    private PasswordForm(JournalUi ui, int currentHint, boolean createsPassword) {
         super(ui.context);
-        this.access = access;
-        this.action = action;
         setOrientation(VERTICAL);
         setSaveFromParentEnabled(false);
         setImportantForAutofill(IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
@@ -37,9 +34,7 @@ final class PasswordForm extends LinearLayout {
             setImportantForContentCapture(IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
         }
 
-        boolean createsPassword = action == AppAccess.Action.ENABLE || action == AppAccess.Action.CHANGE;
-        current = action == AppAccess.Action.ENABLE ? null : field(ui,
-                action == AppAccess.Action.UNLOCK ? R.string.password : R.string.password_current, !createsPassword);
+        current = currentHint == 0 ? null : field(ui, currentHint, !createsPassword);
         if (current != null) {
             ui.add(this, current, 0);
         }
@@ -74,34 +69,84 @@ final class PasswordForm extends LinearLayout {
         TextView title = ui.heading(ui.string(R.string.unlock_thenfold), 26);
         title.setGravity(Gravity.CENTER);
         ui.add(panel, title, 16);
-        PasswordForm form = new PasswordForm(ui, access, AppAccess.Action.UNLOCK);
+        PasswordForm form = new PasswordForm(ui, R.string.password, false);
         ui.add(panel, form, 18);
         Button submit = ui.button(R.string.unlock, true, () -> { });
         ui.add(panel, submit, 12);
-        form.bind(submit, () -> { }, busy -> { });
+        form.bind(access, AppAccess.Action.UNLOCK, submit, () -> { }, busy -> { });
         return ui.scroll(content);
     }
 
     static void showSettingsDialog(JournalUi ui, AppAccess access, AppAccess.Action action, int title) {
-        PasswordForm form = new PasswordForm(ui, access, action);
-        LinearLayout content = ui.contentColumn();
-        ui.add(content, form, 0);
-        AlertDialog dialog = new AlertDialog.Builder(ui.context)
-                .setTitle(title)
-                .setView(ui.scroll(content))
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(title, null)
-                .create();
-        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        ui.showDialog(dialog);
-        form.bind(dialog.getButton(AlertDialog.BUTTON_POSITIVE), dialog::dismiss, busy -> {
+        PasswordForm form = new PasswordForm(ui, action == AppAccess.Action.ENABLE ? 0 : R.string.password_current,
+                action == AppAccess.Action.ENABLE || action == AppAccess.Action.CHANGE);
+        AlertDialog dialog = form.show(ui, title, 0, title);
+        form.bind(access, action, dialog.getButton(AlertDialog.BUTTON_POSITIVE), dialog::dismiss, busy -> {
             dialog.setCancelable(!busy);
             dialog.setCanceledOnTouchOutside(!busy);
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(!busy);
         });
     }
 
-    private void bind(Button submit, Runnable success, Consumer<Boolean> onBusy) {
+    static AlertDialog showBackupDialog(JournalUi ui, boolean create, int explanation, Consumer<char[]> proceed) {
+        PasswordForm form = new PasswordForm(ui, create ? 0 : R.string.backup_password, create);
+        AlertDialog dialog = form.show(ui, R.string.backup_password, explanation, R.string.backup_continue);
+        Button submit = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        submit.setFilterTouchesWhenObscured(true);
+        submit.setOnClickListener(view -> {
+            char[] value = form.backupPassword();
+            if (value != null) {
+                form.clearFields();
+                dialog.dismiss();
+                proceed.accept(value);
+            }
+        });
+        form.bindDone(submit);
+        return dialog;
+    }
+
+    private char[] backupPassword() {
+        if (current != null) {
+            if (current.length() == 0) {
+                setError(R.string.history_password_required);
+                return null;
+            }
+            return copy(current);
+        }
+        char[] value = copy(password);
+        char[] repeated = copy(confirmation);
+        boolean matches = Arrays.equals(value, repeated);
+        AppAccess.erase(repeated);
+        if (!AppLock.isValidNewPassword(value)) {
+            setError(R.string.password_error_invalid);
+        } else if (!matches) {
+            setError(R.string.password_error_mismatch);
+        } else {
+            return value;
+        }
+        AppAccess.erase(value);
+        return null;
+    }
+
+    private AlertDialog show(JournalUi ui, int title, int explanation, int action) {
+        LinearLayout content = ui.contentColumn();
+        if (explanation != 0) {
+            ui.add(content, ui.text(ui.string(explanation), 15, ui.ink), 0);
+        }
+        ui.add(content, this, explanation == 0 ? 0 : 10);
+        AlertDialog dialog = new AlertDialog.Builder(ui.context)
+                .setTitle(title)
+                .setView(ui.scroll(content))
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(action, null)
+                .create();
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        ui.showDialog(dialog);
+        return dialog;
+    }
+
+    private void bind(AppAccess access, AppAccess.Action action, Button submit, Runnable success,
+                      Consumer<Boolean> onBusy) {
         submit.setFilterTouchesWhenObscured(true);
         submit.setOnClickListener(view -> {
             setError(0);
@@ -120,6 +165,10 @@ final class PasswordForm extends LinearLayout {
                 setError(message);
             });
         });
+        bindDone(submit);
+    }
+
+    private void bindDone(Button submit) {
         EditText last = confirmation == null ? current : confirmation;
         last.setOnEditorActionListener((view, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_DONE) {
@@ -165,10 +214,14 @@ final class PasswordForm extends LinearLayout {
 
     @Override
     protected void onDetachedFromWindow() {
+        clearFields();
+        super.onDetachedFromWindow();
+    }
+
+    private void clearFields() {
         clear(current);
         clear(password);
         clear(confirmation);
-        super.onDetachedFromWindow();
     }
 
     private static void clear(EditText field) {
@@ -190,8 +243,9 @@ final class PasswordForm extends LinearLayout {
     private static EditText field(JournalUi ui, int hint, boolean last) {
         EditText field = new EditText(ui.context);
         field.setId(View.generateViewId());
-        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        // setSingleLine installs its own text transformation. Apply password masking last.
         field.setSingleLine();
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         field.setImeOptions((last ? EditorInfo.IME_ACTION_DONE : EditorInfo.IME_ACTION_NEXT)
                 | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         field.setSaveEnabled(false);

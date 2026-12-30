@@ -373,36 +373,49 @@ final class JournalSession {
         }, () -> historyTransfer = HistoryTransfer.failure(R.string.error_check_history));
     }
 
-    void exportHistory(Uri uri) {
-        historyWork(() -> HistoryTransfer.exportTo(context, journal(), uri), R.string.error_export_history);
+    void exportHistory(Uri uri, char[] password) {
+        historyWork(() -> HistoryTransfer.exportTo(context, journal(), uri, password), password,
+                R.string.error_export_history);
     }
 
     void importHistory(Uri uri) {
-        historyWork(() -> HistoryTransfer.importFrom(context, journal(), uri), R.string.error_import_history);
+        importHistory(uri, null);
     }
 
-    void repairHistory(HistoryTransfer.Repair request, Uri destination) {
-        historyWork(() -> HistoryTransfer.repair(context, journal(), request, destination),
+    void importHistory(Uri uri, char[] password) {
+        historyWork(() -> HistoryTransfer.importFrom(context, journal(), uri, password), password,
+                R.string.error_import_history);
+    }
+
+    void repairHistory(HistoryTransfer.Repair request, Uri destination, char[] password) {
+        historyWork(() -> HistoryTransfer.repair(context, journal(), request, destination, password), password,
                 request.source == null ? R.string.error_repair_export : R.string.error_repair_history);
     }
 
-    private void historyWork(JournalWork<HistoryTransfer> task, int errorMessage) {
+    private void historyWork(JournalWork<HistoryTransfer> task, char[] password, int errorMessage) {
         if (page != Page.SETTINGS) {
+            AppAccess.erase(password);
             return;
         }
         if (!ready && busy) {
             // The picker can return while a recreated activity is loading the chronicle.
-            pendingHistoryTransfer = () -> historyWork(task, errorMessage);
+            pendingHistoryTransfer = () -> historyWork(task, password, errorMessage);
             return;
         }
         if (busy) {
+            AppAccess.erase(password);
             return;
         }
         historyTransfer = null;
         LocalDate date = asOfDate;
         ZoneId zone = asOfZone;
         work(() -> {
-            HistoryTransfer result = task.run();
+            HistoryTransfer result;
+            try {
+                result = task.run();
+            } finally {
+                AppAccess.erase(password);
+            }
             if (result.message != R.string.history_imported) {
                 return () -> historyTransfer = result;
             }

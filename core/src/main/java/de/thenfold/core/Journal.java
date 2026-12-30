@@ -323,15 +323,25 @@ public final class Journal {
 
     /** Writes the complete history only after checking all dependencies. The caller owns the stream. */
     public HistoryReport exportHistory(OutputStream destination) throws IOException {
-        return writeHistory(destination, null, false);
+        return exportHistory(destination, null);
+    }
+
+    /** A null password selects the original ZIP format. The caller owns and clears the password. */
+    public HistoryReport exportHistory(OutputStream destination, char[] password) throws IOException {
+        return writeHistory(destination, null, false, password);
     }
 
     /** Saves the verified part of the reviewed journal without changing any local records. */
     public HistoryReport repairExport(String fingerprint, OutputStream destination) throws IOException {
-        return writeHistory(destination, fingerprint, true);
+        return repairExport(fingerprint, destination, null);
     }
 
-    private HistoryReport writeHistory(OutputStream destination, String fingerprint, boolean repair) throws IOException {
+    public HistoryReport repairExport(String fingerprint, OutputStream destination, char[] password) throws IOException {
+        return writeHistory(destination, fingerprint, true, password);
+    }
+
+    private HistoryReport writeHistory(OutputStream destination, String fingerprint, boolean repair,
+                                       char[] password) throws IOException {
         return withWriteLock(() -> {
             HistoryRecords records = HistoryRecords.inspect(directory);
             HistoryReport report = records.exportReport();
@@ -340,22 +350,30 @@ public final class Journal {
             } else {
                 requireComplete(report);
             }
-            HistoryBackup.write(records, destination);
+            HistoryBackup.write(records, destination, password);
             return report;
         });
     }
 
     /** Checks a private copy without merging anything. The caller owns the stream. */
     public HistoryReport inspectHistory(InputStream source) throws IOException {
+        return inspectHistory(source, null);
+    }
+
+    public HistoryReport inspectHistory(InputStream source, char[] password) throws IOException {
         try (HistoryBackup backup = new HistoryBackup(directory)) {
-            return backup.inspect(source);
+            return backup.inspect(source, password);
         }
     }
 
     /** Adds missing records from a complete backup. A conflict aborts the import. */
     public HistoryReport importHistory(InputStream source) throws IOException {
+        return importHistory(source, null);
+    }
+
+    public HistoryReport importHistory(InputStream source, char[] password) throws IOException {
         try (HistoryBackup backup = new HistoryBackup(directory)) {
-            HistoryReport report = backup.inspect(source);
+            HistoryReport report = backup.inspect(source, password);
             requireComplete(report);
             withWriteLock(() -> {
                 backup.mergeInto(directory);
@@ -368,10 +386,19 @@ public final class Journal {
     /** Rechecks the selected backup and writes only its intact records to a new, separate stream. */
     public HistoryReport repairHistory(InputStream source, String fingerprint, OutputStream destination)
             throws IOException {
+        return repairHistory(source, fingerprint, destination, null, null);
+    }
+
+    /** A plain ZIP may be repaired into an encrypted copy. Never silently remove encryption. */
+    public HistoryReport repairHistory(InputStream source, String fingerprint, OutputStream destination,
+                                       char[] sourcePassword, char[] copyPassword) throws IOException {
+        if (sourcePassword != null && copyPassword == null) {
+            throw new IllegalArgumentException("An encrypted backup requires an encrypted repair.");
+        }
         try (HistoryBackup backup = new HistoryBackup(directory)) {
-            HistoryReport report = backup.inspect(source);
+            HistoryReport report = backup.inspect(source, sourcePassword);
             requireRepairable(report, fingerprint);
-            backup.writeRepairedCopy(destination);
+            backup.writeRepairedCopy(destination, copyPassword);
             return report;
         }
     }
@@ -753,6 +780,14 @@ public final class Journal {
 
         private ConflictException() {
             super("The entry was changed after this revision.");
+        }
+    }
+
+    public static final class BackupPasswordException extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        BackupPasswordException() {
+            super("A backup password is required, the password is incorrect or the backup is damaged.");
         }
     }
 

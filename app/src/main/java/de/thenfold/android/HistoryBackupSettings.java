@@ -15,11 +15,11 @@ final class HistoryBackupSettings extends LinearLayout {
     private final TextView counts;
     private final TextView omissions;
     private final Button repair;
-    private final Button importCopy;
+    private final Button continueImport;
     private HistoryTransfer shown;
 
     HistoryBackupSettings(JournalUi ui, Runnable exportHistory, Runnable importHistory, Runnable repairHistory,
-                          Runnable importRepairedCopy) {
+                          Runnable resumeImport) {
         super(ui.context);
         this.ui = ui;
         setOrientation(VERTICAL);
@@ -44,14 +44,14 @@ final class HistoryBackupSettings extends LinearLayout {
         counts = ui.label("");
         omissions = ui.text("", 14, ui.muted);
         repair = ui.button(R.string.repair_history, true, repairHistory);
-        importCopy = ui.button(R.string.import_repaired_history, true, importRepairedCopy);
+        continueImport = ui.button(R.string.import_repaired_history, true, resumeImport);
         ui.add(feedback, message, 0);
         ui.add(feedback, counts, 6);
         ui.add(feedback, omissions, 4);
         ui.add(feedback, repair, 10);
-        ui.add(feedback, importCopy, 10);
+        ui.add(feedback, continueImport, 10);
         ui.add(this, feedback, 12);
-        actions = new Button[] {export, importFile, repair, importCopy};
+        actions = new Button[] {export, importFile, repair, continueImport};
     }
 
     void refresh(boolean busy, HistoryTransfer result) {
@@ -70,8 +70,9 @@ final class HistoryBackupSettings extends LinearLayout {
 
         HistoryReport report = result.report;
         boolean repairable = result.repair != null;
-        int surface = report == null ? ui.color(R.color.removed_surface)
-                : repairable ? ui.accentLight : ui.color(R.color.added_surface);
+        boolean needsAction = repairable || result.message == R.string.history_password_required;
+        int surface = needsAction ? ui.accentLight
+                : ui.color(report == null ? R.color.removed_surface : R.color.added_surface);
         feedback.setBackground(ui.shape(surface, 14));
         message.setText(result.message);
         counts.setVisibility(report == null ? GONE : VISIBLE);
@@ -91,6 +92,7 @@ final class HistoryBackupSettings extends LinearLayout {
                     report.excludedFiles(), report.excludedFiles()));
         }
         repair.setVisibility(repairable ? VISIBLE : GONE);
-        importCopy.setVisibility(result.savedCopy == null ? GONE : VISIBLE);
+        continueImport.setText(result.passwordSource == null ? R.string.import_repaired_history : R.string.unlock);
+        continueImport.setVisibility(result.savedCopy != null || result.passwordSource != null ? VISIBLE : GONE);
     }
 }

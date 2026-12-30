@@ -60,7 +60,7 @@ public final class AppLock {
                 if (active != null && !matches(active, current)) {
                     return Result.INCORRECT_PASSWORD;
                 }
-                if (!validPassword(password, false)) {
+                if (!isValidNewPassword(password)) {
                     return Result.INVALID_PASSWORD;
                 }
                 if (!Arrays.equals(password, confirmation)) {
@@ -105,6 +105,11 @@ public final class AppLock {
     private static boolean matches(PasswordCredential credential, char[] password) throws IOException {
         // Verify existing passwords using the earlier visibility and line break rules.
         return validPassword(password, true) && credential.matches(password);
+    }
+
+    /** New app and backup passwords follow the same input rules. */
+    public static boolean isValidNewPassword(char[] password) {
+        return validPassword(password, false);
     }
 
     private static boolean validPassword(char[] password, boolean existingPassword) {

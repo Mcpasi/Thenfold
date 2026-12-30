@@ -9,9 +9,9 @@
 
 Thenfold is a journal for your thoughts, photos, and the memories that go with them. When you save an edit, Thenfold creates a new dated version. You can compare any two versions in an entry's history. Thenfold highlights text changes and shows changed photos side by side. On Android you can also [attach and compare TXT files](#attach-and-compare-txt-files-on-android).
 
-Thenfold runs on Android and as a [desktop app](#thenfold-desktop). Both use the same Java journal and history ZIP format. Each installation keeps its own data. To move memories between devices, export your history on one device and import the ZIP on the other.
+Thenfold runs on Android and as a [desktop app](#thenfold-desktop). Each installation keeps its own data. You can [move your history](#back-up-or-move-your-history) between Android devices with a password-protected backup. Android and desktop can also exchange unencrypted history ZIPs.
 
-**Note:** No further .jar desktop versions will be released in this repository; however, development of the desktop version is continuing. I will publish it to a different repository soon. In the meantime, please download version `0.0.14-alpha-desktop` or build the latest version from the source code.
+**Desktop UI development is paused.** No further desktop JARs will be released in this repository. You can download version `0.0.14-alpha-desktop` or build the desktop app from source.
 
 ## Thenfold Desktop
 
@@ -56,7 +56,7 @@ To answer your past self, open **History** and tap **How do I see this today?** 
 3. To record an update, edit the entry, tap **Replace file** and select the revised file. To drop the attachment, tap **Remove file** and keep a thought or photo in the entry. Saving either change creates a new version even if your thought stays the same. Other edits keep the attachment. Selecting the same name and contents again leaves the version unchanged.
 4. Open **History** and choose any two versions. Tap either filename to read that version in full. **TXT file changes** highlights added and removed text separately from the thought, even if the filename changed. A rename alone leaves the word totals unchanged.
 
-To export a single file, open it and tap **Save copy**. Choose a destination in the Android file picker. The copy preserves the original line endings and any UTF-8 byte order mark. To move all versions together, [export the history ZIP](#back-up-or-move-your-history).
+To export a single file, open it and tap **Save copy**. Choose a destination in the Android file picker. The copy preserves the original line endings and any UTF-8 byte order mark. To move all versions together, [export your history](#back-up-or-move-your-history).
 
 ## Review a period with Chronicle Diff
 
@@ -72,9 +72,9 @@ Scroll down to read the changes, newest first. Added text appears in green and r
 
 ## Android privacy
 
-Thenfold is built to work offline. It stores your entries, every saved version, your reflections, copies of the photos and TXT files you add, and your settings in private app storage on your device. You can write entries, browse **As of…** views, compare versions, receive memory recaps, create share cards, and import or export local ZIP backups without signing in or connecting to the internet.
+Thenfold is built to work offline. It stores your entries, every saved version, your reflections, copies of the photos and TXT files you add, and your settings in private app storage on your device. You can write entries, browse **As of…** views, compare versions, receive memory recaps, create share cards, and import or export local backups without signing in or connecting to the internet.
 
-You choose where to save a history ZIP or TXT copy and which app receives a shared card. If you pick a cloud file or choose an online destination through Android's file picker or share menu, that service may need an internet connection.
+You choose where to save a backup or TXT copy and which app receives a shared card. If you pick a cloud file or choose an online destination through Android's file picker or share menu, that service may need an internet connection.
 
 Thenfold opts out of Android's automatic cloud backup. Clearing the app's data or uninstalling it deletes the journal stored in the app.
 
@@ -92,7 +92,7 @@ Open **Settings** → **Password protection** → **Set password**. Choose a pas
 
 To change the password or turn off protection, return to **Password protection** in Settings and enter your current password. Keep it somewhere safe so you can reopen your journal.
 
-The password protects access through Thenfold on this device. Anyone with access to exported ZIPs, TXT copies or shared cards can open them.
+The app password controls access to Thenfold on this device. [Encrypted backups](#back-up-or-move-your-history) have their own passwords. Anyone with access to unencrypted ZIPs, TXT copies or shared cards can open them.
 
 ## Share a card on Android
 
@@ -102,11 +102,24 @@ Share cards leave out TXT filenames and contents.
 
 ## Back up or move your history
 
-Open **Settings** → **Export history**. Thenfold checks your saved versions, photos, TXT files and reflections before asking where to save the ZIP. On Android the export summary includes the number of distinct TXT files. Identical copies share one file in the ZIP. Each version keeps its own filename and points to the exact bytes you selected.
+Open **Settings** → **Export history**. Thenfold checks your saved versions, photos, TXT files and reflections. On Android, choose how to save them.
+
+- **Encrypted backup (.thenfold)** protects the entire history ZIP, including the filenames inside it. Choose a strong password of 8 to 256 characters, enter it again and tap **Continue**. Then choose where to save the file. Open it with Thenfold on Android. Standard ZIP tools and the desktop app cannot open it.
+- **Unencrypted ZIP** creates a regular history ZIP that you can import on Android or desktop. Anyone with the file can read your history. This is also the format the desktop app exports.
+
+**Keep the backup password somewhere safe.** Thenfold does not store it or offer a reset. Changing the app lock has no effect on existing backups. To use a new password, export a new encrypted backup. Previous files keep their original protection.
+
+On the receiving device, open **Settings** → **Import history** and choose the file. On Android, Thenfold recognizes encrypted backups automatically and asks for the password used at export. If the password is wrong or the encrypted file fails verification, Thenfold leaves the journal unchanged. Check the password or try another copy.
+
+Thenfold checks a private copy before adding anything to your journal. A complete backup adds missing records and skips identical copies. If the same record differs between the backup and your journal, the entire import stops and your history stays unchanged.
+
+### What a backup contains
+
+The Android export summary includes the number of distinct TXT files. Identical copies share one file in the backup. Each version keeps its own filename and points to the exact bytes you selected.
+
+For each encrypted backup, Thenfold derives a fresh key using PBKDF2-HMAC-SHA256 with a random salt and 600,000 iterations. AES-256-GCM encrypts and authenticates the ZIP in 64 KiB segments. The backup’s own filename and size remain visible. Encryption applies only to the exported file.
 
 Thenfold stores a checksum with each version and reflection you save or import. This lets export detect even a single changed digit. Older records already on your device may lack a checksum, so changes that leave their text readable can go undetected.
-
-On the receiving device, open **Settings** → **Import history** and choose the ZIP. Thenfold checks a private copy before adding anything to your journal. A complete backup adds missing records and skips identical copies. If the same record differs between the backup and your journal, the entire import stops and your history stays unchanged.
 
 New backups include a SHA-256 checksum for each file and its path. This helps detect accidental changes even if the ZIP was unpacked and repacked. Thenfold can still read older backups using their original checks. Update Thenfold on the receiving device before importing a new backup, as older releases cannot read the new format.
 
@@ -114,14 +127,14 @@ New backups include a SHA-256 checksum for each file and its path. This helps de
 
 If Thenfold finds damaged or missing records, it stops the export or import. When it can recover part of the history, Settings shows what it can keep and how many files the copy will omit.
 
-Tap **Repair a copy** and choose where to save a new ZIP. Thenfold checks that the source has not changed since you reviewed the counts. The repair leaves your journal and any original ZIP untouched.
+Tap **Repair a copy**. On Android, you can encrypt the copy when recovering a journal or an unencrypted ZIP. For an encrypted source, enter its password again. The copy keeps that password. Thenfold checks that the source has not changed since you reviewed the counts. The repair leaves your journal and the original backup untouched.
 
 - **During export**, if the journal has changed, tap **Export history** again to review the updated counts. Once you have saved the copy, use **Import history** on another device to restore the recovered memories.
-- **During import**, tap **Import repaired copy** to add the recovered memories, or choose the new ZIP later with **Import history**. The usual checks for damaged or conflicting records still apply.
+- **During import**, tap **Import repaired copy** to add the recovered memories, or choose the new file later with **Import history**. The usual checks for damaged or conflicting records still apply.
 
 For each entry, the copy keeps consecutive versions starting at version 1. It stops at the first missing or damaged version, including a version whose photo or TXT file is missing or damaged. It keeps the photos, TXT files and intact reflections linked to the retained versions. Other entries are checked independently.
 
-If Thenfold cannot safely check the source or verify even one version, it offers no repair. Try another backup if you have one.
+If Thenfold cannot authenticate an encrypted backup or verify even one version, it offers no repair. Try another backup if you have one.
 
 ## Build and test the desktop app
 
@@ -156,7 +169,7 @@ The default build signs `build/thenfold-debug.apk` with a local debug key. The `
 
 Both release commands build the same unsigned APK. The `unsigned` command saves it as `build/thenfold-release-unsigned.apk` without using a keystore. The `release` command signs it and saves `build/thenfold-release.apk`. For GitHub Releases, use the manifest's version name as the tag and upload the signed file as `thenfold-<versionName>-release.apk`.
 
-To test app startup, share-card rendering, history backups, Chronicle Diff, and Revisit drafts on an Android emulator or test device, build and install both APKs. Run `MainActivityTests` on Android 10 (API 29) to check that the app starts and the password screen opens. `ChronicleDiffPageTests` also covers TXT draft recovery, file previews and highlighted file changes in English, German and French.
+To test app startup, share-card rendering, history backups, Chronicle Diff, and Revisit drafts on an Android emulator or test device, build and install both APKs. Run `MainActivityTests` on Android 10 (API 29) to check startup and the app and backup password forms. `HistoryTransferTests` covers both backup formats, password errors, damaged files and repaired copies. `ChronicleDiffPageTests` also covers TXT draft recovery, file previews and highlighted file changes in English, German and French.
 
 ```bash
 ./build.sh android-test-apk

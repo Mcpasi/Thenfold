@@ -283,6 +283,55 @@ final class HistoryRepairTests {
         assert target.history(local).size() == 1;
     }
 
+    static void encryptedRepairs(Path root) throws IOException {
+        char[] password = "Back up this journal".toCharArray();
+        Journal source = new Journal(root.resolve("source"), CLOCK);
+        Journal target = new Journal(root.resolve("target"), CLOCK);
+        source.save(FIRST, 0, "Keep", PhotoEdit.KEEP);
+        source.save(FIRST, 1, "Lost", PhotoEdit.KEEP);
+        Map<String, byte[]> files = unpack(export(source));
+        files.remove(ENTRY + "2.rev");
+        byte[] incomplete = pack(files);
+
+        ByteArrayOutputStream copy = new ByteArrayOutputStream();
+        HistoryReport plain = rejectedImport(target, incomplete);
+        target.repairHistory(input(incomplete), plain.fingerprint(), copy, null, password);
+        CoreTests.expect(Journal.BackupPasswordException.class, () -> target.importHistory(input(copy.toByteArray())));
+        assert target.inspectHistory(input(copy.toByteArray()), password).versions() == 1;
+
+        // A valid encrypted container can still hold an incomplete ZIP. Its review must
+        // identify the exact encrypted document, even if another contains the same ZIP.
+        ByteArrayOutputStream wrapped = new ByteArrayOutputStream();
+        EncryptedBackup.Writer writer = new EncryptedBackup.Writer(wrapped, password);
+        writer.write(incomplete);
+        writer.finish();
+        byte[] encrypted = wrapped.toByteArray();
+        HistoryReport checked = target.inspectHistory(input(encrypted), password);
+        assert checked.canRepair() && checked.excludedFiles() == 1;
+        assert checked.fingerprint().equals(Sha256.of(Files.write(root.resolve("source.thenfold"), encrypted)));
+        copy.reset();
+        CoreTests.expect(Journal.InvalidHistoryException.class, () ->
+                target.repairHistory(input(encrypted), plain.fingerprint(), copy, password, password));
+        CoreTests.expect(IllegalArgumentException.class, () ->
+                target.repairHistory(input(encrypted), checked.fingerprint(), copy, password, null));
+        assert copy.size() == 0;
+        target.repairHistory(input(encrypted), checked.fingerprint(), copy, password, password);
+        assert target.latestEntries().isEmpty();
+        CoreTests.expect(Journal.BackupPasswordException.class, () -> target.importHistory(input(copy.toByteArray())));
+        target.importHistory(input(copy.toByteArray()), password);
+        assert target.history(FIRST).size() == 1 && target.history(FIRST).get(0).text().equals("Keep");
+
+        Files.write(root.resolve("source").resolve(ENTRY + "2.rev"), new byte[0]);
+        HistoryReport local = source.inspectExport();
+        copy.reset();
+        CoreTests.expect(Journal.InvalidHistoryException.class, () -> source.exportHistory(copy, password));
+        assert copy.size() == 0;
+        source.repairExport(local.fingerprint(), copy, password);
+        CoreTests.expect(Journal.BackupPasswordException.class, () -> target.importHistory(input(copy.toByteArray())));
+        assert target.importHistory(input(copy.toByteArray()), password).versions() == 1;
+        assertClean(root.resolve("target"));
+    }
+
     static void rejectMovedRecord(Path root) throws IOException {
         Journal source = twoEntries(root);
         Journal target = new Journal(root.resolve("target"), CLOCK);

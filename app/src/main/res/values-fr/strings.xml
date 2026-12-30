@@ -67,15 +67,25 @@
     <string name="password_error_mismatch">Les nouveaux mots de passe ne correspondent pas.</string>
     <string name="password_error_operation">Impossible de terminer l’opération liée au mot de passe. Réessaie.</string>
     <string name="history_backup">Sauvegarde de l’historique</string>
-    <string name="history_backup_description">Transfère tes entrées, versions, photos, fichiers TXT et réflexions vers un autre appareil à l’aide d’un fichier ZIP.</string>
+    <string name="history_backup_description">Enregistre tes entrées, versions, photos, fichiers TXT et réflexions dans une sauvegarde chiffrée ou un fichier ZIP.</string>
+    <string name="backup_encrypted">Sauvegarde chiffrée (.thenfold)</string>
+    <string name="backup_plain">Fichier ZIP non chiffré</string>
+    <string name="backup_plain_hint">Choisis le format ZIP pour Thenfold sur ordinateur. Toute personne ayant le fichier ZIP peut lire ton historique.</string>
+    <string name="backup_password">Mot de passe de la sauvegarde</string>
+    <string name="backup_password_hint">Choisis un mot de passe solide pour cette sauvegarde, distinct de celui de l’application. Sans ce mot de passe, tu ne pourras pas restaurer la sauvegarde.</string>
+    <string name="backup_repair_password">Saisis à nouveau le mot de passe de la sauvegarde d’origine. La copie réparée utilisera le même mot de passe.</string>
+    <string name="backup_continue">Continuer</string>
+    <string name="history_password_required">Saisis le mot de passe choisi à la création de cette sauvegarde.</string>
+    <string name="error_backup_password">Le mot de passe est incorrect ou la sauvegarde est endommagée. Ton historique reste inchangé.</string>
+    <string name="history_encrypted">Ton historique complet a été chiffré et enregistré.</string>
     <string name="export_history">Exporter l’historique</string>
     <string name="import_history">Importer l’historique</string>
     <string name="history_exported">L’intégralité de l’historique a été exportée sans erreur.</string>
-    <string name="history_export_damaged">Certaines données de ton historique sont endommagées ou manquantes. Tu peux sauvegarder les souvenirs suivants dans un nouveau fichier ZIP.</string>
+    <string name="history_export_damaged">Certaines données de ton historique sont endommagées ou manquantes. Tu peux conserver les souvenirs suivants dans une nouvelle sauvegarde.</string>
     <string name="history_export_repaired">La copie réparée a été enregistrée. Elle ne contient que les souvenirs vérifiés. Ton historique reste inchangé.</string>
     <string name="history_imported">L’intégralité de l’historique de la sauvegarde a été importée sans erreur.</string>
-    <string name="history_damaged">Certains enregistrements sont endommagés. Rien n’a été importé. Tu peux sauvegarder les souvenirs intacts dans un nouveau fichier ZIP.</string>
-    <string name="history_incomplete">La sauvegarde est incomplète. Une importation sûre est impossible. Tu peux sauvegarder les données vérifiées dans un nouveau fichier ZIP.</string>
+    <string name="history_damaged">Certains enregistrements sont endommagés. Rien n’a été importé. Tu peux conserver les souvenirs intacts dans une nouvelle sauvegarde.</string>
+    <string name="history_incomplete">La sauvegarde est incomplète. Une importation sûre est impossible. Tu peux conserver les données vérifiées dans une nouvelle sauvegarde.</string>
     <string name="history_unsafe">Ce fichier ne peut être ni importé ni réparé en toute sécurité. Ton historique reste inchangé. Essaie une autre sauvegarde.</string>
     <string name="history_counts">%1$s · %2$s · %3$s</string>
     <plurals name="backup_photo_count">
@@ -91,7 +101,7 @@
         <item quantity="other">Il manque %d fichiers dans la copie. Cela comprend aussi les versions qui suivent une lacune dans l’historique et les réflexions associées. Les données d’origine restent inchangées.</item>
     </plurals>
     <string name="repair_history">Réparer la copie</string>
-    <string name="history_repaired">La copie réparée a été enregistrée. Le fichier ZIP d’origine et ton historique restent inchangés. Tu peux maintenant importer la copie.</string>
+    <string name="history_repaired">La copie réparée a été enregistrée. La sauvegarde d’origine et ton historique restent inchangés. Tu peux maintenant importer la copie.</string>
     <string name="import_repaired_history">Importer la copie réparée</string>
     <string name="error_check_history">Impossible de vérifier l’historique. Réessaie de l’exporter.</string>
     <string name="error_export_history">Impossible d’enregistrer l’historique. Vérifie l’emplacement de stockage et réessaie.</string>
@@ -101,7 +111,7 @@
     <string name="error_import_history">Impossible de traiter la sauvegarde en toute sécurité. Vérifie le fichier et réessaie.</string>
     <string name="error_repair_destination">La réparation nécessite un fichier distinct. Sélectionne à nouveau la sauvegarde et enregistre la copie dans un nouveau fichier.</string>
     <string name="error_repair_changed">La sauvegarde a changé depuis la vérification. Sélectionne-la à nouveau pour vérifier son nouveau contenu.</string>
-    <string name="error_repair_history">Impossible d’enregistrer la copie réparée. Le fichier ZIP d’origine et ton historique restent inchangés.</string>
+    <string name="error_repair_history">Impossible d’enregistrer la copie réparée. La sauvegarde d’origine et ton historique restent inchangés.</string>
     <string name="error_history_conflict">La sauvegarde et ton historique contiennent des versions différentes du même enregistrement. Rien n’a été importé.</string>
     <string name="error_document_picker">Le sélecteur de fichiers n’est pas disponible sur cet appareil.</string>
     <string name="about_thenfold">À propos de Thenfold</string>

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.0.20-alpha.4
+
+### Added on Android
+
+- **Export history** now lets you protect a backup with its own password. The encrypted `.thenfold` file includes every version, reflection, photo and TXT attachment. **Import history** asks for the password and verifies the backup before adding anything. You can also encrypt repaired copies. Unencrypted ZIP backups remain available for use with Thenfold Desktop.
+
+### Fixed on Android
+
+- The app lock now masks passwords correctly when you enter or change them. Previously, setting the fields to a single line could make the password visible.
+
 ## 0.0.19-alpha.4
 
 ### Added on Android

@@ -1,5 +1,6 @@
 package de.thenfold.core;
 
+import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -82,6 +83,16 @@ final class HistoryBackup implements AutoCloseable {
         directory = Files.createTempDirectory(journalDirectory, "history-import-");
     }
 
+    static void write(HistoryRecords records, OutputStream destination, char[] password) throws IOException {
+        if (password == null) {
+            write(records, destination);
+            return;
+        }
+        EncryptedBackup.Writer encrypted = new EncryptedBackup.Writer(destination, password);
+        write(records, encrypted);
+        encrypted.finish();
+    }
+
     static void write(HistoryRecords records, OutputStream destination) throws IOException {
         try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(destination) {
             @Override
@@ -106,10 +117,23 @@ final class HistoryBackup implements AutoCloseable {
         }
     }
 
-    HistoryReport inspect(InputStream source) throws IOException {
+    HistoryReport inspect(InputStream source, char[] password) throws IOException {
         Path archive = directory.resolve("backup.zip");
         MessageDigest fingerprint = Sha256.newDigest();
-        Files.copy(new DigestInputStream(source, fingerprint), archive);
+        // Fingerprint the selected document, including its encryption header and tags. Finish
+        // authentication before letting ZipFile examine even the first record.
+        BufferedInputStream input = new BufferedInputStream(new DigestInputStream(source, fingerprint));
+        if (EncryptedBackup.matches(input)) {
+            try (OutputStream output = Files.newOutputStream(archive)) {
+                EncryptedBackup.decrypt(input, output, password);
+            }
+        } else {
+            if (password != null) {
+                // The selected document may have changed since we asked for its password.
+                throw new Journal.BackupPasswordException();
+            }
+            Files.copy(input, archive);
+        }
         Files.createDirectory(directory.resolve("entries"));
         Files.createDirectory(directory.resolve("photos"));
 
@@ -127,8 +151,8 @@ final class HistoryBackup implements AutoCloseable {
             Map<String, ZipEntry> entries = new LinkedHashMap<>();
             int archived = index(zip, root, entries);
             HistoryManifest manifest;
-            try (CheckedInputStream input = checkedInput(zip, header)) {
-                manifest = HistoryManifest.read(input, header);
+            try (CheckedInputStream manifestInput = checkedInput(zip, header)) {
+                manifest = HistoryManifest.read(manifestInput, header);
             }
             // Only path-bound checksums can verify the remaining records after a rename or addition.
             if (!manifest.hasChecksums() && (archived > manifest.count || archived != entries.size())) {
@@ -242,8 +266,8 @@ final class HistoryBackup implements AutoCloseable {
         Files.deleteIfExists(file);
     }
 
-    void writeRepairedCopy(OutputStream destination) throws IOException {
-        write(records, destination);
+    void writeRepairedCopy(OutputStream destination, char[] password) throws IOException {
+        write(records, destination, password);
     }
 
     private static String relativeName(ZipEntry entry) {

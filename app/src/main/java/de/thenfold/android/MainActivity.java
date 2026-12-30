@@ -36,6 +36,7 @@ import de.thenfold.core.TextFile;
 
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -49,8 +50,11 @@ public final class MainActivity extends Activity {
     private static final int REPAIR_HISTORY = 5;
     private static final int PICK_TEXT_FILE = 6;
     private static final int EXPORT_TEXT_FILE = 7;
+    private static final int EXPORT_ENCRYPTED_HISTORY = 8;
+    private static final int REPAIR_ENCRYPTED_HISTORY = 9;
     private static final String REPAIR_SOURCE = "repair_source";
     private static final String REPAIR_FINGERPRINT = "repair_fingerprint";
+    private static final String REPAIR_ENCRYPTED = "repair_encrypted";
     private static final String JOURNAL_STATE = "journal_state";
     private static final String PICKER_REQUEST = "picker_request";
     private static final String PICKER_URI = "picker_uri";
@@ -70,6 +74,8 @@ public final class MainActivity extends Activity {
     private Uri pendingPickerUri;
     private byte[] pendingTextFileCopy;
     private HistoryTransfer.Repair pendingRepair;
+    private char[] pendingBackupPassword;
+    private HistoryTransfer promptedImport;
     private UUID pendingRecapRequest;
     private LinearLayout shell;
     private FrameLayout body;
@@ -127,7 +133,8 @@ public final class MainActivity extends Activity {
             pendingTextFileCopy = state.getByteArray(TEXT_FILE_COPY);
             String fingerprint = state.getString(REPAIR_FINGERPRINT);
             if (fingerprint != null) {
-                pendingRepair = new HistoryTransfer.Repair(state.getParcelable(REPAIR_SOURCE), fingerprint);
+                pendingRepair = new HistoryTransfer.Repair(state.getParcelable(REPAIR_SOURCE), fingerprint,
+                        state.getBoolean(REPAIR_ENCRYPTED));
             }
             String recap = state.getString(RECAP_REQUEST);
             pendingRecapRequest = recap == null ? null : UUID.fromString(recap);
@@ -167,6 +174,7 @@ public final class MainActivity extends Activity {
         if (pendingRepair != null) {
             state.putParcelable(REPAIR_SOURCE, pendingRepair.source);
             state.putString(REPAIR_FINGERPRINT, pendingRepair.fingerprint);
+            state.putBoolean(REPAIR_ENCRYPTED, pendingRepair.encrypted);
         }
         if (pendingRecapRequest != null) {
             state.putString(RECAP_REQUEST, pendingRecapRequest.toString());
@@ -209,6 +217,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        clearHistoryDestination();
         if (session != null) {
             session.detach(observer);
         }
@@ -236,16 +245,15 @@ public final class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (resultCode != RESULT_OK || data == null || data.getData() == null) {
-            if (requestCode == REPAIR_HISTORY) {
-                pendingRepair = null;
+            if (isHistoryDestination(requestCode)) {
+                clearHistoryDestination();
             } else if (requestCode == EXPORT_TEXT_FILE) {
                 pendingTextFileCopy = null;
             }
             return;
         }
         if (requestCode == PICK_PHOTO || requestCode == PICK_TEXT_FILE || requestCode == EXPORT_TEXT_FILE
-                || requestCode == EXPORT_HISTORY || requestCode == IMPORT_HISTORY
-                || requestCode == REPAIR_HISTORY) {
+                || isHistoryDestination(requestCode) || requestCode == IMPORT_HISTORY) {
             pendingPickerRequest = requestCode;
             pendingPickerUri = data.getData();
             deliverPickerResult();
@@ -278,16 +286,13 @@ public final class MainActivity extends Activity {
                 }
                 break;
             case EXPORT_HISTORY:
-                session.exportHistory(uri);
+            case EXPORT_ENCRYPTED_HISTORY:
+            case REPAIR_HISTORY:
+            case REPAIR_ENCRYPTED_HISTORY:
+                saveHistory(requestCode, uri);
                 break;
             case IMPORT_HISTORY:
                 session.importHistory(uri);
-                break;
-            case REPAIR_HISTORY:
-                if (pendingRepair != null) {
-                    session.repairHistory(pendingRepair, uri);
-                    pendingRepair = null;
-                }
                 break;
         }
     }
@@ -425,7 +430,14 @@ public final class MainActivity extends Activity {
             settingsPage.setPasswordEnabled(secureWindow);
             if (session.chooseExportFile) {
                 session.chooseExportFile = false;
-                createHistoryFile("Thenfold-History.zip", EXPORT_HISTORY);
+                chooseHistoryFormat(null);
+            }
+            HistoryTransfer result = session.historyTransfer;
+            if (result != promptedImport) {
+                promptedImport = result;
+                if (result != null && result.passwordSource != null) {
+                    resumeHistoryImport();
+                }
             }
         }
         if (sharePage != null) {
@@ -571,7 +583,7 @@ public final class MainActivity extends Activity {
                     recreate();
                 }, recaps, this::changeRecapFrequency, () -> MemoryRecapNotifications.enable(this, RECAP_NOTIFICATIONS),
                         new HistoryBackupSettings(ui, session::checkExport, this::chooseHistoryImport,
-                                this::chooseHistoryRepair, () -> session.importHistory(session.historyTransfer.savedCopy)),
+                                this::chooseHistoryRepair, this::resumeHistoryImport),
                         this::openGitHubProject);
                 return settingsPage;
             case CHRONICLE:
@@ -748,21 +760,108 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void resumeHistoryImport() {
+        HistoryTransfer result = session.historyTransfer;
+        if (result.passwordSource != null) {
+            PasswordForm.showBackupDialog(ui, false, result.message,
+                    password -> session.importHistory(result.passwordSource, password));
+        } else {
+            session.importHistory(result.savedCopy);
+        }
+    }
+
     private void chooseHistoryRepair() {
         HistoryTransfer result = session.historyTransfer;
         if (session.busy || result == null || result.repair == null) {
             return;
         }
-        pendingRepair = result.repair;
-        createHistoryFile("Thenfold-History-repaired.zip", REPAIR_HISTORY);
+        chooseHistoryFormat(result.repair);
     }
 
-    private void createHistoryFile(String name, int request) {
+    private void chooseHistoryFormat(HistoryTransfer.Repair repair) {
+        if (repair != null && repair.encrypted) {
+            // A repaired copy of an encrypted source keeps the original password.
+            requestBackupPassword(repair, password -> createHistoryFile(repair, password));
+            return;
+        }
+        LinearLayout content = ui.contentColumn();
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(repair == null ? R.string.export_history : R.string.repair_history)
+                .setView(ui.scroll(content))
+                .setNegativeButton(R.string.cancel, null)
+                .create();
+        Button encrypt = ui.button(R.string.backup_encrypted, true, () -> {
+            dialog.dismiss();
+            requestBackupPassword(repair, password -> createHistoryFile(repair, password));
+        });
+        Button plain = ui.button(R.string.backup_plain, false, () -> {
+            dialog.dismiss();
+            createHistoryFile(repair, null);
+        });
+        plain.setFilterTouchesWhenObscured(true);
+        ui.add(content, ui.withIcon(encrypt, R.drawable.ic_lock), 0);
+        ui.add(content, plain, 10);
+        ui.add(content, ui.text(getString(R.string.backup_plain_hint), 14, ui.muted), 8);
+        ui.showDialog(dialog);
+    }
+
+    private void requestBackupPassword(HistoryTransfer.Repair repair, Consumer<char[]> proceed) {
+        boolean existing = repair != null && repair.encrypted;
+        PasswordForm.showBackupDialog(ui, !existing,
+                existing ? R.string.backup_repair_password : R.string.backup_password_hint, proceed);
+    }
+
+    private void createHistoryFile(HistoryTransfer.Repair repair, char[] password) {
+        boolean encrypted = password != null;
+        String name = repair == null ? "Thenfold-History" : "Thenfold-History-repaired";
         Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("application/zip")
-                .putExtra(Intent.EXTRA_TITLE, name);
-        chooseDocument(create, request);
+                .setType(encrypted ? "application/octet-stream" : "application/zip")
+                .putExtra(Intent.EXTRA_TITLE, name + (encrypted ? ".thenfold" : ".zip"));
+        int request = repair == null ? (encrypted ? EXPORT_ENCRYPTED_HISTORY : EXPORT_HISTORY)
+                : (encrypted ? REPAIR_ENCRYPTED_HISTORY : REPAIR_HISTORY);
+        pendingRepair = repair;
+        pendingBackupPassword = password;
+        if (!chooseDocument(create, request)) {
+            clearHistoryDestination();
+        }
+    }
+
+    private static boolean isHistoryDestination(int request) {
+        return request == EXPORT_HISTORY || request == REPAIR_HISTORY
+                || request == EXPORT_ENCRYPTED_HISTORY || request == REPAIR_ENCRYPTED_HISTORY;
+    }
+
+    private void clearHistoryDestination() {
+        AppAccess.erase(pendingBackupPassword);
+        pendingBackupPassword = null;
+        pendingRepair = null;
+    }
+
+    private void saveHistory(int request, Uri uri) {
+        HistoryTransfer.Repair repair = pendingRepair;
+        if ((request == REPAIR_HISTORY || request == REPAIR_ENCRYPTED_HISTORY) && repair == null) {
+            clearHistoryDestination();
+            Toast.makeText(this, R.string.error_repair_changed, Toast.LENGTH_LONG).show();
+            return;
+        }
+        char[] password = pendingBackupPassword;
+        pendingBackupPassword = null;
+        pendingRepair = null;
+        Consumer<char[]> save = value -> {
+            if (repair == null) {
+                session.exportHistory(uri, value);
+            } else {
+                session.repairHistory(repair, uri, value);
+            }
+        };
+        // Never put passwords in saved state. After recreation the request code still
+        // requires encryption, so ask again before writing to the selected document.
+        if (password == null && (request == EXPORT_ENCRYPTED_HISTORY || request == REPAIR_ENCRYPTED_HISTORY)) {
+            requestBackupPassword(repair, save);
+        } else {
+            save.accept(password);
+        }
     }
 
     private void chooseHistoryImport() {

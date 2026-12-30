@@ -45,7 +45,7 @@ public final class HistoryTransferTests extends Instrumentation {
         Bundle result = new Bundle();
         try {
             checkHistoryActions(getTargetContext());
-            result.putString("stream", "\nOK  History actions preserve the original and match the check result.\n");
+            result.putString("stream", "\nOK  Plain and encrypted history transfers preserve the original and verified records.\n");
             finish(Activity.RESULT_OK, result);
         } catch (Exception | AssertionError failure) {
             result.putString("stream", "\n" + Log.getStackTraceString(failure));
@@ -131,6 +131,46 @@ public final class HistoryTransferTests extends Instrumentation {
                 throw new AssertionError("The Android history transfer changed the TXT attachment.");
             }
 
+            char[] password = "Wald und Wiesen 🌿".toCharArray();
+            Journal fresh = new Journal(directory.resolve("fresh"), Clock.systemUTC());
+            // Providers can rename documents. Prompt based on the content alone.
+            Path encryptedFile = directory.resolve("renamed.bin");
+            Uri encrypted = Uri.fromFile(encryptedFile.toFile());
+            HistoryTransfer protectedCopy = HistoryTransfer.exportTo(context, restored, encrypted, password);
+            checkMessage(protectedCopy, R.string.history_encrypted);
+            HistoryTransfer locked = HistoryTransfer.importFrom(context, fresh, encrypted);
+            checkMessage(locked, R.string.history_password_required);
+            HistoryTransfer incorrect = HistoryTransfer.importFrom(context, fresh, encrypted, "Incorrect".toCharArray());
+            checkMessage(incorrect, R.string.error_backup_password);
+            if (!encrypted.equals(locked.passwordSource) || !encrypted.equals(incorrect.passwordSource)
+                    || incorrect.repair != null || !fresh.latestEntries().isEmpty()) {
+                throw new AssertionError("The password prompt lost the source or allowed an unverified import.");
+            }
+            byte[] intact = Files.readAllBytes(encryptedFile);
+            byte[] corrupt = intact.clone();
+            corrupt[corrupt.length - 1] ^= 1;
+            Files.write(encryptedFile, corrupt);
+            checkMessage(HistoryTransfer.importFrom(context, fresh, encrypted, password), R.string.error_backup_password);
+            if (!fresh.latestEntries().isEmpty()) {
+                throw new AssertionError("A damaged encrypted backup modified the journal.");
+            }
+            Files.write(encryptedFile, intact);
+            checkMessage(HistoryTransfer.importFrom(context, fresh, incorrect.passwordSource, password),
+                    R.string.history_imported);
+            if (!Arrays.equals(note, fresh.readTextFile(fresh.history(id).get(1)).bytes())) {
+                throw new AssertionError("An encrypted Android backup lost the TXT file.");
+            }
+            Uri encryptedRepair = Uri.fromFile(directory.resolve("repaired.thenfold").toFile());
+            HistoryTransfer repaired = HistoryTransfer.repair(context, fresh, damaged.repair, encryptedRepair, password);
+            checkMessage(repaired, R.string.history_repaired);
+            checkMessage(HistoryTransfer.importFrom(context, fresh, repaired.savedCopy), R.string.history_password_required);
+            checkMessage(HistoryTransfer.importFrom(context, fresh, repaired.savedCopy, password), R.string.history_imported);
+            checkMessage(HistoryTransfer.repair(context, fresh, damaged.repair, original, password),
+                    R.string.error_repair_destination);
+            if (!Arrays.equals(before, Files.readAllBytes(archive))) {
+                throw new AssertionError("An encrypted repair changed its source.");
+            }
+
             FutureTask<Void> actions = new FutureTask<>(() -> {
                 for (Locale locale : new Locale[] {Locale.ENGLISH, Locale.GERMAN, Locale.FRENCH}) {
                     Configuration config = new Configuration(context.getResources().getConfiguration());
@@ -138,12 +178,14 @@ public final class HistoryTransferTests extends Instrumentation {
                     JournalUi ui = new JournalUi(context.createConfigurationContext(config));
                     HistoryBackupSettings settings = new HistoryBackupSettings(ui, () -> {}, () -> {}, () -> {}, () -> {});
                     for (HistoryTransfer result : Arrays.asList(exported, incomplete, damaged, saved, imported, blocked,
-                            local, changed, exportedCopy, unsafeExport, fileExport, fileImport)) {
+                            local, changed, exportedCopy, unsafeExport, fileExport, fileImport,
+                            protectedCopy, locked, incorrect)) {
                         settings.refresh(false, result);
                         boolean repair = visible(settings, ui.string(R.string.repair_history));
                         boolean importCopy = visible(settings, ui.string(R.string.import_repaired_history));
                         if (repair != (result == damaged || result == incomplete || result == local)
                                 || importCopy != (result == saved)
+                                || visible(settings, ui.string(R.string.unlock)) != (result == locked || result == incorrect)
                                 || !visible(settings, ui.string(result.message))) {
                             throw new AssertionError("Unexpected history feedback or action in " + locale);
                         }

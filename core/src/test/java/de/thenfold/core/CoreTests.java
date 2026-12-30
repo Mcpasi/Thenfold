@@ -167,6 +167,16 @@ public final class CoreTests {
         run("Revisit rejects isolated emoji tags and preserves complete flag emoji",
                 CoreTests::rejectRevisitWithOnlyEmojiTags);
         run("A backup restores the full history on a new device", CoreTests::restoreHistory);
+        run("A version 1 encrypted backup exported on Android opens on the JVM",
+                () -> withJournal(EncryptedBackupTests::androidBackup));
+        run("Encrypted backups preserve photos, TXT files, versions and reflections across imports",
+                () -> withJournal(EncryptedBackupTests::roundTrip));
+        run("Missing or incorrect passwords and tampered backups leave the journal untouched",
+                () -> withJournal(EncryptedBackupTests::rejectInvalid));
+        run("Encrypted streams authenticate the end even at a segment boundary",
+                EncryptedBackupTests::segmentBoundary);
+        run("Encrypted repairs keep the verified records and recheck the original document",
+                () -> withJournal(HistoryRepairTests::encryptedRepairs));
         run("History ZIPs preserve exact TXT bytes, names and shared attachments across imports",
                 () -> withJournal(HistoryRepairTests::textFileBackup));
         run("Repair isolates missing or damaged TXT files and keeps only verified dependencies",
@@ -2006,7 +2016,7 @@ public final class CoreTests {
         System.out.println("OK  " + name);
     }
 
-    private static void expect(Class<? extends Exception> type, CheckedAction action) throws IOException {
+    static void expect(Class<? extends Exception> type, CheckedAction action) throws IOException {
         try {
             action.run();
         } catch (IOException | RuntimeException actual) {
@@ -2033,7 +2043,7 @@ public final class CoreTests {
         }
     }
 
-    private interface CheckedAction {
+    interface CheckedAction {
         void run() throws IOException;
     }
 

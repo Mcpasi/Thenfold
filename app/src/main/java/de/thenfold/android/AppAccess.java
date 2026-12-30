@@ -170,7 +170,7 @@ final class AppAccess {
         }
     }
 
-    private static void erase(char[] password) {
+    static void erase(char[] password) {
         if (password != null) {
             Arrays.fill(password, '\0');
         }

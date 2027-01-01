@@ -49,8 +49,7 @@ final class EncryptedBackup {
     enum Detection { PLAIN, TRUNCATED, ENCRYPTED }
 
     static Detection detect(BufferedInputStream source) throws IOException {
-        // Even an empty journal needs ZIP data beyond the header and the final tag.
-        int minimum = HEADER_BYTES + TAG_BYTES + 1;
+        int minimum = HEADER_BYTES + HistoryBackup.MIN_ZIP_BYTES + TAG_BYTES;
         source.mark(minimum);
         try {
             for (byte value : MAGIC) {

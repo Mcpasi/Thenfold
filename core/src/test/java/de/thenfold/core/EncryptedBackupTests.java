@@ -100,8 +100,9 @@ final class EncryptedBackupTests {
         journal.exportHistory(output, PASSWORD);
         byte[] archive = output.toByteArray();
 
-        // An interrupted export can leave just the header, before the first segment is written.
-        for (int size : new int[] {HEADER, HEADER - 1, HEADER + TAG - 1, HEADER + TAG}) {
+        // Even without any content, the ZIP headers and the two copies of "thenfold-history" need 130 bytes.
+        for (int size : new int[] {HEADER - 1, HEADER, HEADER + TAG - 1, HEADER + TAG,
+                HEADER + TAG + 1, 64, 128, HEADER + TAG + 129}) {
             byte[] truncated = Arrays.copyOf(archive, size);
             expect(Journal.InvalidHistoryException.class, () -> journal.importHistory(input(truncated)));
             HistoryReport report = journal.inspectHistory(input(truncated));

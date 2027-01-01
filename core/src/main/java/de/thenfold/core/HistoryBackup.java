@@ -123,7 +123,9 @@ final class HistoryBackup implements AutoCloseable {
     }
 
     private static long remainingBytes(InputStream source) {
-        if (source instanceof FileInputStream) {
+        // A provider's FileInputStream subclass may expose only part of its backing file.
+        // Count that stream's bytes instead of using the length of the entire file.
+        if (source.getClass() == FileInputStream.class) {
             try {
                 FileChannel channel = ((FileInputStream) source).getChannel();
                 long size = channel.size();

@@ -149,6 +149,45 @@ final class EncryptedBackupTests {
         assert target.latestEntries().isEmpty();
     }
 
+    static void boundedDocument(Path root) throws IOException {
+        Journal source = new Journal(root.resolve("source"), Clock.systemUTC());
+        Journal target = new Journal(root.resolve("target"), Clock.systemUTC());
+        byte[] photo = new byte[SEGMENT];
+        new Random(11).nextBytes(photo);
+        UUID id = UUID.randomUUID();
+        source.save(id, 0, "Photo", PhotoEdit.replace(input(photo)));
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        source.exportHistory(output, PASSWORD);
+        byte[] archive = output.toByteArray();
+
+        // The document ends inside the second segment, but its backing file ends on a segment boundary.
+        Path file = root.resolve("documents");
+        Files.write(file, Arrays.copyOf(archive, HEADER + 2 * (SEGMENT + TAG)));
+        try (InputStream document = document(file, archive.length)) {
+            expect(Journal.BackupPasswordException.class, () -> target.importHistory(document));
+        }
+        try (InputStream document = document(file, archive.length)) {
+            target.importHistory(document, PASSWORD);
+            assert target.history(id).size() == 1;
+        }
+
+        // Conversely, bytes outside a truncated document cannot supply its missing final tag.
+        Files.write(file, archive);
+        try (InputStream document = document(file, HEADER + SEGMENT + TAG)) {
+            expect(Journal.InvalidHistoryException.class, () -> target.importHistory(document));
+        }
+    }
+
+    private static InputStream document(Path file, int length) throws IOException {
+        return new FileInputStream(file.toFile()) {
+            @Override
+            public int read(byte[] bytes, int offset, int count) throws IOException {
+                long remaining = length - getChannel().position();
+                return remaining == 0 ? -1 : super.read(bytes, offset, (int) Math.min(count, remaining));
+            }
+        };
+    }
+
     static void smallestBackup(Path root) throws IOException {
         // Store just the empty manifest without a ZIP data descriptor or extra fields.
         byte[] manifest = {0, 0, 0, 2, 0, 0, 0, 0};

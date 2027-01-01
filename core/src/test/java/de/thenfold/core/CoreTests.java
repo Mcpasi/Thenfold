@@ -177,6 +177,8 @@ public final class CoreTests {
                 () -> withJournal(EncryptedBackupTests::interruptedExport));
         run("Encrypted exports cut off after full segments are rejected without a password prompt",
                 () -> withJournal(EncryptedBackupTests::interruptedSegments));
+        run("Encrypted import checks the selected document's length when it shares a file with other data",
+                () -> withJournal(EncryptedBackupTests::boundedDocument));
         run("Missing or incorrect passwords and tampered backups leave the journal untouched",
                 () -> withJournal(EncryptedBackupTests::rejectInvalid));
         run("Encrypted streams authenticate the end even at a segment boundary",

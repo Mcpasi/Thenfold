@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.0.20-alpha.4
+## 0.1.0-Beta.4
+
+**It will not be released until stability has been fully achieved for imports and exports, as well as for the ZIP data format.**
 
 ### Added on Android
 

@@ -23,25 +23,21 @@ final class JournalRecord {
     private final int offset;
     private final byte[] checksum;
 
-    private JournalRecord(byte[] bytes, boolean verify) throws IOException {
+    private JournalRecord(byte[] bytes) throws IOException {
         this.bytes = bytes;
         DataInputStream input = new DataInputStream(new ByteArrayInputStream(bytes));
         byte[] expected = readHeader(input);
         offset = expected == null ? 0 : HEADER_BYTES;
-        if (verify) {
-            MessageDigest digest = Sha256.newDigest();
-            digest.update(bytes, offset, bytes.length - offset);
-            checksum = digest.digest();
-            if (expected != null && !MessageDigest.isEqual(expected, checksum)) {
-                throw new Journal.InvalidRecordException("The saved record checksum does not match.");
-            }
-        } else {
-            checksum = null;
+        MessageDigest digest = Sha256.newDigest();
+        digest.update(bytes, offset, size());
+        checksum = digest.digest();
+        if (expected != null && !MessageDigest.isEqual(expected, checksum)) {
+            throw new Journal.InvalidRecordException("The saved record checksum does not match.");
         }
     }
 
-    static JournalRecord read(Path file, boolean verify) throws IOException {
-        return new JournalRecord(Files.readAllBytes(file), verify);
+    static JournalRecord read(Path file) throws IOException {
+        return new JournalRecord(Files.readAllBytes(file));
     }
 
     int size() {
@@ -49,10 +45,8 @@ final class JournalRecord {
     }
 
     // Older journals and ZIP members start directly with the version or reflection signature.
-    static byte[] readHeader(DataInputStream input) throws IOException {
-        input.mark(Integer.BYTES);
+    private static byte[] readHeader(DataInputStream input) throws IOException {
         if (input.readInt() != MAGIC) {
-            input.reset();
             return null;
         }
         byte[] expected = new byte[DIGEST_BYTES];

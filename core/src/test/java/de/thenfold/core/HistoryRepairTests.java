@@ -12,9 +12,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -1034,6 +1036,11 @@ final class HistoryRepairTests {
         Files.write(file, shortened);
 
         Journal reopened = new Journal(root.resolve("source"), CLOCK);
+        assert reopened.history(FIRST, CLOCK.instant()).size() == 1;
+        assert reopened.revisits(FIRST, CLOCK.instant()).isEmpty();
+        LocalDate day = LocalDate.now(CLOCK);
+        assert reopened.chronicleDiff(day, day, ZoneOffset.UTC).changes().size() == 2
+                : "A broken version must stop the chain even when a later version is intact.";
         HistoryReport report = rejectedExport(reopened);
         assert report.status() == HistoryReport.Status.DAMAGED && report.canRepair();
         assert report.versions() == 2 && report.reflections() == 0 && report.photos() == 0;
@@ -1058,6 +1065,11 @@ final class HistoryRepairTests {
         Files.write(file, record);
 
         Journal reopened = new Journal(root.resolve("source"), CLOCK);
+        CoreTests.expect(Journal.InvalidRecordException.class, () -> reopened.revisits(FIRST));
+        CoreTests.expect(Journal.InvalidRecordException.class,
+                () -> reopened.saveRevisit(FIRST, 1, changed.id(), "At 19"));
+        List<Revisit> visible = reopened.revisits(FIRST, CLOCK.instant());
+        assert visible.size() == 1 && visible.get(0).id().equals(kept.id());
         HistoryReport report = rejectedExport(reopened);
         assert report.status() == HistoryReport.Status.DAMAGED && report.canRepair();
         assert report.versions() == 2 && report.reflections() == 1 && report.excludedFiles() == 1;
@@ -1088,7 +1100,12 @@ final class HistoryRepairTests {
         byte[] shortened = Files.readAllBytes(target.resolve(revisit));
         Files.write(target.resolve(revisit), Arrays.copyOf(shortened, shortened.length - 1));
 
-        HistoryReport report = rejectedExport(new Journal(target, CLOCK));
+        Journal reopened = new Journal(target, CLOCK);
+        assert reopened.history(FIRST).isEmpty();
+        List<Revision> latest = reopened.latestEntries();
+        assert latest.size() == 1 && latest.get(0).entryId().equals(OTHER);
+        CoreTests.expect(Journal.InvalidRecordException.class, () -> reopened.revisits(OTHER));
+        HistoryReport report = rejectedExport(reopened);
         assert report.status() == HistoryReport.Status.DAMAGED && report.canRepair();
         assert report.versions() == 1 && report.reflections() == 0 && report.excludedFiles() == 2;
     }

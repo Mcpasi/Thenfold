@@ -1,18 +1,14 @@
 package de.thenfold.core;
 
-import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.EOFException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
-import java.io.UTFDataFormatException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CharsetDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -77,7 +73,9 @@ public final class Journal {
     private List<Revision> latestEntriesMatching(Predicate<Instant> visible) throws IOException {
         List<Revision> latest = new ArrayList<>();
         forEachEntry((id, folder) -> {
-            Revision revision = latestReadable(id, folder, numbers(folder, visible));
+            Revision revision = visible == null
+                    ? latestReadable(id, folder, listRevisionNumbers(folder, false))
+                    : visibleHistory(id, folder, visible, null).latest;
             if (revision != null) {
                 latest.add(revision);
             }
@@ -111,28 +109,14 @@ public final class Journal {
         Predicate<Instant> inRange = visible.and(fromStart);
         List<ChronicleDiff.Change> changes = new ArrayList<>();
         forEachEntry((id, folder) -> {
-            List<Instant> dates = new ArrayList<>();
-            List<Integer> versions = numbers(folder, visible, dates);
-            if (versions.isEmpty()) {
-                return;
-            }
-            // Only load the full text of versions in range and their immediate predecessors.
-            Revision previous = null;
-            for (int number : versions) {
-                if (!fromStart.test(dates.get(number - 1))) {
-                    previous = null;
-                    continue;
+            VisibleHistory history = visibleHistory(id, folder, visible, (createdAt, previous, current) -> {
+                if (fromStart.test(current.recordedAt())) {
+                    changes.add(new ChronicleDiff.Change(createdAt, previous, current,
+                            TextFileDiff.between(this, previous, current)));
                 }
-                if (previous == null && number > 1) {
-                    previous = read(id, number - 1, folder);
-                }
-                Revision current = read(id, number, folder);
-                changes.add(new ChronicleDiff.Change(dates.get(0), previous, current,
-                        TextFileDiff.between(this, previous, current)));
-                previous = current;
-            }
-            for (Revisit revisit : readRevisits(id, folder, inRange, versions)) {
-                changes.add(new ChronicleDiff.Change(dates.get(0), revisit));
+            });
+            for (Revisit revisit : readRevisits(id, folder, inRange, history)) {
+                changes.add(new ChronicleDiff.Change(history.createdAt, revisit));
             }
         });
         return new ChronicleDiff(changes);
@@ -157,7 +141,7 @@ public final class Journal {
                     if (!name.equals(id.toString())) {
                         continue;
                     }
-                    List<Integer> numbers = numbers(folder, null);
+                    List<Integer> numbers = listRevisionNumbers(folder, false);
                     for (int i = 0; i < numbers.size(); i++) {
                         if (!versions.includes(i == numbers.size() - 1)) {
                             continue;
@@ -199,12 +183,16 @@ public final class Journal {
 
     private List<Revision> historyMatching(UUID entryId, Predicate<Instant> visible) throws IOException {
         Path folder = entries.resolve(entryId.toString());
-        List<Integer> versions = numbers(folder, visible);
+        List<Revision> history = new ArrayList<>();
+        if (visible != null) {
+            visibleHistory(entryId, folder, visible, (createdAt, previous, current) -> history.add(current));
+            return Collections.unmodifiableList(history);
+        }
+        List<Integer> versions = listRevisionNumbers(folder, false);
         Revision latest = latestReadable(entryId, folder, versions);
         if (latest == null) {
             return Collections.emptyList();
         }
-        List<Revision> history = new ArrayList<>();
         for (int number : versions) {
             if (number == latest.number()) {
                 break;
@@ -234,27 +222,25 @@ public final class Journal {
     }
 
     private static List<Revisit> readRevisits(UUID entryId, Path entry, Predicate<Instant> visible,
-                                               List<Integer> visibleVersions) throws IOException {
+                                               VisibleHistory history) throws IOException {
         Path folder = entry.resolve("revisits");
         if (Files.notExists(folder)) {
             return Collections.emptyList();
         }
 
-        if (visible != null && visibleVersions == null) {
-            visibleVersions = numbers(entry, visible);
+        if (visible != null && history == null) {
+            history = visibleHistory(entryId, entry, visible, null);
         }
-        if (visibleVersions != null && visibleVersions.isEmpty()) {
+        if (history != null && history.lastNumber() == 0) {
             return Collections.emptyList();
         }
 
-        // Historical views skip damaged reflections. Keep the current journal readable even with malformed text.
-        CharsetDecoder decoder = visible == null ? null : StandardCharsets.UTF_8.newDecoder();
         List<Revisit> revisits = new ArrayList<>();
         try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, "*" + REVISIT_EXTENSION)) {
             for (Path file : files) {
                 Revisit revisit;
                 try {
-                    revisit = readRevisit(entryId, revisitId(file), JournalRecord.read(file, visible != null), decoder);
+                    revisit = readRevisit(entryId, revisitId(file), JournalRecord.read(file));
                 } catch (EOFException | CharacterCodingException | InvalidRecordException invalid) {
                     if (visible == null) {
                         throw invalid;
@@ -262,7 +248,7 @@ public final class Journal {
                     continue;
                 }
                 if (visible == null || (visible.test(revisit.recordedAt())
-                        && Collections.binarySearch(visibleVersions, revisit.revisionNumber()) >= 0
+                        && revisit.revisionNumber() <= history.lastNumber()
                         && hasStoredText(revisit.text()))) {
                     revisits.add(revisit);
                 }
@@ -428,16 +414,11 @@ public final class Journal {
         return codePoint == '\u0085' || isNonWhitespace(codePoint);
     }
 
-    private static boolean hasStoredText(InputStream input) throws IOException {
-        // Stop at the first character that counts as text when scanning historical versions.
-        InputStreamReader reader = new InputStreamReader(input, StandardCharsets.UTF_8);
-        int character;
-        while ((character = reader.read()) != -1) {
-            if (isStoredTextCharacter(character)) {
-                return true;
-            }
+    private static void requireValidUnicode(String text) {
+        // String.getBytes would silently replace an unpaired surrogate with a question mark.
+        if (text.codePoints().anyMatch(codePoint -> Character.getType(codePoint) == Character.SURROGATE)) {
+            throw new IllegalArgumentException("Journal text cannot contain unpaired surrogates.");
         }
-        return false;
     }
 
     /**
@@ -476,6 +457,7 @@ public final class Journal {
         Objects.requireNonNull(text);
         Objects.requireNonNull(edit);
         Objects.requireNonNull(attachmentEdit);
+        requireValidUnicode(text);
         Path folder = entries.resolve(entryId.toString());
         return withWriteLock(() -> {
             // Saving from a display fallback could overwrite a damaged version.
@@ -520,19 +502,14 @@ public final class Journal {
         if (revisionNumber <= 0 || !hasRevisitText(text)) {
             throw new IllegalArgumentException("A revisit needs a saved version and some text.");
         }
-        // String.getBytes would silently replace unpaired surrogates and change the saved text.
-        if (text.codePoints().anyMatch(codePoint -> Character.getType(codePoint) == Character.SURROGATE)) {
-            throw new IllegalArgumentException("A reflection cannot contain unpaired surrogates.");
-        }
+        requireValidUnicode(text);
         Path entry = entries.resolve(entryId.toString());
         return withWriteLock(() -> {
             read(entryId, revisionNumber, entry);
             Path folder = Files.createDirectories(entry.resolve("revisits"));
             Path file = folder.resolve(revisitId + REVISIT_EXTENSION);
             if (!Files.notExists(file)) {
-                // Replacing malformed bytes with U+FFFD could falsely confirm a retry.
-                Revisit saved = readRevisit(entryId, revisitId, JournalRecord.read(file, true),
-                        StandardCharsets.UTF_8.newDecoder());
+                Revisit saved = readRevisit(entryId, revisitId, JournalRecord.read(file));
                 if (saved.revisionNumber() != revisionNumber || !saved.text().equals(text)) {
                     throw new IOException("The revisit ID is already in use.");
                 }
@@ -566,58 +543,54 @@ public final class Journal {
         for (int index = versions.size() - 1; index >= 0; index--) {
             try {
                 return read(id, versions.get(index), folder);
-            } catch (EOFException | UTFDataFormatException | CharacterCodingException | InvalidRecordException damaged) {
+            } catch (EOFException | CharacterCodingException | InvalidRecordException damaged) {
                 // Skip unreadable trailing records in the chronicle and when opening the same entry.
             }
         }
         return null;
     }
 
-    private static List<Integer> numbers(Path folder, Predicate<Instant> visible) throws IOException {
-        return numbers(folder, visible, null);
+    // Historical views need an unbroken chain, even if the device clock went backward.
+    // Verify each record once and keep only the previous revision for comparisons.
+    private static VisibleHistory visibleHistory(UUID id, Path folder, Predicate<Instant> visible,
+                                                 RevisionReader reader) throws IOException {
+        VisibleHistory history = new VisibleHistory();
+        for (int number : listRevisionNumbers(folder, true)) {
+            if (number != history.lastNumber() + 1) {
+                break;
+            }
+            Revision current;
+            try {
+                current = read(id, number, folder);
+            } catch (EOFException | CharacterCodingException | InvalidRecordException damaged) {
+                break;
+            }
+            if (!visible.test(current.recordedAt())
+                    || (!current.hasPhoto() && current.attachment() == null && !hasStoredText(current.text()))) {
+                break;
+            }
+            if (history.latest == null) {
+                history.createdAt = current.recordedAt();
+            }
+            if (reader != null) {
+                reader.read(history.createdAt, history.latest, current);
+            }
+            history.latest = current;
+        }
+        return history;
     }
 
-    private static List<Integer> numbers(Path folder, Predicate<Instant> visible, List<Instant> dates)
-            throws IOException {
-        List<Integer> numbers = listRevisionNumbers(folder, visible != null);
-        if (visible == null) {
-            return numbers;
+    private static final class VisibleHistory {
+        private Instant createdAt;
+        private Revision latest;
+
+        private int lastNumber() {
+            return latest == null ? 0 : latest.number();
         }
-        // Every earlier revision must be present and visible, even if the device clock went backward.
-        for (int index = 0; index < numbers.size(); index++) {
-            int number = numbers.get(index);
-            if (number != index + 1) {
-                return numbers.subList(0, index);
-            }
-            Path file = folder.resolve(number + ".rev");
-            try (DataInputStream input = new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))) {
-                JournalRecord.readHeader(input);
-                boolean attached = readRevisionSignature(input);
-                Instant date = Instant.ofEpochMilli(input.readLong());
-                if (!visible.test(date)) {
-                    return numbers.subList(0, index);
-                }
-                int photoKeyLength = input.readUnsignedShort();
-                if (photoKeyLength > 0) {
-                    String photoKey = readText(input, photoKeyLength, null);
-                    if (!PHOTO_KEY.matcher(photoKey).matches()) {
-                        return numbers.subList(0, index);
-                    }
-                }
-                if (attached) {
-                    Attachment.read(input);
-                } else if (photoKeyLength == 0 && !hasStoredText(input)) {
-                    return numbers.subList(0, index);
-                }
-                if (dates != null) {
-                    dates.add(date);
-                }
-            } catch (EOFException | CharacterCodingException | InvalidRecordException invalidHeader) {
-                // Treat a damaged revision header like a missing revision.
-                return numbers.subList(0, index);
-            }
-        }
-        return numbers;
+    }
+
+    private interface RevisionReader {
+        void read(Instant createdAt, Revision previous, Revision current);
     }
 
     private static List<Integer> listRevisionNumbers(Path folder, boolean skipInvalidNames) throws IOException {
@@ -655,21 +628,20 @@ public final class Journal {
     }
 
     private static Revision read(UUID id, int number, Path folder) throws IOException {
-        return read(id, number, JournalRecord.read(folder.resolve(number + ".rev"), false), null);
+        return read(id, number, JournalRecord.read(folder.resolve(number + ".rev")));
     }
 
-    static Revision read(UUID id, int number, JournalRecord record, CharsetDecoder strictDecoder) throws IOException {
+    static Revision read(UUID id, int number, JournalRecord record) throws IOException {
         try (DataInputStream input = record.input()) {
             boolean attached = readRevisionSignature(input);
             Instant date = Instant.ofEpochMilli(input.readLong());
-            // Photo keys are ASCII. For backups, reject overlong encodings that readUTF accepts.
-            String photo = strictDecoder == null ? input.readUTF()
-                    : readText(input, input.readUnsignedShort(), strictDecoder);
+            // Photo keys are ASCII. Reject overlong encodings that readUTF accepts.
+            String photo = readText(input, input.readUnsignedShort());
             if (!photo.isEmpty() && !PHOTO_KEY.matcher(photo).matches()) {
                 throw new InvalidRecordException("Invalid photo key.");
             }
             Attachment attachment = attached ? Attachment.read(input) : null;
-            return new Revision(id, number, date, readText(input, input.available(), strictDecoder),
+            return new Revision(id, number, date, readText(input, input.available()),
                     photo.isEmpty() ? null : photo, attachment);
         }
     }
@@ -682,8 +654,7 @@ public final class Journal {
         return magic == ATTACHED_REVISION_MAGIC;
     }
 
-    static Revisit readRevisit(UUID entryId, UUID revisitId, JournalRecord record, CharsetDecoder strictDecoder)
-            throws IOException {
+    static Revisit readRevisit(UUID entryId, UUID revisitId, JournalRecord record) throws IOException {
         try (DataInputStream input = record.input()) {
             int magic = input.readInt();
             int number = input.readInt();
@@ -691,15 +662,17 @@ public final class Journal {
                 throw new InvalidRevisitHeaderException();
             }
             Instant date = Instant.ofEpochMilli(input.readLong());
-            return new Revisit(revisitId, entryId, number, date, readText(input, input.available(), strictDecoder));
+            return new Revisit(revisitId, entryId, number, date, readText(input, input.available()));
         }
     }
 
-    private static String readText(DataInputStream input, int length, CharsetDecoder strictDecoder) throws IOException {
+    static String readText(DataInputStream input, int length) throws IOException {
+        if (length == 0) {
+            return "";
+        }
         byte[] text = new byte[length];
         input.readFully(text);
-        return strictDecoder == null ? new String(text, StandardCharsets.UTF_8)
-                : strictDecoder.decode(ByteBuffer.wrap(text)).toString();
+        return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(text)).toString();
     }
 
     private static void writeRevision(Path folder, Revision revision) throws IOException {

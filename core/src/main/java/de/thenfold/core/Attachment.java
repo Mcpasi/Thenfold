@@ -3,7 +3,6 @@ package de.thenfold.core;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Objects;
@@ -45,9 +44,7 @@ public final class Attachment {
         if (length > MAX_NAME_LENGTH * 3) {
             throw new Journal.InvalidRecordException("Attachment metadata is too long.");
         }
-        byte[] bytes = new byte[length];
-        input.readFully(bytes);
-        return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+        return Journal.readText(input, length);
     }
 
     void write(DataOutputStream output) throws IOException {

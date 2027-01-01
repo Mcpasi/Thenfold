@@ -4,7 +4,6 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CharsetDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -25,7 +24,6 @@ import java.util.UUID;
 /** Selects complete version chains and their dependencies without modifying any records. */
 final class HistoryRecords {
     private final Path directory;
-    private final CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder();
     private final List<Path> candidates = new ArrayList<>();
     private final List<Path> dependencyFiles = new ArrayList<>();
     private final Set<String> photos = new LinkedHashSet<>();
@@ -157,7 +155,7 @@ final class HistoryRecords {
             Revision revision;
             try {
                 record = readRecord(folder.resolve(number + ".rev"));
-                revision = Journal.read(id, number, record, decoder);
+                revision = Journal.read(id, number, record);
                 if (!checkDependencies(revision)) {
                     break;
                 }
@@ -236,7 +234,7 @@ final class HistoryRecords {
                 try {
                     UUID revisitId = Journal.revisitId(file);
                     record = readRecord(file);
-                    revisit = Journal.readRevisit(id, revisitId, record, decoder);
+                    revisit = Journal.readRevisit(id, revisitId, record);
                 } catch (EOFException | CharacterCodingException | Journal.InvalidRecordException damaged) {
                     continue;
                 }
@@ -255,7 +253,7 @@ final class HistoryRecords {
                 || Files.size(file) > Math.min(Integer.MAX_VALUE - 8L, limit + JournalRecord.HEADER_BYTES)) {
             throw new Journal.InvalidRecordException("The history record cannot be read safely.");
         }
-        JournalRecord record = JournalRecord.read(file, true);
+        JournalRecord record = JournalRecord.read(file);
         if (record.size() > limit) {
             throw new Journal.InvalidRecordException("The history record is too large.");
         }

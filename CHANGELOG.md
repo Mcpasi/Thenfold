@@ -15,6 +15,13 @@
 - **Import history** no longer asks for a password when an interrupted `.thenfold` export is too short to contain the ZIP headers and the required history manifest.
 - The app lock now masks passwords correctly when you enter or change them. Previously, setting the fields to a single line could make the password visible.
 
+## 0.1.0-beta.1
+
+### Fixed
+
+- Thenfold now checks local checksums when reading saved versions and reflections. If the latest version fails the check, the chronicle shows the most recent readable version. **As of…** and **Chronicle Diff** stop at the first damaged version of each entry and skip damaged reflections.
+- Entries and reflections now follow the same UTF-8 rules. Saving rejects incomplete characters, such as half an emoji, before copying photos or TXT files. When reading saved text, Thenfold rejects malformed UTF-8 and preserves intentional replacement characters (U+FFFD).
+
 ## 0.0.19-alpha.4
 
 ### Added on Android

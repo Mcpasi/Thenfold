@@ -119,7 +119,7 @@ The Android export summary includes the number of distinct TXT files. Identical 
 
 For each encrypted backup, Thenfold derives a fresh key using PBKDF2-HMAC-SHA256 with a random salt and 600,000 iterations. AES-256-GCM encrypts and authenticates the ZIP in 64 KiB segments. The backup’s own filename and size remain visible. Encryption applies only to the exported file.
 
-Thenfold stores a checksum with each version and reflection you save or import. This lets export detect even a single changed digit. Older records already on your device may lack a checksum, so changes that leave their text readable can go undetected.
+Each version and reflection you save or import includes a checksum. Thenfold verifies it whenever it reads or exports the record, so it can detect even a single changed digit. Older records already on your device may lack a checksum. Thenfold still checks their text for valid UTF-8, but changes that leave the text readable can go undetected.
 
 New backups include a SHA-256 checksum for each file and its path. This helps detect accidental changes even if the ZIP was unpacked and repacked. Thenfold can still read older backups using their original checks. Update Thenfold on the receiving device before importing a new backup, as older releases cannot read the new format.
 

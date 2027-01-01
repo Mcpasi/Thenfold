@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -59,6 +60,8 @@ public final class CoreTests {
         run("A truncated latest version leaves the previous version and other entries readable",
                 () -> currentChronicleWithDamagedLatest(file ->
                         Files.write(file, Arrays.copyOf(Files.readAllBytes(file), JournalRecord.HEADER_BYTES - 1))));
+        run("A changed version with readable text cannot be shown, edited or revisited",
+                CoreTests::rejectChangedVersion);
         run("An invalid photo key in the latest version leaves the current chronicle readable",
                 () -> currentChronicleWithDamagedLatest(file -> damagePhotoKey(file, (byte) 'x')));
         run("A malformed UTF-8 photo key in the latest version leaves the current chronicle readable",
@@ -127,6 +130,8 @@ public final class CoreTests {
         run("Entries without attachments need text or a photo", CoreTests::requireContent);
         run("Entries without a photo reject blank text containing Unicode Next Line characters",
                 CoreTests::rejectEntryWithOnlyNextLines);
+        run("Entries reject unpaired surrogates before saving photos or TXT files",
+                CoreTests::rejectUnpairedSurrogatesInEntry);
         run("A reflection stays linked to its version across edits and restarts",
                 CoreTests::revisitPastRevision);
         run("Automatic memory recaps start off for existing journals",
@@ -341,7 +346,7 @@ public final class CoreTests {
                 () -> withJournal(root -> HistoryRepairTests.truncatedLocalVersion(root, false)));
         run("Export detects a shortened caption even when the photo is intact",
                 () -> withJournal(root -> HistoryRepairTests.truncatedLocalVersion(root, true)));
-        run("Export detects a single changed character in a local reflection",
+        run("The journal and export both detect a single changed character in a reflection",
                 () -> withJournal(HistoryRepairTests::changedLocalReflection));
         run("Imported versions and reflections retain local protection after a restart",
                 () -> withJournal(HistoryRepairTests::damagedAfterImport));
@@ -577,6 +582,31 @@ public final class CoreTests {
         Files.write(file, record);
     }
 
+    private static void rejectChangedVersion() throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            Journal journal = journal(directory, FIRST_DATE);
+            Revision original = journal.save(entry, 0, "Day 1", PhotoEdit.KEEP);
+            journal.save(entry, 1, "Day 2", PhotoEdit.KEEP, TextFileTests.attach("notes.txt", "Intact"));
+            Path file = directory.resolve("entries/" + entry + "/2.rev");
+            byte[] changed = Files.readAllBytes(file);
+            changed[changed.length - 1] = '9';
+            Files.write(file, changed);
+
+            Journal reopened = journal(directory, SECOND_DATE);
+            assertRevision(original, reopened.latestEntries().get(0));
+            assert reopened.history(entry).size() == 1;
+            expect(Journal.InvalidRecordException.class,
+                    () -> reopened.memoryRecapVersion(new MemoryRecapSchedule.Source(entry, 2)));
+            expect(Journal.InvalidRecordException.class, () -> reopened.save(entry, 2, "Day 3", PhotoEdit.KEEP));
+            expect(Journal.InvalidRecordException.class,
+                    () -> reopened.saveRevisit(entry, 2, UUID.randomUUID(), "A memory"));
+            assert Arrays.equals(changed, Files.readAllBytes(file));
+            assert Files.notExists(file.resolveSibling("3.rev"));
+            assert reopened.revisits(entry).isEmpty();
+        });
+    }
+
     private static void currentChronicleWithUnreadableEntry() throws IOException {
         withJournal(directory -> {
             UUID entry = UUID.randomUUID();
@@ -740,7 +770,9 @@ public final class CoreTests {
             assertRevision(textOnly, later.latestEntries(day, ZoneOffset.UTC).get(0));
 
             // Remove the only visible character but keep the header and any leading whitespace.
-            removeLastByte(directory.resolve("entries/" + entry + "/2.rev"));
+            Path file = directory.resolve("entries/" + entry + "/2.rev");
+            Files.write(file, plainRecord(file));
+            removeLastByte(file);
             Revision visible = later.latestEntries(day, ZoneOffset.UTC).get(0);
             assert visible.number() == 1 : "Expected the original photo but found version " + visible.number();
             assertRevision(original, visible);
@@ -861,7 +893,11 @@ public final class CoreTests {
             LocalDate day = SECOND_DATE.atZone(ZoneOffset.UTC).toLocalDate();
             assert later.revisits(entry, day, ZoneOffset.UTC).size() == 2;
 
-            removeLastByte(directory.resolve("entries/" + entry + "/revisits/" + damaged.id() + ".revisit"));
+            Path file = directory.resolve("entries/" + entry + "/revisits/" + damaged.id() + ".revisit");
+            byte[] truncated = removeLastByte(file);
+            expect(Journal.InvalidRecordException.class, () -> later.revisits(entry));
+            // Also exercise the content checks on a legacy reflection with no checksum.
+            Files.write(file, Arrays.copyOfRange(truncated, JournalRecord.HEADER_BYTES, truncated.length));
             List<Revisit> past = later.revisits(entry, day, ZoneOffset.UTC);
             assert past.size() == 1 : "Expected one intact reflection but found " + past.size();
             assert past.get(0).id().equals(intact.id());
@@ -869,7 +905,6 @@ public final class CoreTests {
             assert later.revisits(entry, SECOND_DATE).size() == 1;
             ChronicleDiff diff = later.chronicleDiff(day, day, ZoneOffset.UTC);
             assert diff.reflections() == 1 && diff.changes().size() == 1;
-            assert later.revisits(entry).size() == 2 : "The current journal should remain readable.";
             expect(Journal.InvalidHistoryException.class, () -> backup(later));
         });
     }
@@ -1066,6 +1101,31 @@ public final class CoreTests {
         });
     }
 
+    private static void rejectUnpairedSurrogatesInEntry() throws IOException {
+        withJournal(directory -> {
+            UUID entry = UUID.randomUUID();
+            Journal journal = journal(directory, FIRST_DATE);
+            expect(IllegalArgumentException.class, () -> journal.save(entry, 0, "Waves \uD83C", PhotoEdit.KEEP));
+            assert journal.latestEntries().isEmpty();
+
+            String text = "Waves 🌊 and a literal \uFFFD";
+            Revision original = journal.save(entry, 0, text, PhotoEdit.KEEP);
+            ByteArrayInputStream image = new ByteArrayInputStream(FIRST_PHOTO);
+            AttachmentEdit notes = TextFileTests.attach("notes.txt", "Intact");
+            expect(IllegalArgumentException.class, () -> journal.save(entry, 1, "Waves \uDF0A!",
+                    PhotoEdit.replace(image), notes));
+            assert image.available() == FIRST_PHOTO.length;
+            for (String folder : Arrays.asList("photos", "attachments")) {
+                try (Stream<Path> files = Files.list(directory.resolve(folder))) {
+                    assert files.findAny().isEmpty() : "Invalid text left a file in " + folder;
+                }
+            }
+            List<Revision> history = journal(directory, SECOND_DATE).history(entry);
+            assert history.size() == 1;
+            assertRevision(original, history.get(0));
+        });
+    }
+
     private static void revisitPastRevision() throws IOException {
         withJournal(directory -> {
             UUID entry = UUID.randomUUID();
@@ -1169,8 +1229,9 @@ public final class CoreTests {
 
             // A lenient decoder turns the truncated final character back into the same U+FFFD.
             Path file = directory.resolve("entries/" + entry + "/revisits/" + revisitId + ".revisit");
+            Files.write(file, plainRecord(file));
             byte[] damaged = removeLastByte(file);
-            expect(IOException.class, () -> reopened.saveRevisit(entry, 1, revisitId, text));
+            expect(CharacterCodingException.class, () -> reopened.saveRevisit(entry, 1, revisitId, text));
             assert Arrays.equals(Files.readAllBytes(file), damaged) : "A retry must leave the damaged file intact.";
         });
     }
@@ -1551,7 +1612,7 @@ public final class CoreTests {
     // Exercise the underlying record format without a local checksum masking the specific error.
     private static byte[] plainRecord(Path file) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        JournalRecord.read(file, true).copyTo(output);
+        JournalRecord.read(file).copyTo(output);
         return output.toByteArray();
     }
 
@@ -1627,12 +1688,13 @@ public final class CoreTests {
             for (String name : Arrays.asList(folder + "1.rev", folder + "revisits/" + revisit + ".revisit")) {
                 Path file = sourcePath.resolve(name);
                 byte[] record = Files.readAllBytes(file);
-                // Cut off just the last byte of a multibyte character.
-                byte[] truncated = Arrays.copyOf(record, record.length - 1);
+                // Isolate UTF-8 validation from checksum errors, with and without a local header.
+                byte[] plain = plainRecord(file);
+                byte[] truncated = Arrays.copyOf(plain, plain.length - 1);
                 Files.write(file, truncated);
-                expect(IOException.class, () -> backup(source));
-                assert source.latestEntries().size() == 1 : "The local journal should remain readable.";
-                assert source.revisits(entry).size() == 1 : "Local reflections should remain readable.";
+                assertMalformedTextRejected(source, entry, name.endsWith(".rev"));
+                JournalRecord.write(file, output -> output.write(truncated));
+                assertMalformedTextRejected(source, entry, name.endsWith(".rev"));
                 Files.write(file, record);
 
                 // Repacking gives the damaged record a valid ZIP checksum.
@@ -1647,6 +1709,22 @@ public final class CoreTests {
             assertRevision(first, target.history(entry).get(0));
             assert target.revisits(entry).get(0).text().equals(reflection.text());
         });
+    }
+
+    private static void assertMalformedTextRejected(Journal journal, UUID entry, boolean version) throws IOException {
+        if (version) {
+            assert journal.latestEntries().isEmpty();
+            assert journal.history(entry).isEmpty();
+            assert journal.revisits(entry, FIRST_DATE).isEmpty();
+            expect(CharacterCodingException.class, () -> journal.save(entry, 1, "Edit", PhotoEdit.KEEP));
+        } else {
+            assert journal.latestEntries().size() == 1;
+            expect(CharacterCodingException.class, () -> journal.revisits(entry));
+            assert journal.revisits(entry, FIRST_DATE).isEmpty();
+        }
+        LocalDate day = FIRST_DATE.atZone(ZoneOffset.UTC).toLocalDate();
+        assert journal.chronicleDiff(day, day, ZoneOffset.UTC).changes().size() == (version ? 0 : 1);
+        expect(Journal.InvalidHistoryException.class, () -> backup(journal));
     }
 
     private static void rejectMalformedPhotoKey() throws IOException {
@@ -1679,6 +1757,8 @@ public final class CoreTests {
             assert Files.notExists(target.photoPath(original));
 
             Files.write(file, malformed);
+            assert source.latestEntries().isEmpty();
+            expect(CharacterCodingException.class, () -> source.save(entry, 1, "New caption", PhotoEdit.KEEP));
             expect(IOException.class, () -> backup(source));
 
             target.importHistory(new ByteArrayInputStream(complete));
@@ -1703,6 +1783,8 @@ public final class CoreTests {
                     .putInt(0x54465256).putInt(1).putLong(FIRST_DATE.toEpochMilli())
                     .put("\u00AD".getBytes(StandardCharsets.UTF_8)).array());
 
+            assert source.latestEntries().get(0).text().equals("\u0085");
+            assert source.revisits(entry).get(0).text().equals("\u00AD");
             Journal target = journal(directory.resolve("new-device"), SECOND_DATE);
             target.importHistory(new ByteArrayInputStream(backup(source)));
             source.importHistory(new ByteArrayInputStream(backup(target)));

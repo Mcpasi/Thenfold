@@ -13,6 +13,9 @@ import java.util.Base64;
 import java.util.Random;
 import java.util.UUID;
 import java.util.stream.Stream;
+import java.util.zip.CRC32;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static de.thenfold.core.CoreTests.expect;
 
@@ -100,9 +103,8 @@ final class EncryptedBackupTests {
         journal.exportHistory(output, PASSWORD);
         byte[] archive = output.toByteArray();
 
-        // Even without any content, the ZIP headers and the two copies of "thenfold-history" need 130 bytes.
-        for (int size : new int[] {HEADER - 1, HEADER, HEADER + TAG - 1, HEADER + TAG,
-                HEADER + TAG + 1, 64, 128, HEADER + TAG + 129}) {
+        // The ZIP headers and names need 130 bytes, then the manifest needs a version and a file count.
+        for (int size = HEADER - 1; size < HEADER + TAG + 130 + 8; size++) {
             byte[] truncated = Arrays.copyOf(archive, size);
             expect(Journal.InvalidHistoryException.class, () -> journal.importHistory(input(truncated)));
             HistoryReport report = journal.inspectHistory(input(truncated));
@@ -110,6 +112,31 @@ final class EncryptedBackupTests {
         }
         // Even an empty journal has a ZIP to unlock when the export finished.
         expect(Journal.BackupPasswordException.class, () -> journal.importHistory(input(archive)));
+    }
+
+    static void smallestBackup(Path root) throws IOException {
+        // Store just the empty manifest without a ZIP data descriptor or extra fields.
+        byte[] manifest = {0, 0, 0, 2, 0, 0, 0, 0};
+        CRC32 crc = new CRC32();
+        crc.update(manifest);
+        ZipEntry entry = new ZipEntry("thenfold-history");
+        entry.setMethod(ZipEntry.STORED);
+        entry.setSize(manifest.length);
+        entry.setCrc(crc.getValue());
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        EncryptedBackup.Writer encrypted = new EncryptedBackup.Writer(output, PASSWORD);
+        try (ZipOutputStream zip = new ZipOutputStream(encrypted)) {
+            zip.putNextEntry(entry);
+            zip.write(manifest);
+        }
+        encrypted.finish();
+        byte[] archive = output.toByteArray();
+        assert archive.length == HEADER + TAG + 130 + manifest.length;
+
+        Journal journal = new Journal(root, Clock.systemUTC());
+        expect(Journal.BackupPasswordException.class, () -> journal.importHistory(input(archive)));
+        HistoryReport report = journal.importHistory(input(archive), PASSWORD);
+        assert report.status() == HistoryReport.Status.COMPLETE && report.versions() == 0;
     }
 
     static void rejectInvalid(Path root) throws IOException {

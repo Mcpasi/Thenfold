@@ -171,7 +171,9 @@ public final class CoreTests {
                 () -> withJournal(EncryptedBackupTests::androidBackup));
         run("Encrypted backups preserve photos, TXT files, versions and reflections across imports",
                 () -> withJournal(EncryptedBackupTests::roundTrip));
-        run("Encrypted backups too short to contain ZIP data are rejected without a password prompt",
+        run("The smallest encrypted ZIP with a complete manifest can be imported",
+                () -> withJournal(EncryptedBackupTests::smallestBackup));
+        run("Encrypted backups too short to contain the ZIP headers and manifest are rejected without a password prompt",
                 () -> withJournal(EncryptedBackupTests::interruptedExport));
         run("Missing or incorrect passwords and tampered backups leave the journal untouched",
                 () -> withJournal(EncryptedBackupTests::rejectInvalid));

@@ -42,8 +42,10 @@ import java.util.zip.ZipOutputStream;
 
 final class HistoryBackup implements AutoCloseable {
     private static final String MANIFEST = "thenfold-history";
-    // Even an empty journal needs a ZIP end record and two headers with the manifest's ASCII name.
-    static final int MIN_ZIP_BYTES = ZipEntry.LOCHDR + ZipEntry.CENHDR + 2 * MANIFEST.length() + ZipEntry.ENDHDR;
+    // Both versions of the empty manifest take eight bytes, stored or deflated.
+    // The local and central directory headers each include its ASCII name.
+    static final int MIN_ZIP_BYTES = ZipEntry.LOCHDR + ZipEntry.CENHDR + 2 * MANIFEST.length()
+            + HistoryManifest.HEADER_BYTES + ZipEntry.ENDHDR;
     private static final String FINDER_METADATA = ".DS_Store";
     private static final String APPLEDOUBLE_DIRECTORY = "__MACOSX/";
     // Text decoding and the manifest's checksum index need several times their raw size on the heap.

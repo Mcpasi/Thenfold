@@ -14,6 +14,7 @@ import java.util.zip.ZipException;
 
 /** Version 1 recorded just the file count. Version 2 also binds each file to its relative path. */
 final class HistoryManifest {
+    static final int HEADER_BYTES = 2 * Integer.BYTES; // Version and file count.
     private static final int VERSION = 2;
     private static final int DIGEST_BYTES = 32;
 
@@ -60,7 +61,7 @@ final class HistoryManifest {
         if (version != 1 && version != VERSION) {
             throw new ZipException("Unsupported history backup version.");
         }
-        long size = 2L * Integer.BYTES + (version == VERSION ? (long) count * DIGEST_BYTES : 0);
+        long size = HEADER_BYTES + (version == VERSION ? (long) count * DIGEST_BYTES : 0);
         if (count < 0 || entry.getSize() != size) {
             throw new ZipException("Invalid history backup manifest size.");
         }

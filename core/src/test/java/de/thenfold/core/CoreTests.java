@@ -175,6 +175,8 @@ public final class CoreTests {
                 () -> withJournal(EncryptedBackupTests::smallestBackup));
         run("Encrypted backups too short to contain the ZIP headers and manifest are rejected without a password prompt",
                 () -> withJournal(EncryptedBackupTests::interruptedExport));
+        run("Encrypted exports cut off after full segments are rejected without a password prompt",
+                () -> withJournal(EncryptedBackupTests::interruptedSegments));
         run("Missing or incorrect passwords and tampered backups leave the journal untouched",
                 () -> withJournal(EncryptedBackupTests::rejectInvalid));
         run("Encrypted streams authenticate the end even at a segment boundary",

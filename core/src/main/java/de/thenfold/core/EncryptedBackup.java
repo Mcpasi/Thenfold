@@ -88,7 +88,7 @@ final class EncryptedBackup {
         }
     }
 
-    static void decrypt(InputStream source, OutputStream zip, char[] password) throws IOException {
+    private static byte[] readHeader(InputStream source) throws IOException {
         byte[] header = new byte[HEADER_BYTES];
         try {
             new DataInputStream(source).readFully(header);
@@ -98,6 +98,26 @@ final class EncryptedBackup {
         if (header[MAGIC.length] != VERSION) {
             throw new IOException("Unsupported encrypted backup version.");
         }
+        return header;
+    }
+
+    static boolean hasRoomForFinalTag(InputStream source, long size) throws IOException {
+        readHeader(source);
+        if (size < 0) {
+            // A streaming document provider may not expose the size. Count without buffering the archive.
+            size = HEADER_BYTES;
+            byte[] buffer = new byte[SEGMENT_BYTES];
+            int read;
+            while ((read = source.read(buffer)) != -1) {
+                size += read;
+            }
+        }
+        // Even an empty final segment needs its own tag after the last full segment.
+        return (size - HEADER_BYTES) % (SEGMENT_BYTES + TAG_BYTES) >= TAG_BYTES;
+    }
+
+    static void decrypt(InputStream source, OutputStream zip, char[] password) throws IOException {
+        byte[] header = readHeader(source);
         if (password == null || password.length == 0) {
             throw new Journal.BackupPasswordException();
         }

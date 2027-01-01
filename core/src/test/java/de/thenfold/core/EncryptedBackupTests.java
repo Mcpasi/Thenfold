@@ -2,6 +2,7 @@ package de.thenfold.core;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -112,6 +113,40 @@ final class EncryptedBackupTests {
         }
         // Even an empty journal has a ZIP to unlock when the export finished.
         expect(Journal.BackupPasswordException.class, () -> journal.importHistory(input(archive)));
+    }
+
+    static void interruptedSegments(Path root) throws IOException {
+        Journal source = new Journal(root.resolve("source"), Clock.systemUTC());
+        Journal target = new Journal(root.resolve("target"), Clock.systemUTC());
+        byte[] photo = new byte[2 * SEGMENT + 123];
+        new Random(9).nextBytes(photo);
+        source.save(UUID.randomUUID(), 0, "Photo", PhotoEdit.replace(input(photo)));
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        source.exportHistory(output, PASSWORD);
+        byte[] archive = output.toByteArray();
+
+        for (int segments = 1; segments <= 2; segments++) {
+            int end = HEADER + segments * (SEGMENT + TAG);
+            for (int extra = 0; extra < TAG; extra++) {
+                byte[] truncated = Arrays.copyOf(archive, end + extra);
+                expect(Journal.InvalidHistoryException.class, () -> target.importHistory(input(truncated)));
+                HistoryReport report = target.inspectHistory(input(truncated));
+                assert report.status() == HistoryReport.Status.UNSAFE && !report.canRepair();
+            }
+            // Either side of this gap can hold a final segment, including an empty one.
+            for (int size : new int[] {end - 1, end + TAG}) {
+                expect(Journal.BackupPasswordException.class,
+                        () -> target.importHistory(new ByteArrayInputStream(archive, 0, size)));
+            }
+        }
+
+        Path file = root.resolve("interrupted.thenfold");
+        Files.write(file, Arrays.copyOf(archive, HEADER + 2 * (SEGMENT + TAG)));
+        try (FileInputStream stream = new FileInputStream(file.toFile())) {
+            expect(Journal.InvalidHistoryException.class, () -> target.importHistory(stream));
+            assert stream.getChannel().position() < Files.size(file) : "The size check read the entire file.";
+        }
+        assert target.latestEntries().isEmpty();
     }
 
     static void smallestBackup(Path root) throws IOException {

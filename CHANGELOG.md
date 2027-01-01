@@ -8,6 +8,7 @@
 
 ### Fixed on Android
 
+- **Import history** no longer asks for a password when a `.thenfold` export stops after a full encrypted block and leaves too few bytes to verify the final block.
 - **Import history** no longer asks for a password when an interrupted `.thenfold` export is too short to contain the ZIP headers and the required history manifest.
 - The app lock now masks passwords correctly when you enter or change them. Previously, setting the fields to a single line could make the password visible.
 

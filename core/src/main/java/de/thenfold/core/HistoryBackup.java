@@ -5,6 +5,7 @@ import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.EOFException;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -121,13 +122,36 @@ final class HistoryBackup implements AutoCloseable {
         }
     }
 
+    private static long remainingBytes(InputStream source) {
+        if (source instanceof FileInputStream) {
+            try {
+                FileChannel channel = ((FileInputStream) source).getChannel();
+                long size = channel.size();
+                if (size > 0) {
+                    return size - channel.position();
+                }
+            } catch (IOException | UnsupportedOperationException unavailable) {
+                // Some document providers return a pipe instead of a seekable file.
+            }
+        }
+        return -1;
+    }
+
     HistoryReport inspect(InputStream source, char[] password) throws IOException {
+        long size = password == null ? remainingBytes(source) : -1;
+        BufferedInputStream buffered = new BufferedInputStream(source);
+        EncryptedBackup.Detection format = EncryptedBackup.detect(buffered);
+        if (format == EncryptedBackup.Detection.ENCRYPTED && password == null) {
+            if (!EncryptedBackup.hasRoomForFinalTag(buffered, size)) {
+                return HistoryReport.unsafe();
+            }
+            throw new Journal.BackupPasswordException();
+        }
         Path archive = directory.resolve("backup.zip");
         MessageDigest fingerprint = Sha256.newDigest();
         // Fingerprint the selected document, including its encryption header and tags. Finish
         // authentication before letting ZipFile examine even the first record.
-        BufferedInputStream input = new BufferedInputStream(new DigestInputStream(source, fingerprint));
-        EncryptedBackup.Detection format = EncryptedBackup.detect(input);
+        DigestInputStream input = new DigestInputStream(buffered, fingerprint);
         if (format == EncryptedBackup.Detection.ENCRYPTED) {
             try (OutputStream output = Files.newOutputStream(archive)) {
                 EncryptedBackup.decrypt(input, output, password);

@@ -94,6 +94,23 @@ final class EncryptedBackupTests {
         assert Files.notExists(conflict.photoPath(restored));
     }
 
+    static void interruptedExport(Path root) throws IOException {
+        Journal journal = new Journal(root, Clock.systemUTC());
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        journal.exportHistory(output, PASSWORD);
+        byte[] archive = output.toByteArray();
+
+        // An interrupted export can leave just the header, before the first segment is written.
+        for (int size : new int[] {HEADER, HEADER - 1, HEADER + TAG - 1, HEADER + TAG}) {
+            byte[] truncated = Arrays.copyOf(archive, size);
+            expect(Journal.InvalidHistoryException.class, () -> journal.importHistory(input(truncated)));
+            HistoryReport report = journal.inspectHistory(input(truncated));
+            assert report.status() == HistoryReport.Status.UNSAFE && !report.canRepair();
+        }
+        // Even an empty journal has a ZIP to unlock when the export finished.
+        expect(Journal.BackupPasswordException.class, () -> journal.importHistory(input(archive)));
+    }
+
     static void rejectInvalid(Path root) throws IOException {
         Journal source = new Journal(root.resolve("source"), Clock.systemUTC());
         Journal target = new Journal(root.resolve("target"), Clock.systemUTC());

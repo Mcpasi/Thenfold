@@ -8,6 +8,7 @@
 
 ### Fixed on Android
 
+- If an interrupted export leaves only the header of a `.thenfold` file, **Import history** now rejects the file without asking for a password.
 - The app lock now masks passwords correctly when you enter or change them. Previously, setting the fields to a single line could make the password visible.
 
 ## 0.0.19-alpha.4

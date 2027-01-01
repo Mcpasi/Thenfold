@@ -123,7 +123,8 @@ final class HistoryBackup implements AutoCloseable {
         // Fingerprint the selected document, including its encryption header and tags. Finish
         // authentication before letting ZipFile examine even the first record.
         BufferedInputStream input = new BufferedInputStream(new DigestInputStream(source, fingerprint));
-        if (EncryptedBackup.matches(input)) {
+        EncryptedBackup.Detection format = EncryptedBackup.detect(input);
+        if (format == EncryptedBackup.Detection.ENCRYPTED) {
             try (OutputStream output = Files.newOutputStream(archive)) {
                 EncryptedBackup.decrypt(input, output, password);
             }
@@ -131,6 +132,9 @@ final class HistoryBackup implements AutoCloseable {
             if (password != null) {
                 // The selected document may have changed since we asked for its password.
                 throw new Journal.BackupPasswordException();
+            }
+            if (format == EncryptedBackup.Detection.TRUNCATED) {
+                return HistoryReport.unsafe();
             }
             Files.copy(input, archive);
         }

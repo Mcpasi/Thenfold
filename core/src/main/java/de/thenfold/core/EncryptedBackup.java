@@ -46,15 +46,24 @@ final class EncryptedBackup {
         }
     }
 
-    static boolean matches(BufferedInputStream source) throws IOException {
-        source.mark(MAGIC.length);
+    enum Detection { PLAIN, TRUNCATED, ENCRYPTED }
+
+    static Detection detect(BufferedInputStream source) throws IOException {
+        // Even an empty journal needs ZIP data beyond the header and the final tag.
+        int minimum = HEADER_BYTES + TAG_BYTES + 1;
+        source.mark(minimum);
         try {
             for (byte value : MAGIC) {
                 if (source.read() != value) {
-                    return false;
+                    return Detection.PLAIN;
                 }
             }
-            return true;
+            for (int i = MAGIC.length; i < minimum; i++) {
+                if (source.read() == -1) {
+                    return Detection.TRUNCATED;
+                }
+            }
+            return Detection.ENCRYPTED;
         } finally {
             source.reset();
         }

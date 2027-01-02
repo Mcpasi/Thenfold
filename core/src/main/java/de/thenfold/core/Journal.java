@@ -12,6 +12,7 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -297,6 +298,12 @@ public final class Journal {
         return revision.hasPhoto() ? photos.resolve(revision.photoKey()) : null;
     }
 
+    static boolean isValidPhoto(Path folder, String key) throws IOException {
+        Path file = folder.resolve(key);
+        return Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && Files.size(file) > 0
+                && key.equals(Sha256.of(file));
+    }
+
     /** Loads and verifies the selected version's TXT file, or returns null if none was attached. */
     public TextFile readTextFile(Revision revision) throws IOException {
         return revision.attachment() == null ? null : TextFile.load(attachments, revision.attachment());
@@ -470,11 +477,14 @@ public final class Journal {
 
             Attachment attachment = attachmentEdit.applyTo(base);
             TextFile file = attachmentEdit.replacement();
+            String photoKey = edit.keep && base != null ? base.photoKey() : null;
+            // Check both retained files before storing replacements or returning an unchanged version.
             if (attachment != null && file == null) {
-                // Never carry a missing or corrupted attachment forward into another version.
                 readTextFile(base);
             }
-            String photoKey = edit.keep && base != null ? base.photoKey() : null;
+            if (photoKey != null && !isValidPhoto(photos, photoKey)) {
+                throw new InvalidRecordException("The saved photo is missing or damaged.");
+            }
             if (edit.replacement != null) {
                 photoKey = storeFile(photos, edit.replacement, "");
             }
@@ -707,7 +717,7 @@ public final class Journal {
             }
             String key = Sha256.hex(digest);
             Path file = folder.resolve(key + suffix);
-            if (Files.notExists(file) || !key.equals(Sha256.of(file))) {
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || !key.equals(Sha256.of(file))) {
                 Files.move(pending, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             }
             return key;

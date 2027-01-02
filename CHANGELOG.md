@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0-Beta.1
+## 0.1.0-beta.1
 
 **It will not be released until stability has been fully achieved for imports and exports, as well as for the ZIP data format.**
 
@@ -16,7 +16,8 @@
 - The app lock now masks passwords correctly when you enter or change them. Previously, setting the fields to a single line could make the password visible.
 - Thenfold now checks local checksums when reading saved versions and reflections. If the latest version fails the check, the chronicle shows the most recent readable version. **As of…** and **Chronicle Diff** stop at the first damaged version of each entry and skip damaged reflections.
 - Entries and reflections now follow the same UTF-8 rules. Saving rejects incomplete characters, such as half an emoji, before copying photos or TXT files. When reading saved text, Thenfold rejects malformed UTF-8 and preserves intentional replacement characters (U+FFFD).
-
+- Local checksums now cover the location of each newly saved or imported version and reflection. Thenfold detects files moved to another entry, renumbered versions and renamed reflections. Older records remain readable with their original checks.
+- When you keep a photo while editing an entry, Thenfold now checks the saved copy just as it checks TXT attachments. If the photo is missing or damaged, saving stops before Thenfold writes a new version or TXT file. You can select the original photo again to restore it, choose another photo or remove it.
 
 ## 0.0.19-alpha.4
 

@@ -110,7 +110,7 @@ final class HistoryBackup implements AutoCloseable {
             HistoryManifest manifest = new HistoryManifest(files.size());
             for (String name : files) {
                 zip.putNextEntry(new ZipEntry(name));
-                MessageDigest digest = HistoryManifest.startChecksum(name);
+                MessageDigest digest = Sha256.forPath(name);
                 records.copyTo(name, new DigestOutputStream(zip, digest));
                 zip.closeEntry();
                 manifest.add(digest.digest());
@@ -277,7 +277,7 @@ final class HistoryBackup implements AutoCloseable {
         }
         Path file = directory.resolve(name);
         Files.createDirectories(file.getParent());
-        MessageDigest digest = HistoryManifest.startChecksum(name);
+        MessageDigest digest = Sha256.forPath(name);
         try (CheckedInputStream input = checkedInput(zip, entry);
              OutputStream output = Files.newOutputStream(file, StandardOpenOption.CREATE_NEW)) {
             long remaining = entry.getSize();

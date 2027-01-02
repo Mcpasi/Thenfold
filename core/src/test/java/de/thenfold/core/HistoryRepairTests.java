@@ -1079,6 +1079,104 @@ final class HistoryRepairTests {
         assert Arrays.equals(Files.readAllBytes(file), record);
     }
 
+    static void movedLocalVersions(Path root) throws IOException {
+        Journal source = twoEntries(root);
+        source.save(FIRST, 1, "Two", PhotoEdit.KEEP, TextFileTests.attach("note.txt", "Intact"));
+        source.save(FIRST, 2, "Three", PhotoEdit.KEEP, AttachmentEdit.REMOVE);
+        source.saveRevisit(FIRST, 2, UUID.randomUUID(), "On the second version");
+        source.saveRevisit(OTHER, 1, UUID.randomUUID(), "Still here");
+
+        // Moving the whole journal is safe. Both entries still have consecutive filenames after the moves.
+        Path directory = Files.move(root.resolve("source"), root.resolve("relocated"));
+        Path second = directory.resolve(ENTRY + "2.rev");
+        Files.move(second, directory.resolve("entries/" + OTHER + "/2.rev"));
+        Files.move(directory.resolve(ENTRY + "3.rev"), second);
+
+        Journal reopened = new Journal(directory, CLOCK);
+        assert reopened.latestEntries().size() == 2;
+        for (UUID id : List.of(FIRST, OTHER)) {
+            assert reopened.history(id).size() == 1;
+            assert reopened.history(id, CLOCK.instant()).size() == 1;
+            CoreTests.expect(Journal.InvalidRecordException.class,
+                    () -> reopened.save(id, 2, "Edit", PhotoEdit.KEEP));
+            CoreTests.expect(Journal.InvalidRecordException.class,
+                    () -> reopened.saveRevisit(id, 2, UUID.randomUUID(), "Wrong version"));
+        }
+        LocalDate day = LocalDate.now(CLOCK);
+        assert reopened.chronicleDiff(day, day, ZoneOffset.UTC).changes().size() == 3;
+        HistoryReport report = rejectedExport(reopened);
+        assert report.versions() == 2 && report.reflections() == 1 && report.attachments() == 0;
+        assert report.excludedFiles() == 4;
+        Journal restored = new Journal(root.resolve("restored"), CLOCK);
+        restored.importHistory(input(repairedExport(reopened, report)));
+        assert restored.history(FIRST).size() == 1 && restored.history(OTHER).size() == 1;
+        assert restored.revisits(FIRST).isEmpty() && restored.revisits(OTHER).size() == 1;
+    }
+
+    static void movedLocalReflections(Path root) throws IOException {
+        Journal source = twoEntries(root);
+        UUID moved = UUID.randomUUID();
+        UUID renamed = UUID.randomUUID();
+        UUID newId = UUID.randomUUID();
+        source.saveRevisit(FIRST, 1, moved, "Moved");
+        source.saveRevisit(FIRST, 1, renamed, "Renamed");
+        Revisit kept = source.saveRevisit(OTHER, 1, UUID.randomUUID(), "Still here");
+        Path directory = root.resolve("target");
+        Journal target = new Journal(directory, CLOCK);
+        target.importHistory(input(export(source)));
+        Path first = directory.resolve(ENTRY + "revisits");
+        Path other = directory.resolve("entries/" + OTHER + "/revisits");
+        Files.move(first.resolve(moved + ".revisit"), other.resolve(moved + ".revisit"));
+        Files.move(first.resolve(renamed + ".revisit"), first.resolve(newId + ".revisit"));
+
+        CoreTests.expect(Journal.InvalidRecordException.class, () -> target.revisits(FIRST));
+        CoreTests.expect(Journal.InvalidRecordException.class, () -> target.revisits(OTHER));
+        CoreTests.expect(Journal.InvalidRecordException.class, () -> target.saveRevisit(OTHER, 1, moved, "Moved"));
+        CoreTests.expect(Journal.InvalidRecordException.class, () -> target.saveRevisit(FIRST, 1, newId, "Renamed"));
+        assert target.revisits(FIRST, CLOCK.instant()).isEmpty();
+        List<Revisit> visible = target.revisits(OTHER, CLOCK.instant());
+        assert visible.size() == 1 && visible.get(0).id().equals(kept.id());
+        HistoryReport report = rejectedExport(target);
+        assert report.versions() == 2 && report.reflections() == 1 && report.excludedFiles() == 2;
+    }
+
+    static void legacyLocalChecksums(Path root) throws IOException {
+        Journal source = twoEntries(root);
+        Revisit reflection = source.saveRevisit(FIRST, 1, UUID.randomUUID(), "Older reflection");
+        byte[] backup = export(source);
+        Map<String, byte[]> files = unpack(backup);
+        String version = ENTRY + "1.rev";
+        String revisit = ENTRY + "revisits/" + reflection.id() + ".revisit";
+        Path directory = root.resolve("source");
+        for (String name : List.of(version, revisit)) {
+            Files.write(directory.resolve(name), legacyRecord(files.get(name)));
+        }
+
+        Journal reopened = new Journal(directory, CLOCK);
+        assert reopened.history(FIRST).get(0).text().equals("One");
+        assert reopened.revisits(FIRST).get(0).id().equals(reflection.id());
+        reopened.importHistory(input(backup));
+        Map<String, byte[]> exported = unpack(export(reopened));
+        for (String name : List.of(version, revisit)) {
+            assert Arrays.equals(exported.get(name), files.get(name));
+            Path file = directory.resolve(name);
+            byte[] record = Files.readAllBytes(file);
+            assert Arrays.equals(record, legacyRecord(files.get(name))) : "An existing record was rewritten.";
+            record[record.length - 1] ^= 1;
+            Files.write(file, record);
+        }
+        assert reopened.history(FIRST).isEmpty();
+        CoreTests.expect(Journal.InvalidRecordException.class, () -> reopened.revisits(FIRST));
+        CoreTests.expect(Journal.HistoryConflictException.class, () -> reopened.importHistory(input(backup)));
+        assert rejectedExport(reopened).excludedFiles() == 2;
+    }
+
+    private static byte[] legacyRecord(byte[] payload) {
+        byte[] checksum = Sha256.newDigest().digest(payload);
+        return ByteBuffer.allocate(Integer.BYTES + checksum.length + payload.length)
+                .putInt(0x54464331).put(checksum).put(payload).array(); // TFC1
+    }
+
     static void damagedAfterImport(Path root) throws IOException {
         Journal source = twoEntries(root);
         Revisit reflection = source.saveRevisit(OTHER, 1, UUID.randomUUID(), "Day 12");
@@ -1214,6 +1312,9 @@ final class HistoryRepairTests {
 
     static void exportFingerprint(Path root) throws IOException {
         Journal source = twoEntries(root);
+        // A legacy entry can change its ID without invalidating the content checksum.
+        String name = "entries/" + OTHER + "/1.rev";
+        Files.write(root.resolve("source").resolve(name), legacyRecord(unpack(export(source)).get(name)));
         Revision lost = source.save(FIRST, 1, "With photo", PhotoEdit.replace(input(PHOTO)));
         Path photo = source.photoPath(lost);
         Files.write(photo, new byte[] {1, 2});

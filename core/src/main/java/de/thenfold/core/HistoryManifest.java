@@ -4,8 +4,6 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.zip.CheckedInputStream;
@@ -23,13 +21,6 @@ final class HistoryManifest {
 
     HistoryManifest(int count) {
         this.count = count;
-    }
-
-    static MessageDigest startChecksum(String name) {
-        MessageDigest checksum = Sha256.newDigest();
-        checksum.update(name.getBytes(StandardCharsets.US_ASCII));
-        checksum.update((byte) 0);
-        return checksum;
     }
 
     void add(byte[] checksum) throws ZipException {

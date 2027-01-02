@@ -54,6 +54,10 @@ public final class CoreTests {
         run("TXT files require safe names, valid UTF-8 and bounded input", () -> withJournal(TextFileTests::validation));
         run("A damaged TXT file leaves other changes readable and can be reselected",
                 () -> withJournal(TextFileTests::damagedFile));
+        run("Saving an edit checks a kept photo before writing the version or a new TXT file",
+                CoreTests::rejectDamagedKeptPhoto);
+        run("A linked photo cannot be kept and can be replaced with a local copy",
+                CoreTests::rejectLinkedPhoto);
         run("Selecting the original photo again repairs a damaged saved photo", CoreTests::repairDamagedPhoto);
         run("Saving an unchanged entry keeps its existing version", CoreTests::skipUnchanged);
         run("The chronicle shows the most recently saved entry first", CoreTests::orderChronicle);
@@ -348,6 +352,12 @@ public final class CoreTests {
                 () -> withJournal(root -> HistoryRepairTests.truncatedLocalVersion(root, true)));
         run("The journal and export both detect a single changed character in a reflection",
                 () -> withJournal(HistoryRepairTests::changedLocalReflection));
+        run("Local versions cannot move to another entry or take another version number",
+                () -> withJournal(HistoryRepairTests::movedLocalVersions));
+        run("Imported reflections cannot change their entry or reflection ID",
+                () -> withJournal(HistoryRepairTests::movedLocalReflections));
+        run("Older local checksums still detect damage and match identical backup records",
+                () -> withJournal(HistoryRepairTests::legacyLocalChecksums));
         run("Imported versions and reflections retain local protection after a restart",
                 () -> withJournal(HistoryRepairTests::damagedAfterImport));
         run("Export never gives a changed record a fresh backup checksum after inspection",
@@ -492,6 +502,47 @@ public final class CoreTests {
             assert history.get(1).photoKey().equals(history.get(2).photoKey());
             assert Arrays.equals(Files.readAllBytes(reopened.photoPath(history.get(3))), SECOND_PHOTO);
             assert !history.get(4).hasPhoto();
+        });
+    }
+
+    private static void rejectDamagedKeptPhoto() throws IOException {
+        withJournal(directory -> {
+            Journal journal = journal(directory, FIRST_DATE);
+            UUID id = UUID.randomUUID();
+            Revision first = journal.save(id, 0, "Lake", photo(FIRST_PHOTO));
+            Path file = journal.photoPath(first);
+            TextFile notes = TextFileTests.file("lake.txt", "Quiet morning");
+            for (byte[] contents : new byte[][] {SECOND_PHOTO, new byte[0], null}) {
+                if (contents == null) {
+                    Files.delete(file);
+                } else {
+                    Files.write(file, contents);
+                }
+                expect(Journal.InvalidRecordException.class, () -> journal.save(id, 1, "Lake", PhotoEdit.KEEP));
+                expect(Journal.InvalidRecordException.class, () -> journal.save(id, 1, "Morning", PhotoEdit.KEEP,
+                        AttachmentEdit.replace(notes)));
+                assert Files.notExists(directory.resolve("attachments").resolve(notes.attachment().fileName()));
+                assert Files.notExists(directory.resolve("entries/" + id + "/2.rev"));
+                assertRevision(first, journal.history(id).get(0));
+            }
+            Revision removed = journal.save(id, 1, "Lake", PhotoEdit.REMOVE);
+            assert removed.number() == 2 && !removed.hasPhoto();
+        });
+    }
+
+    private static void rejectLinkedPhoto() throws IOException {
+        withJournal(directory -> {
+            Journal journal = journal(directory, FIRST_DATE);
+            UUID id = UUID.randomUUID();
+            Revision first = journal.save(id, 0, "Lake", photo(FIRST_PHOTO));
+            Path file = journal.photoPath(first);
+            Path original = Files.move(file, directory.resolve("original.jpg"));
+            Files.createSymbolicLink(file, original);
+            expect(Journal.InvalidRecordException.class, () -> journal.save(id, 1, "Morning", PhotoEdit.KEEP));
+            assert journal.save(id, 1, "Lake", photo(FIRST_PHOTO)).number() == 1;
+            assert !Files.isSymbolicLink(file);
+            Files.delete(original);
+            assert journal.save(id, 1, "Morning", PhotoEdit.KEEP).number() == 2;
         });
     }
 

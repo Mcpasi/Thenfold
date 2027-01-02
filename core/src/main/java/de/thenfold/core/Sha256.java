@@ -1,6 +1,7 @@
 package de.thenfold.core;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.DigestInputStream;
@@ -9,6 +10,14 @@ import java.security.NoSuchAlgorithmException;
 
 final class Sha256 {
     private Sha256() { }
+
+    // Local TFC2 records and ZIP manifest v2 use the same path, NUL separator and file bytes.
+    static MessageDigest forPath(String name) {
+        MessageDigest digest = newDigest();
+        digest.update(name.getBytes(StandardCharsets.US_ASCII));
+        digest.update((byte) 0);
+        return digest;
+    }
 
     static String of(Path file) throws IOException {
         MessageDigest digest = newDigest();

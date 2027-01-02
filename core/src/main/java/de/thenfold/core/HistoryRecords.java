@@ -290,8 +290,7 @@ final class HistoryRecords {
         if (photoFolder == null || badPhotos.contains(key)) {
             return false;
         }
-        Path file = photoFolder.resolve(key);
-        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) == 0 || !key.equals(Sha256.of(file))) {
+        if (!Journal.isValidPhoto(photoFolder, key)) {
             badPhotos.add(key);
             return false;
         }
